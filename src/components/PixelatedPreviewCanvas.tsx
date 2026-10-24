@@ -2,6 +2,7 @@
 
 import React, { useRef, useEffect, TouchEvent, MouseEvent, useState } from 'react';
 import { MappedPixel } from '../utils/pixelation';
+import { computeCanvasPixelSize } from '../utils/canvasOps';
 
 interface PixelatedPreviewCanvasProps {
   mappedPixelData: MappedPixel[][] | null;
@@ -20,6 +21,8 @@ interface PixelatedPreviewCanvasProps {
   onHighlightComplete?: () => void;
   /** 画布呈现方式：网格（默认）/ 纯净预览 / 圆珠示意 */
   renderMode?: 'grid' | 'preview' | 'beads';
+  /** 额外样式，例如主体图层隐藏时的透明度 */
+  className?: string;
 }
 
 // 绘制像素化画布的函数
@@ -131,6 +134,7 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
   highlightColorKey,
   onHighlightComplete,
   renderMode = 'grid',
+  className = '',
 }) => {
   const [darkModeState, setDarkModeState] = useState<boolean | null>(null);
   const touchStartPosRef = useRef<{ x: number; y: number; pageX: number; pageY: number } | null>(null);
@@ -160,6 +164,19 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
     return () => observer.disconnect();
 
   }, [darkModeState]); // Depend on darkModeState to re-run if needed externally
+
+  // 空白画布/尺寸调整时，<canvas> 刚挂载还是默认的 300×150。
+  // 先按网格比例把位图尺寸摆正，再交给下面的绘制 effect，避免格子被拉扁。
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !gridDimensions) return;
+    const viewportWidth = typeof window === 'undefined' ? 1200 : window.innerWidth;
+    const size = computeCanvasPixelSize(gridDimensions.N, gridDimensions.M, viewportWidth);
+    if (canvas.width !== size.width || canvas.height !== size.height) {
+      canvas.width = size.width;
+      canvas.height = size.height;
+    }
+  }, [gridDimensions, canvasRef]);
 
   // Update useEffect for drawing to depend on darkModeState as well
   useEffect(() => {
@@ -275,7 +292,7 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
       onTouchCancel={handleTouchEnd} // 添加 onTouchCancel 以处理触摸中断的情况
       className={`border border-gray-300 dark:border-gray-600 max-w-full h-auto rounded block ${
         isManualColoringMode ? 'cursor-pointer' : 'cursor-grab' // 改为 grab 光标提示可以拖动
-      }`}
+      } ${className}`}
       style={{
         imageRendering: 'pixelated',
         // touchAction: 'none' // 移除此行以允许页面滚动和缩放

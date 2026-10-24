@@ -1,4 +1,4 @@
-import { GridDownloadOptions } from '../types/downloadTypes';
+import { GridDownloadOptions, DownloadAction } from '../types/downloadTypes';
 import { MappedPixel, PaletteColor } from './pixelation';
 import { getDisplayColorKey, getColorKeyByHex, ColorSystem } from './colorSystemUtils';
 import { brand } from '../config/brand';
@@ -209,7 +209,8 @@ export async function downloadImage({
   totalBeadCount,
   options,
   activeBeadPalette,
-  selectedColorSystem
+  selectedColorSystem,
+  action = 'pattern'
 }: {
   mappedPixelData: MappedPixel[][] | null;
   gridDimensions: { N: number; M: number } | null;
@@ -218,6 +219,8 @@ export async function downloadImage({
   options: GridDownloadOptions;
   activeBeadPalette: PaletteColor[];
   selectedColorSystem: ColorSystem;
+  /** pattern=生成图纸 PNG；data=只导出 CSV 源数据 */
+  action?: DownloadAction;
 }): Promise<void> {
   if (!mappedPixelData || !gridDimensions || gridDimensions.N === 0 || gridDimensions.M === 0 || activeBeadPalette.length === 0) {
     console.error("下载失败: 映射数据或尺寸无效。");
@@ -227,6 +230,16 @@ export async function downloadImage({
   if (!colorCounts) {
     console.error("下载失败: 色号统计数据无效。");
     alert("无法下载图纸，色号统计数据未生成或无效。");
+    return;
+  }
+
+  // 镜像只作用于导出结果，画布和云端数据都不变
+  const dataToDraw: MappedPixel[][] = options.mirrorHorizontal
+    ? mappedPixelData.map((row) => [...row].reverse())
+    : mappedPixelData;
+
+  if (action === 'data') {
+    exportCsvData({ mappedPixelData: dataToDraw, gridDimensions, selectedColorSystem });
     return;
   }
   
@@ -406,7 +419,12 @@ export async function downloadImage({
     ctx.font = `400 ${subTitleFontSize}px system-ui, -apple-system, sans-serif`;
     const subTitleY = titleBarHeight * 0.65;
     
-    ctx.fillText('拼豆图纸生成工具', titleStartX, subTitleY);
+    const authorName = options.authorName?.trim();
+    ctx.fillText(
+      authorName ? `拼豆图纸生成工具 · ${authorName}` : '拼豆图纸生成工具',
+      titleStartX,
+      subTitleY
+    );
     
     
     
@@ -558,7 +576,7 @@ export async function downloadImage({
     // 绘制所有单元格
     for (let j = 0; j < M; j++) {
       for (let i = 0; i < N; i++) {
-        const cellData = mappedPixelData[j][i];
+        const cellData = dataToDraw[j][i];
         // 计算绘制位置，考虑额外边距和标题栏高度
         const drawX = extraLeftMargin + i * downloadCellSize + axisLabelSize;
         const drawY = titleBarHeight + extraTopMargin + j * downloadCellSize + axisLabelSize;
@@ -623,36 +641,38 @@ export async function downloadImage({
       M * downloadCellSize
     );
 
-    // 副水印：放在网格左上角，简洁版本
-    const secondaryWatermarkFontSize = Math.max(10, Math.floor(downloadCellSize * 0.5));
-    const secondaryText = brand.sourceNote;
-    
-    ctx.font = `500 ${secondaryWatermarkFontSize}px system-ui, -apple-system, sans-serif`;
-    const secondaryMetrics = ctx.measureText(secondaryText);
-    const secondaryWidth = secondaryMetrics.width;
-    const secondaryHeight = secondaryWatermarkFontSize;
-    
-    const secondaryWatermarkX = extraLeftMargin + axisLabelSize + 15;
-    const secondaryWatermarkY = titleBarHeight + extraTopMargin + axisLabelSize + secondaryHeight + 15;
-    
-    // 副水印背景
-    const secondaryBgPadding = 4;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.beginPath();
-    ctx.roundRect(
-      secondaryWatermarkX - secondaryBgPadding,
-      secondaryWatermarkY - secondaryHeight - secondaryBgPadding,
-      secondaryWidth + secondaryBgPadding * 2,
-      secondaryHeight + secondaryBgPadding * 2,
-      3
-    );
-    ctx.fill();
-    
-    // 副水印文字
-    ctx.fillStyle = '#6B7280'; // 中等灰色，存在但不突兀
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(secondaryText, secondaryWatermarkX, secondaryWatermarkY);
+    // 副水印：放在网格左上角，简洁版本（可在下载设置里关掉）
+    if (options.showWatermark !== false) {
+      const secondaryWatermarkFontSize = Math.max(10, Math.floor(downloadCellSize * 0.5));
+      const secondaryText = brand.sourceNote;
+
+      ctx.font = `500 ${secondaryWatermarkFontSize}px system-ui, -apple-system, sans-serif`;
+      const secondaryMetrics = ctx.measureText(secondaryText);
+      const secondaryWidth = secondaryMetrics.width;
+      const secondaryHeight = secondaryWatermarkFontSize;
+
+      const secondaryWatermarkX = extraLeftMargin + axisLabelSize + 15;
+      const secondaryWatermarkY = titleBarHeight + extraTopMargin + axisLabelSize + secondaryHeight + 15;
+
+      // 副水印背景
+      const secondaryBgPadding = 4;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.beginPath();
+      ctx.roundRect(
+        secondaryWatermarkX - secondaryBgPadding,
+        secondaryWatermarkY - secondaryHeight - secondaryBgPadding,
+        secondaryWidth + secondaryBgPadding * 2,
+        secondaryHeight + secondaryBgPadding * 2,
+        3
+      );
+      ctx.fill();
+
+      // 副水印文字
+      ctx.fillStyle = '#6B7280'; // 中等灰色，存在但不突兀
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(secondaryText, secondaryWatermarkX, secondaryWatermarkY);
+    }
 
     // 绘制统计信息
     if (includeStats && colorCounts) {
@@ -832,7 +852,7 @@ export async function downloadImage({
       // 如果启用了CSV导出，同时导出CSV文件
       if (options.exportCsv) {
         exportCsvData({
-          mappedPixelData,
+          mappedPixelData: dataToDraw,
           gridDimensions,
           selectedColorSystem
         });

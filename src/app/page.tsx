@@ -4,8 +4,11 @@ import React, { useState, useRef, ChangeEvent, DragEvent, useEffect, useMemo, us
 import InstallPWA from '../components/InstallPWA';
 import AccountPanel from '../components/AccountPanel';
 import CloudProjectsModal, { type LoadedProject } from '../components/CloudProjectsModal';
+import ShareModal from '../components/ShareModal';
+import ShareImportModal from '../components/ShareImportModal';
 import { useAccount } from '../hooks/useAccount';
-import { serializeGrid, type SaveBundle } from '../lib/project';
+import { serializeGrid, deserializeGrid, type SaveBundle } from '../lib/project';
+import { getSharedProject } from '../lib/api';
 
 // 导入像素化工具和类型
 import {
@@ -20,7 +23,7 @@ import {
 } from '../utils/pixelation';
 
 // 导入新的类型和组件
-import { GridDownloadOptions } from '../types/downloadTypes';
+import { DownloadAction, GridDownloadOptions } from '../types/downloadTypes';
 import DownloadSettingsModal, { gridLineColorOptions } from '../components/DownloadSettingsModal';
 import { brand, licenseNotice } from '../config/brand';
 import { downloadImage, importCsvData } from '../utils/imageDownloader';
@@ -95,7 +98,21 @@ import FloatingToolbar from '../components/FloatingToolbar';
 import MagnifierTool from '../components/MagnifierTool';
 import MagnifierSelectionOverlay from '../components/MagnifierSelectionOverlay';
 import { loadPaletteSelections, savePaletteSelections, presetToSelections, PaletteSelections } from '../utils/localStorageUtils';
-import { TRANSPARENT_KEY, transparentColorData } from '../utils/pixelEditingUtils';
+import { TRANSPARENT_KEY, transparentColorData, recalculateColorStats } from '../utils/pixelEditingUtils';
+import AdjustCard from '../components/workbench/AdjustCard';
+import ColorCard from '../components/workbench/ColorCard';
+import LayersCard, { type ReferenceLayer } from '../components/workbench/LayersCard';
+import CanvasSizeDialog from '../components/workbench/CanvasSizeDialog';
+import Minimap from '../components/workbench/Minimap';
+import {
+  applyCanvasPixelSize,
+  aspectPresets,
+  blankFillFromPalette,
+  createBlankGrid,
+  resizeGrid,
+  clampSide,
+} from '../utils/canvasOps';
+import { fileToReferenceImage } from '../utils/referenceImage';
 
 // 1. 导入新的 DonationModal 组件
 import DonationModal from '../components/DonationModal';
@@ -129,6 +146,14 @@ export default function Home() {
   const [cloudOpen, setCloudOpen] = useState(false);
   const [cloudMode, setCloudMode] = useState<'save' | 'list'>('save');
   const [cloudBundle, setCloudBundle] = useState<SaveBundle | null>(null);
+  // 当前画布对应的云端项目 / 分享码：分享时复用同一份，避免重复占额度
+  const [currentCloudProjectId, setCurrentCloudProjectId] = useState<string | null>(null);
+  const [shareCode, setShareCode] = useState<string | null>(null);
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isShareImportOpen, setIsShareImportOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showMinimap, setShowMinimap] = useState(true);
+  const didHandleUrlRef = useRef(false);
   const [colorCounts, setColorCounts] = useState<{ [key: string]: { count: number; color: string } } | null>(null);
   const [totalBeadCount, setTotalBeadCount] = useState<number>(0);
   const [tooltipData, setTooltipData] = useState<{ x: number, y: number, key: string, color: string } | null>(null);
@@ -157,8 +182,19 @@ export default function Home() {
     showCellNumbers: true,
     gridLineColor: gridLineColorOptions[0].value,
     includeStats: true, // 默认包含统计信息
-    exportCsv: false // 默认不导出CSV
+    exportCsv: false, // 默认不导出CSV
+    authorName: '',
+    mirrorHorizontal: false,
+    showWatermark: true
   });
+
+  // 画布尺寸 / 空白画布 / 参考图层（参考图只存在当前会话）
+  const [isCanvasSizeOpen, setIsCanvasSizeOpen] = useState<boolean>(false);
+  const [showBlankRatios, setShowBlankRatios] = useState<boolean>(false);
+  const [referenceLayers, setReferenceLayers] = useState<ReferenceLayer[]>([]);
+  const [isMainVisible, setIsMainVisible] = useState<boolean>(true);
+  const [isMainLocked, setIsMainLocked] = useState<boolean>(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // 新增：高亮相关状态
   const [highlightColorKey, setHighlightColorKey] = useState<string | null>(null);
@@ -198,7 +234,6 @@ export default function Home() {
   const [isFocusModePreDownloadModalOpen, setIsFocusModePreDownloadModalOpen] = useState<boolean>(false);
 
   // 新增：横屏设备弹窗状态
-  const [showDesktopModal, setShowDesktopModal] = useState<boolean>(false);
 
   // 新增：编辑撤回历史栈（多步）
   interface EditSnapshot {
@@ -217,6 +252,27 @@ export default function Home() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 2000);
   }, []);
+
+  // 作者署名记住上次填写的内容（只存本地，不上传）
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('pindou:downloadAuthor') || '';
+      if (saved) {
+        setDownloadOptions((prev) => (prev.authorName === saved ? prev : { ...prev, authorName: saved }));
+      }
+    } catch {
+      // localStorage 不可用时忽略
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!downloadOptions.authorName) return;
+    try {
+      window.localStorage.setItem('pindou:downloadAuthor', downloadOptions.authorName);
+    } catch {
+      // ignore
+    }
+  }, [downloadOptions.authorName]);
 
   // 放大镜切换处理函数
   const handleToggleMagnifier = () => {
@@ -276,6 +332,141 @@ export default function Home() {
   const clearEditHistory = useCallback(() => {
     setEditHistory([]);
   }, []);
+
+  /** 空白画布：没有原始图片，只有一张白豆网格 */
+  const isBlankCanvas = !originalImageSrc && Boolean(mappedPixelData);
+
+  /**
+   * 把一整张网格灌回页面状态：数据、尺寸、色彩统计、画布位图尺寸一起更新。
+   * 空白画布、画布尺寸调整都走这里，避免和像素化后的那段统计逻辑各写一份。
+   */
+  const applyGridState = useCallback(
+    (rows: MappedPixel[][], width: number, height: number) => {
+      setMappedPixelData(rows);
+      setGridDimensions({ N: width, M: height });
+      const stats = recalculateColorStats(rows);
+      setColorCounts(stats.colorCounts);
+      setTotalBeadCount(stats.totalCount);
+      setInitialGridColorKeys(new Set(Object.keys(stats.colorCounts)));
+      applyCanvasPixelSize(pixelatedCanvasRef.current, width, height);
+      clearEditHistory();
+      setBgRemovalSnapshot(null);
+    },
+    [clearEditHistory]
+  );
+
+  const handleCreateBlankCanvas = useCallback(
+    (width: number, height: number) => {
+      const w = clampSide(width);
+      const h = clampSide(height);
+      const fill = blankFillFromPalette(activeBeadPalette);
+      const rows = createBlankGrid(w, h, fill);
+
+      setOriginalImageSrc(null);
+      setExcludedColorKeys(new Set());
+      setShowExcludedColors(false);
+      setGranularity(w);
+      setGranularityInput(String(w));
+      applyGridState(rows, w, h);
+      // 清掉旧的撤回记录；没有 originalImageSrc 时不会触发重新像素化
+      setRemapTrigger((prev) => prev + 1);
+      setDisplayMode('optimize');
+      setIsManualColoringMode(false);
+      setSelectedColor(null);
+      setIsEraseMode(false);
+      setTooltipData(null);
+      setReferenceLayers([]);
+      setIsMainVisible(true);
+      setIsMainLocked(false);
+      setShowBlankRatios(false);
+      setCurrentCloudProjectId(null);
+      setShareCode(null);
+      showToast(`已创建空白画布 ${w}×${h}`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [activeBeadPalette, applyGridState, showToast]
+  );
+
+  const handleApplyCanvasSize = useCallback(
+    (width: number, height: number, anchor: number) => {
+      if (!mappedPixelData) return;
+      const fill = isBlankCanvas
+        ? blankFillFromPalette(activeBeadPalette)
+        : { ...transparentColorData };
+      const rows = resizeGrid(mappedPixelData, width, height, anchor, fill);
+      const w = clampSide(width);
+      const h = clampSide(height);
+
+      applyGridState(rows, w, h);
+      setGranularity(w);
+      setGranularityInput(String(w));
+      setIsCanvasSizeOpen(false);
+      setIsManualColoringMode(false);
+      setSelectedColor(null);
+      setIsEraseMode(false);
+      setTooltipData(null);
+      setDisplayMode('optimize');
+      showToast(`画布已调整为 ${w}×${h}`);
+    },
+    [activeBeadPalette, applyGridState, isBlankCanvas, mappedPixelData, showToast]
+  );
+
+  // --- 参考图层（只存在当前会话，不参与云端保存） ---
+  const handleAddReferenceFiles = useCallback(
+    async (files: FileList | null) => {
+      if (!files || files.length === 0) return;
+      const picked = Array.from(files).slice(0, 4);
+      const created: ReferenceLayer[] = [];
+      for (const file of picked) {
+        try {
+          const src = await fileToReferenceImage(file);
+          created.push({
+            id: `ref-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            name: file.name || '参考图',
+            src,
+            opacity: 0.35,
+            visible: true,
+            locked: false,
+          });
+        } catch (error) {
+          console.warn('参考图读取失败:', error);
+          showToast(error instanceof Error ? error.message : '参考图读取失败');
+        }
+      }
+      if (created.length > 0) {
+        setReferenceLayers((prev) => [...prev, ...created].slice(0, 4));
+      }
+    },
+    [showToast]
+  );
+
+  const updateReferenceLayer = useCallback(
+    (id: string, patch: Partial<ReferenceLayer>) => {
+      setReferenceLayers((prev) =>
+        prev.map((layer) => (layer.id === id ? { ...layer, ...patch } : layer))
+      );
+    },
+    []
+  );
+
+  const handleDuplicateReference = useCallback((id: string) => {
+    setReferenceLayers((prev) => {
+      const index = prev.findIndex((layer) => layer.id === id);
+      if (index < 0 || prev.length >= 4) return prev;
+      const source = prev[index];
+      const copy: ReferenceLayer = {
+        ...source,
+        id: `ref-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: `${source.name} 副本`,
+      };
+      return [...prev.slice(0, index + 1), copy, ...prev.slice(index + 1)];
+    });
+  }, []);
+
+  const handleRemoveReference = useCallback((id: string) => {
+    setReferenceLayers((prev) => prev.filter((layer) => layer.id !== id));
+  }, []);
+
 
   // 放大镜像素编辑处理函数
   const handleMagnifierPixelEdit = (row: number, col: number, colorData: { key: string; color: string }) => {
@@ -529,6 +720,8 @@ export default function Home() {
 
       if (isImageFile || isCsvFile) {
         setExcludedColorKeys(new Set()); // ++ 重置排除列表 ++
+        setCurrentCloudProjectId(null);
+        setShareCode(null);
         processFile(file);
       } else {
         alert(`不支持的文件类型: ${file.type || '未知'}。请选择 JPG、PNG、GIF 格式的图片文件，或 CSV 数据文件。\n文件名: ${file.name}`);
@@ -563,6 +756,8 @@ export default function Home() {
 
         if (isImageFile || isCsvFile) {
           setExcludedColorKeys(new Set()); // ++ 重置排除列表 ++
+          setCurrentCloudProjectId(null);
+          setShareCode(null);
           processFile(file);
         } else {
           alert(`不支持的文件类型: ${file.type || '未知'}。请拖放 JPG、PNG、GIF 格式的图片文件，或 CSV 数据文件。\n文件名: ${file.name}`);
@@ -662,6 +857,10 @@ export default function Home() {
           setColorCounts(colorCountsMap);
           setTotalBeadCount(totalCount);
           setInitialGridColorKeys(new Set(Object.keys(colorCountsMap)));
+          setReferenceLayers([]);
+          setIsMainVisible(true);
+          setIsMainLocked(false);
+          setShowBlankRatios(false);
           
           // 根据mappedPixelData生成合成的originalImageSrc
           const syntheticImageSrc = generateSyntheticImageFromPixelData(mappedPixelData, gridDimensions);
@@ -692,6 +891,10 @@ export default function Home() {
         setColorCounts(null);
         setTotalBeadCount(0);
         setInitialGridColorKeys(new Set()); // ++ 重置初始键 ++
+        setReferenceLayers([]);
+        setIsMainVisible(true);
+        setIsMainLocked(false);
+        setShowBlankRatios(false);
         // ++ 重置横轴格子数量为默认值 ++
         const defaultGranularity = 100;
         setGranularity(defaultGranularity);
@@ -820,19 +1023,6 @@ export default function Home() {
     // 始终同步输入框的值
     setGranularityInput(newGranularity.toString());
     setSimilarityThresholdInput(newSimilarity.toString());
-  };
-
-  // 添加像素化模式切换处理函数
-  const handlePixelationModeChange = (event: ChangeEvent<HTMLSelectElement>) => {
-    const newMode = event.target.value as PixelationMode;
-    if (Object.values(PixelationMode).includes(newMode)) {
-        setPixelationMode(newMode);
-        setRemapTrigger(prev => prev + 1); // 触发重新映射
-        setIsManualColoringMode(false); // 退出手动模式
-        setSelectedColor(null);
-    } else {
-        console.warn(`无效的像素化模式: ${newMode}`);
-    }
   };
 
   // 修改pixelateImage函数接收模式参数
@@ -1135,15 +1325,8 @@ export default function Home() {
     setIsMounted(true);
   }, []);
 
-  // 上游版本在这里做了两件事，自有部署下都已处理：
-  // 1) 每次进入页面强制弹出“专业工作台已上线”引导弹窗（现由 brand.showProWorkbenchModal 控制）
-  // 2) 非 localhost 主机名强制 window.location.replace 到 perlerbeadsold.zippland.com
-  //    —— 自有域名部署会把用户全部导走，故已删除。
-  useEffect(() => {
-    if (brand.showProWorkbenchModal) {
-      setShowDesktopModal(true);
-    }
-  }, []);
+  // 上游版本会在非 localhost 主机名强制跳转 perlerbeadsold.zippland.com，
+  // 并弹出“专业工作台已上线”的导流弹窗；自有部署下两处都已删除。
 
     // --- 云端图纸：保存 / 载入 ---
     const openCloudSave = () => {
@@ -1205,10 +1388,69 @@ export default function Home() {
       setIsEraseMode(false);
       setGranularity(p.w);
       setGranularityInput(p.w.toString());
+      setReferenceLayers([]);
+      setIsMainVisible(true);
+      setIsMainLocked(false);
+      setShowBlankRatios(false);
+      setCurrentCloudProjectId(p.projectId);
+      setShareCode(p.shareCode ?? null);
     };
 
+    const openShare = () => {
+      if (!account.user) {
+        setAccountOpen(true);
+        return;
+      }
+      if (!mappedPixelData) {
+        showToast('先生成一张图纸，再分享到画廊');
+        return;
+      }
+      if (!serializeGrid(mappedPixelData)) {
+        showToast('当前画布没有可分享的豆子');
+        return;
+      }
+      setIsShareOpen(true);
+    };
+
+    // 支持从画廊/分享链接回来：/?code=XXXXXXXX
+    // 也支持 /?account=1 直接打开登录、/?share=1 打开分享码导入。
+    useEffect(() => {
+      if (didHandleUrlRef.current) return;
+      didHandleUrlRef.current = true;
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      const wantAccount = params.get('account') === '1';
+      const wantShare = params.get('share') === '1';
+      if (!code && !wantAccount && !wantShare) return;
+
+      window.history.replaceState({}, '', window.location.pathname);
+      if (wantAccount) setAccountOpen(true);
+      if (wantShare) setIsShareImportOpen(true);
+      if (!code) return;
+
+      getSharedProject(code)
+        .then((res) => {
+          const grid = deserializeGrid(res.project.data);
+          if (!grid) {
+            showToast('分享图纸的数据无法识别');
+            return;
+          }
+          handleCloudLoaded({
+            projectId: res.project.id,
+            name: res.project.name || '分享的图纸',
+            rows: grid.rows,
+            w: grid.w,
+            h: grid.h,
+            shareCode: res.project.shareCode ?? code.toUpperCase(),
+          });
+          showToast('已导入分享图纸');
+        })
+        .catch(() => showToast('分享码无效或已失效'));
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     // --- Download function (ensure filename includes palette) ---
-    const handleDownloadRequest = (options?: GridDownloadOptions) => {
+    const handleDownloadRequest = (options?: GridDownloadOptions, action: DownloadAction = 'pattern') => {
         // 调用移动到utils/imageDownloader.ts中的downloadImage函数
         downloadImage({
           mappedPixelData,
@@ -1217,7 +1459,8 @@ export default function Home() {
           totalBeadCount,
           options: options || downloadOptions,
           activeBeadPalette,
-          selectedColorSystem
+          selectedColorSystem,
+          action
         });
     };
 
@@ -1552,6 +1795,12 @@ export default function Home() {
 
     const canvas = pixelatedCanvasRef.current;
     if (!canvas || !mappedPixelData || !gridDimensions) {
+      setTooltipData(null);
+      return;
+    }
+
+    // 主体图层被锁定后，编辑模式只允许查看，不允许改格子
+    if (isManualColoringMode && isMainLocked) {
       setTooltipData(null);
       return;
     }
@@ -2012,6 +2261,7 @@ export default function Home() {
   }, [customPaletteSelections, selectedColorSystem]);
 
   const hasWork = Boolean(originalImageSrc || mappedPixelData);
+  const shareBundle = useMemo(() => serializeGrid(mappedPixelData), [mappedPixelData]);
 
   // 顶栏四个视图互斥切换：编辑态沿用原有的手动上色模式
   const switchWorkspaceMode = (mode: 'optimize' | 'edit' | 'preview' | 'beads') => {
@@ -2121,12 +2371,20 @@ export default function Home() {
           >
             下载
           </button>
-          <button disabled title="即将上线" className="hidden h-8 items-center rounded-lg px-2.5 text-xs text-gray-400 md:inline-flex">
+          <button
+            type="button"
+            onClick={openShare}
+            disabled={!mappedPixelData}
+            className="hidden h-8 items-center rounded-lg px-2.5 text-xs font-medium text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-gray-300 dark:hover:bg-gray-800 md:inline-flex"
+          >
             分享
           </button>
-          <button disabled title="即将上线" className="hidden h-8 items-center rounded-lg px-2.5 text-xs text-gray-400 md:inline-flex">
+          <a
+            href="/gallery"
+            className="hidden h-8 items-center rounded-lg px-2.5 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 md:inline-flex"
+          >
             画廊
-          </button>
+          </a>
           {brand.sourceLinks[0] && (
             <a
               href={brand.sourceLinks[0].href}
@@ -2143,7 +2401,7 @@ export default function Home() {
     </header>
     
     {/* Apply dark mode styles to the main container */}
-    <div className="min-h-screen p-4 sm:p-6 flex flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 font-[family-name:var(--font-geist-sans)] overflow-x-hidden">
+    <div className="min-h-screen p-4 pb-24 sm:p-6 sm:pb-24 lg:pb-6 flex flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 font-[family-name:var(--font-geist-sans)] overflow-x-hidden">
 
       {/* Apply dark mode styles to the header */}
       {!hasWork && (
@@ -2290,49 +2548,6 @@ export default function Home() {
             让像素创意属于每一个人
           </p>
 
-          {/* 横屏设备弹窗 */}
-          {showDesktopModal && (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setShowDesktopModal(false)}>
-              <div className="relative mx-4 w-full max-w-md rounded-2xl border border-blue-200 dark:border-blue-700 bg-white dark:bg-gray-800 p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
-                <button
-                  onClick={() => setShowDesktopModal(false)}
-                  className="absolute top-3 right-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5">
-                    <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
-                  </svg>
-                </button>
-                <div className="flex flex-col items-center text-center">
-                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/40">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-6 h-6 text-blue-500 dark:text-blue-300">
-                      <path fillRule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 011 1v8a1 1 0 01-1 1H4a1 1 0 01-1-1V4zm1 0v8h12V4H4zm-1 12a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clipRule="evenodd" />
-                    </svg>
-                  </div>
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white">专业工作台已上线</h3>
-                  <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">专业工作台拥有更完整的功能和更好的操作体验，推荐前往使用。</p>
-                  <div className="mt-5 flex w-full gap-3">
-                    <button
-                      onClick={() => setShowDesktopModal(false)}
-                      className="flex-1 rounded-xl border border-gray-300 dark:border-gray-600 px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                    >
-                      留在此页
-                    </button>
-                    <a
-                      href="https://perlerbeads.zippland.com/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
-                    >
-                      前往专业工作台
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
-                        <path fillRule="evenodd" d="M3 10a1 1 0 011-1h9.586L11.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414-1.414L13.586 11H4a1 1 0 01-1-1z" clipRule="evenodd" />
-                      </svg>
-                    </a>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
           {/* 链接行：开源源码（AGPL-3.0 源码提供义务）+ 可配置外链 */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 text-xs">
             {[...brand.sourceLinks, ...brand.extraLinks].map((link) => (
@@ -2381,10 +2596,46 @@ export default function Home() {
                 >
                   上传图片 / 导入底稿
                 </button>
-                <span title="下一版实现" className="h-9 inline-flex cursor-not-allowed items-center rounded-lg border border-gray-200 px-3 text-sm text-gray-400 dark:border-gray-700 dark:text-gray-500">空白画布（即将上线）</span>
-                <span title="下一版实现" className="inline-flex h-9 cursor-not-allowed items-center px-2 text-sm text-gray-400 dark:text-gray-500">社区画廊（即将上线）</span>
-                <span title="下一版实现" className="inline-flex h-9 cursor-not-allowed items-center px-2 text-sm text-gray-400 dark:text-gray-500">分享码导入（即将上线）</span>
+                <button
+                  type="button"
+                  onClick={() => setShowBlankRatios((prev) => !prev)}
+                  className="inline-flex h-9 items-center rounded-lg border border-gray-200 px-3 text-sm text-gray-600 transition-colors hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
+                >
+                  空白画布
+                </button>
+                <a
+                  href="/gallery"
+                  className="inline-flex h-9 items-center rounded-lg px-3 text-sm text-gray-600 transition-colors hover:border-pink-300 hover:text-pink-600 dark:text-gray-300 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
+                >
+                  社区画廊
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setIsShareImportOpen(true)}
+                  className="inline-flex h-9 items-center rounded-lg px-3 text-sm text-gray-600 transition-colors hover:border-pink-300 hover:text-pink-600 dark:text-gray-300 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
+                >
+                  分享码导入
+                </button>
               </div>
+
+              {showBlankRatios && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-800/60">
+                  <span className="px-1 text-xs text-gray-500 dark:text-gray-400">选择画布比例</span>
+                  {aspectPresets().map((preset) => (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      onClick={() => handleCreateBlankCanvas(preset.w, preset.h)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-700 transition-colors hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
+                    >
+                      <span className="font-medium">{preset.label}</span>
+                      <span className="text-[10px] text-gray-400 dark:text-gray-500">
+                        {preset.w}×{preset.h}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="mt-5 rounded-lg border border-indigo-100 bg-indigo-50/70 p-3 dark:border-indigo-900/50 dark:bg-indigo-900/20">
                 <p className="text-xs text-indigo-700 dark:text-indigo-300">小贴士：用像素图转换前，让图片边缘贴合格子边界，切割效果会更准，成品也更好看。</p>
@@ -2405,6 +2656,14 @@ export default function Home() {
                 <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">图片的读取、取色、生成和导出全部在你的浏览器里完成，不会上传服务器。只有你主动点「保存到云端」时，图纸的网格数据才会存进自己的账号。</p>
               </div>
               <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">留言板</h3>
+                <ul className="mt-2 space-y-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                  <li>欢迎使用。上传图片、空白画布、画布尺寸、图层和分享码都可以直接在当前页面完成。</li>
+                  <li>图片处理全程在浏览器里进行；只有你主动保存到云端时，网格数据才会上传。</li>
+                  <li>遇到问题可以先看「关于与许可」里的来源说明，再回来反馈。</li>
+                </ul>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
                 <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">来源与许可</h3>
                 <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{licenseNotice}</p>
                 {brand.sourceLinks[0] && (
@@ -2417,428 +2676,239 @@ export default function Home() {
 
                       <input type="file" accept="image/jpeg, image/png, image/gif, .csv, text/csv, application/csv, text/plain" onChange={handleFileChange} ref={fileInputRef} className="hidden" />
 
-        {/* 工作台：左调整 / 中画布 / 右色彩 */}
-        {originalImageSrc && (
-          <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)_340px]">
-            <aside className="order-2 w-full space-y-3 lg:order-1 lg:sticky lg:top-16">
-            {/* ++ HIDE Control Row in manual mode ++ */}
-            {!isManualColoringMode && (
-              /* 修改控制面板网格布局 */
-              <div className="w-full grid grid-cols-1 gap-3 bg-white dark:bg-gray-800 p-4 rounded-xl shadow-md border border-gray-100 dark:border-gray-700" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
-                {/* Granularity Input */}
-                <div className="flex-1">
-                  {/* Label color */}
-                  <label htmlFor="granularityInput" className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5 sm:mb-2">
-                    横轴切割数量 (10-300):
-                  </label>
-                  <div className="flex items-center gap-2">
-                    {/* Input field styles */}
-                    <input
-                      type="number"
-                      id="granularityInput"
-                      value={granularityInput}
-                      onChange={handleGranularityInputChange}
-                      className="w-full p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:ring-blue-500 focus:border-blue-500 h-9 shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500"
-                      min="10"
-                      max="300"
-                    />
-                  </div>
-                </div>
-
-                {/* Similarity Threshold Input */}
-                <div className="flex-1">
-                    {/* Label color */}
-                    <label htmlFor="similarityThresholdInput" className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5 sm:mb-2">
-                        颜色合并阈值 (0-100):
-                    </label>
-                    <div className="flex items-center gap-2">
-                      {/* Input field styles */}
-                      <input
-                        type="number"
-                        id="similarityThresholdInput"
-                        value={similarityThresholdInput}
-                        onChange={handleSimilarityThresholdInputChange}
-                        className="w-full p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:ring-blue-500 focus:border-blue-500 h-9 shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500"
-                        min="0"
-                        max="100"
-                      />
-                    </div>
-                </div>
-
-                {/* 快捷按钮 */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={handleConfirmParameters}
-                    className="h-9 bg-blue-500 hover:bg-blue-600 text-white text-sm px-3 rounded-md whitespace-nowrap transition-colors duration-200 shadow-sm"
-                  >
-                    应用数字
-                  </button>
-                  <button
-                    onClick={handleAutoRemoveBackground}
-                    disabled={!mappedPixelData || !gridDimensions}
-                    className="inline-flex items-center justify-center h-9 px-3 text-sm rounded-md border border-blue-200 dark:border-blue-700 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-800/40 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                  >
-                    一键去背景
-                  </button>
-                  <button
-                    onClick={handleUndoBgRemoval}
-                    disabled={!bgRemovalSnapshot}
-                    className="inline-flex items-center justify-center h-9 px-3 text-sm rounded-md border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                  >
-                    回撤上一步
-                  </button>
-                </div>
-
-                {/* Pixelation Mode Selector */}
-                <div className="">
-                  {/* Label color */}
-                  <label htmlFor="pixelationModeSelect" className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5 sm:mb-2">处理模式:</label>
-                  <div className="flex items-center gap-2">
-                    {/* Select field styles */}
-                    <select
-                      id="pixelationModeSelect"
-                      value={pixelationMode}
-                      onChange={handlePixelationModeChange}
-                      className="w-full p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-sm focus:ring-blue-500 focus:border-blue-500 h-9 shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-200"
-                    >
-                      <option value={PixelationMode.Dominant} className="bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-200">卡通 (主色)</option>
-                      <option value={PixelationMode.Average} className="bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-200">真实 (平均)</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* 色号系统选择器 */}
-                <div className="">
-                  <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5 sm:mb-2">色号系统:</label>
-                  <div className="flex flex-wrap gap-2">
-                    {colorSystemOptions.map(option => (
-                      <button
-                        key={option.key}
-                        onClick={() => setSelectedColorSystem(option.key as ColorSystem)}
-                        className={`px-3 py-2 text-sm rounded-lg border transition-all duration-200 flex-shrink-0 ${
-                          selectedColorSystem === option.key
-                            ? 'bg-blue-500 text-white border-blue-500 shadow-md transform scale-105'
-                            : 'bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-gray-600'
-                        }`}
-                      >
-                        {option.name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 自定义色板按钮 */}
-                <div className="mt-3">
-                  <button
-                    onClick={() => setIsCustomPaletteEditorOpen(true)}
-                    className="w-full py-2.5 px-3 flex items-center justify-center gap-2 bg-gradient-to-r from-blue-500 to-purple-500 text-white font-medium rounded-lg shadow-sm transition-all duration-200 hover:shadow-md hover:from-blue-600 hover:to-purple-600"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M4 2a2 2 0 00-2 2v11a3 3 0 106 0V4a2 2 0 00-2-2H4zm1 14a1 1 0 100-2 1 1 0 000 2zm5-1.757l4.9-4.9a2 2 0 000-2.828L13.485 5.1a2 2 0 00-2.828 0L10 5.757v8.486zM16 18H9.071l6-6H16a2 2 0 012 2v2a2 2 0 01-2 2z" clipRule="evenodd" />
-                    </svg>
-                    管理色板 ({Object.values(customPaletteSelections).filter(Boolean).length} 色)
-                  </button>
-                  {isCustomPalette && (
-                    <p className="text-xs text-center text-blue-500 dark:text-blue-400 mt-1.5">当前使用自定义色板</p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* 自定义色板编辑器弹窗 - 这是新增的部分 */}
-            {isCustomPaletteEditorOpen && (
-              <div className="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm z-50 flex justify-center items-center p-4">
-                <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-                   {/* 添加隐藏的文件输入框 */}
-                   <input
-                    type="file"
-                    accept=".json"
-                    ref={importPaletteInputRef}
-                    onChange={handleImportPaletteFile}
-                    className="hidden"
-                  />
-                  <div className="p-4 sm:p-6 flex-1 overflow-y-auto"> {/* 让内容区域可滚动 */}
-                    <CustomPaletteEditor
-                      allColors={fullBeadPalette}
-                      currentSelections={customPaletteSelections}
-                      onSelectionChange={handleSelectionChange}
-                      onSaveCustomPalette={handleSaveCustomPalette}
-                      onClose={() => setIsCustomPaletteEditorOpen(false)}
-                      onExportCustomPalette={handleExportCustomPalette}
-                      onImportCustomPalette={triggerImportPalette}
-                      selectedColorSystem={selectedColorSystem}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            </aside>
-
-            <section className="order-1 w-full min-w-0 space-y-3 lg:order-2">
-            {/* Output Section */}
-            <div className="w-full">
-              <canvas ref={originalCanvasRef} className="hidden"></canvas>
-
-              {/* ++ 手动编辑模式提示信息 ++ */}
+        {/* 工作台：中间画布 + 右侧单栏（结构对齐 2.0，视觉与文案保持自有） */}
+        {hasWork && (
+          <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_336px]">
+            <section className="order-1 w-full min-w-0 space-y-3">
               {isManualColoringMode && mappedPixelData && gridDimensions && (
-                <div className="w-full mb-4 p-3 bg-blue-50 dark:bg-gray-800 rounded-lg shadow-sm border border-blue-100 dark:border-gray-700">
-                  <div className="flex justify-center">
-                    <div className="bg-blue-50 dark:bg-gray-700 border border-blue-100 dark:border-gray-600 rounded-lg p-2 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3 text-xs text-gray-600 dark:text-gray-300 w-full sm:w-auto">
-                      <div className="flex items-center gap-1 w-full sm:w-auto">
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-blue-500 dark:text-blue-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                        </svg>
-                        <span>使用右上角菜单操作</span>
-                      </div>
-                      <span className="hidden sm:inline text-gray-300 dark:text-gray-500">|</span>
-                      <div className="flex items-center gap-1 w-full sm:w-auto">
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-blue-500 dark:text-blue-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                        </svg>
-                        <span>推荐电脑操作，上色更精准</span>
-                      </div>
-                    </div>
+                <div className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                  <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+                    <span>用右侧图层和悬浮调色盘上色</span>
+                    <span className="hidden text-gray-300 sm:inline dark:text-gray-600">|</span>
+                    <span>推荐电脑操作，上色更精准</span>
                   </div>
                 </div>
               )}
 
-              {/* Canvas Preview Container */}
-              {/* Apply dark mode styles */}
-              <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-md border border-gray-100 dark:border-gray-700">
-                {/* 大画布提示信息 */}
+              <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-md dark:border-gray-700 dark:bg-gray-800">
                 {gridDimensions && gridDimensions.N > 100 && (
-                  <div className="mb-3 p-2 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg text-xs text-blue-700 dark:text-blue-300 text-center">
+                  <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-2 text-center text-xs text-blue-700 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
                     <div className="flex items-center justify-center gap-1">
                       <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-blue-500 dark:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
-                      <span>高精度网格 ({gridDimensions.N}×{gridDimensions.M}) - 画布已自动放大，可左右滚动、放大查看精细图像</span>
+                      <span>高精度网格 ({gridDimensions.N}×{gridDimensions.M}) - 画布已自动放大，可滚动查看</span>
                     </div>
                   </div>
                 )}
-                 {/* Inner container background - 允许水平滚动以适应大画布 */}
-                <div className="flex justify-center mb-3 sm:mb-4 max-h-[70vh] overflow-auto rounded-lg bg-gray-100 p-2 dark:bg-gray-700"
-                     style={{ minHeight: '150px' }}>
-                  {/* PixelatedPreviewCanvas component needs internal changes for dark mode drawing */}
-                  <PixelatedPreviewCanvas
-                    canvasRef={pixelatedCanvasRef}
-                    mappedPixelData={mappedPixelData}
-                    gridDimensions={gridDimensions}
-                    isManualColoringMode={isManualColoringMode}
-                    onInteraction={handleCanvasInteraction}
-                    highlightColorKey={highlightColorKey}
-                    onHighlightComplete={handleHighlightComplete}
-                    renderMode={displayMode === 'preview' ? 'preview' : displayMode === 'beads' ? 'beads' : 'grid'}
-                  />
+
+                <div className="relative">
+                  <div
+                    ref={scrollContainerRef}
+                    className="flex max-h-[70vh] justify-center overflow-auto rounded-lg bg-gray-100 p-2 dark:bg-gray-700"
+                    style={{ minHeight: '150px' }}
+                  >
+                    <div className="relative inline-block">
+                      <canvas ref={originalCanvasRef} className="hidden"></canvas>
+                      <PixelatedPreviewCanvas
+                        canvasRef={pixelatedCanvasRef}
+                        mappedPixelData={mappedPixelData}
+                        gridDimensions={gridDimensions}
+                        isManualColoringMode={isManualColoringMode}
+                        onInteraction={handleCanvasInteraction}
+                        highlightColorKey={highlightColorKey}
+                        onHighlightComplete={handleHighlightComplete}
+                        renderMode={displayMode === 'preview' ? 'preview' : displayMode === 'beads' ? 'beads' : 'grid'}
+                        className={isMainVisible ? '' : 'opacity-0'}
+                      />
+                      {referenceLayers
+                        .filter((layer) => layer.visible)
+                        .map((layer, index) => (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            key={layer.id}
+                            src={layer.src}
+                            alt=""
+                            draggable={false}
+                            className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
+                            style={{ opacity: layer.opacity, zIndex: 10 + index }}
+                          />
+                        ))}
+                    </div>
+                  </div>
+
+                  {showMinimap && (
+                    <Minimap
+                      rows={mappedPixelData}
+                      dims={gridDimensions}
+                      scrollRef={scrollContainerRef}
+                      className="absolute bottom-3 right-3 hidden lg:block"
+                    />
+                  )}
+                </div>
+
+                <div className="mt-2 flex items-center justify-between text-[11px] text-gray-400 dark:text-gray-500">
+                  <span>
+                    {isManualColoringMode
+                      ? '编辑中'
+                      : displayMode === 'preview'
+                        ? '预览'
+                        : displayMode === 'beads'
+                          ? '拼豆示意图'
+                          : isBlankCanvas
+                            ? '空白画布'
+                            : '优化'}
+                  </span>
+                  <span className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowMinimap((prev) => !prev)}
+                      className="hidden text-[11px] text-gray-400 underline-offset-2 hover:text-gray-700 hover:underline dark:text-gray-500 dark:hover:text-gray-200 lg:inline"
+                    >
+                      {showMinimap ? '隐藏小地图' : '显示小地图'}
+                    </button>
+                    <span className="tabular-nums">
+                      网格 {gridDimensions ? `${gridDimensions.N}×${gridDimensions.M}` : '—'}
+                    </span>
+                  </span>
                 </div>
               </div>
-            </div>
             </section>
 
-            <aside className="order-3 w-full space-y-3">
-
-        {/* ++ HIDE Color Counts in manual mode ++ */}
-        {!isManualColoringMode && originalImageSrc && colorCounts && Object.keys(colorCounts).length > 0 && (
-          // Apply dark mode styles to color counts container
-          <div className="w-full bg-white dark:bg-gray-800 p-4 rounded-lg shadow border border-gray-100 dark:border-gray-700 color-stats-panel">
-            {/* Title color */}
-            <h3 className="text-lg font-semibold mb-1 text-gray-700 dark:text-gray-200 text-center">
-              去除杂色 
-            </h3>
-            {/* Subtitle color */}
-            <p className="text-xs text-center text-gray-500 dark:text-gray-400 mb-3">点击下方列表中的颜色可将其从可用列表中排除。总计: {totalBeadCount} 颗</p>
-            <ul className="space-y-1 max-h-60 overflow-y-auto pr-2 text-sm">
-              {Object.keys(colorCounts)
-                .sort(sortColorKeys)
-                .map((hexKey) => {
-                  // 现在key是hex值，需要通过hex获取对应色号系统的色号
-                  const displayColorKey = getColorKeyByHex(hexKey, selectedColorSystem);
-                  const isExcluded = excludedColorKeys.has(hexKey);
-                  const count = colorCounts[hexKey].count;
-                  const colorHex = colorCounts[hexKey].color;
-
-                  return (
-                    <li
-                      key={hexKey}
-                      onClick={() => handleToggleExcludeColor(hexKey)}
-                       // Apply dark mode styles for list items (normal and excluded)
-                      className={`flex items-center justify-between p-1.5 rounded cursor-pointer transition-colors ${ 
-                        isExcluded
-                          ? 'bg-red-100 dark:bg-red-900/50 hover:bg-red-200 dark:hover:bg-red-800/60 opacity-60 dark:opacity-70' // Darker red background for excluded
-                          : 'hover:bg-gray-100 dark:hover:bg-gray-700'
-                      }`}
-                      title={isExcluded ? `点击恢复 ${displayColorKey}` : `点击排除 ${displayColorKey}`}
-                    >
-                      <div className={`flex items-center space-x-2 ${isExcluded ? 'line-through' : ''}`}>
-                        {/* Adjust color swatch border */}
-                        <span
-                          className="inline-block w-4 h-4 rounded border border-gray-400 dark:border-gray-500 flex-shrink-0"
-                          style={{ backgroundColor: isExcluded ? '#666' : colorHex }} // Darker gray for excluded swatch
-                        ></span>
-                        {/* Adjust text color for key (normal and excluded) */}
-                        <span className={`font-mono font-medium ${isExcluded ? 'text-red-700 dark:text-red-400' : 'text-gray-800 dark:text-gray-200'}`}>{displayColorKey}</span>
-                      </div>
-                      {/* Adjust text color for count (normal and excluded) */}
-                      <span className={`text-xs ${isExcluded ? 'text-red-600 dark:text-red-400 line-through' : 'text-gray-600 dark:text-gray-300'}`}>{count} 颗</span>
-                    </li>
-                  );
-                })}
-            </ul>
-            {excludedColorKeys.size > 0 && (
-                <div className="mt-3">
-                  <button
-                    onClick={() => setShowExcludedColors(prev => !prev)}
-                    className="w-full text-xs py-1.5 px-2 bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 rounded hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors flex items-center justify-between"
-                  >
-                    <span>已排除的颜色 ({excludedColorKeys.size})</span>
-                    <svg 
-                      xmlns="http://www.w3.org/2000/svg" 
-                      className={`h-4 w-4 text-gray-500 dark:text-gray-400 transform transition-transform ${showExcludedColors ? 'rotate-180' : ''}`}
-                      fill="none" 
-                      viewBox="0 0 24 24" 
-                      stroke="currentColor"
-                    >
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </button>
-                  
-                  {showExcludedColors && (
-                    <div className="mt-2 border border-gray-200 dark:border-gray-700 rounded-md p-2 bg-gray-100 dark:bg-gray-800">
-                      <div className="max-h-40 overflow-y-auto">
-                        {Array.from(excludedColorKeys).length > 0 ? (
-                          <ul className="space-y-1">
-                            {Array.from(excludedColorKeys).sort(sortColorKeys).map(hexKey => {
-                              const colorData = fullBeadPalette.find(color => color.hex.toUpperCase() === hexKey.toUpperCase());
-                              return (
-                                <li key={hexKey} className="flex justify-between items-center p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded">
-                                  <div className="flex items-center space-x-2">
-                                    <span
-                                      className="inline-block w-4 h-4 rounded border border-gray-400 dark:border-gray-500 flex-shrink-0"
-                                      style={{ backgroundColor: colorData?.hex || hexKey }}
-                                    ></span>
-                                    <span className="font-mono text-xs text-gray-800 dark:text-gray-200">{getColorKeyByHex(hexKey, selectedColorSystem)}</span>
-                                  </div>
-                                  <button
-                                    onClick={() => {
-                                      // 实现恢复单个颜色的逻辑
-                                      const newExcludedKeys = new Set(excludedColorKeys);
-                                      newExcludedKeys.delete(hexKey);
-                                      setExcludedColorKeys(newExcludedKeys);
-                                      setRemapTrigger(prev => prev + 1);
-                                      setIsManualColoringMode(false);
-                                      setSelectedColor(null);
-                                      console.log(`Restored color: ${hexKey}`);
-                                    }}
-                                    className="text-xs py-0.5 px-2 bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 rounded hover:bg-blue-200 dark:hover:bg-blue-800/40"
-                                  >
-                                    恢复
-                                  </button>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        ) : (
-                          <p className="text-xs text-center text-gray-500 dark:text-gray-400 py-2">
-                            没有排除的颜色
-                          </p>
-                        )}
-                      </div>
-                      
-                      <button
-                        onClick={() => {
-                          // 恢复所有颜色的逻辑
-                          setExcludedColorKeys(new Set());
-                          setRemapTrigger(prev => prev + 1);
-                          setIsManualColoringMode(false);
-                          setSelectedColor(null);
-                          console.log("Restored all excluded colors");
-                        }}
-                        className="mt-2 w-full text-xs py-1 px-2 bg-blue-500 hover:bg-blue-600 text-white rounded transition-colors"
-                      >
-                        一键恢复所有颜色
-                      </button>
-                    </div>
-                  )}
+            <aside className="order-2 w-full space-y-3 lg:sticky lg:top-16 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:pr-1">
+              {!isManualColoringMode && (
+                <div id="adjust-card" className="scroll-mt-20">
+                <AdjustCard
+                  granularityInput={granularityInput}
+                  onGranularityInputChange={handleGranularityInputChange}
+                  similarityThresholdInput={similarityThresholdInput}
+                  onThresholdInputChange={handleSimilarityThresholdInputChange}
+                  onApply={handleConfirmParameters}
+                  pixelationMode={pixelationMode}
+                  onModeChange={(mode) => {
+                    setPixelationMode(mode);
+                    setRemapTrigger((prev) => prev + 1);
+                    setIsManualColoringMode(false);
+                    setSelectedColor(null);
+                  }}
+                  onRemoveBackground={handleAutoRemoveBackground}
+                  onUndoBgRemoval={handleUndoBgRemoval}
+                  canUndoBg={Boolean(bgRemovalSnapshot)}
+                  canRemoveBackground={Boolean(mappedPixelData) && Boolean(gridDimensions) && !isBlankCanvas}
+                  hint={isBlankCanvas ? '空白画布没有原始图片，改尺寸请用下方「画布尺寸…」。' : undefined}
+                />
                 </div>
-            )}
-          </div>
-        )} {/* ++ End of HIDE Color Counts ++ */}
+              )}
 
-        {/* Message if palette becomes empty (Also hide in manual mode) */}
-         {!isManualColoringMode && originalImageSrc && activeBeadPalette.length === 0 && excludedColorKeys.size > 0 && (
-             // Apply dark mode styles to the warning box
-             <div className="w-full bg-yellow-100 dark:bg-yellow-900/50 p-4 rounded-lg shadow border border-yellow-200 dark:border-yellow-800/60 text-center text-sm text-yellow-800 dark:text-yellow-300">
-                 当前可用颜色过少或为空。请在上方统计列表中查看已排除的颜色并恢复部分，或更换色板。
-                 {excludedColorKeys.size > 0 && (
-                      // Apply dark mode styles to the inline "restore all" button
-                      <button
-                          onClick={() => {
-                            setShowExcludedColors(true); // 展开排除颜色列表
-                            // 滚动到颜色列表处
-                            setTimeout(() => {
-                              const listElement = document.querySelector('.color-stats-panel');
-                              if (listElement) {
-                                listElement.scrollIntoView({ behavior: 'smooth' });
-                              }
-                            }, 100);
-                          }}
-                          className="mt-2 ml-2 text-xs py-1 px-2 bg-yellow-200 dark:bg-yellow-700/60 text-yellow-900 dark:text-yellow-200 rounded hover:bg-yellow-300 dark:hover:bg-yellow-600/70 transition-colors"
-                      >
-                          查看已排除颜色 ({excludedColorKeys.size})
-                      </button>
-                  )}
-             </div>
-         )}
+              <div id="color-card" className="scroll-mt-20">
+              <ColorCard
+                colorCounts={colorCounts}
+                totalBeadCount={totalBeadCount}
+                selectedColorSystem={selectedColorSystem}
+                excludedColorKeys={excludedColorKeys}
+                showExcludedColors={showExcludedColors}
+                onToggleExclude={handleToggleExcludeColor}
+                onToggleShowExcluded={() => setShowExcludedColors((prev) => !prev)}
+                onRestoreOne={(hex) => {
+                  setExcludedColorKeys((prev) => {
+                    const next = new Set(prev);
+                    next.delete(hex);
+                    return next;
+                  });
+                  setRemapTrigger((prev) => prev + 1);
+                  setIsManualColoringMode(false);
+                  setSelectedColor(null);
+                }}
+                onRestoreAll={() => {
+                  setExcludedColorKeys(new Set());
+                  setRemapTrigger((prev) => prev + 1);
+                  setIsManualColoringMode(false);
+                  setSelectedColor(null);
+                }}
+                onColorSystemChange={(system) => setSelectedColorSystem(system)}
+                onManagePalette={() => setIsCustomPaletteEditorOpen(true)}
+                customColorCount={Object.values(customPaletteSelections).filter(Boolean).length}
+                isCustomPalette={isCustomPalette}
+                sortColorKeys={sortColorKeys}
+              />
+              </div>
 
-        {/* 专心拼豆模式入口（编辑已由顶栏「编辑」承担，这里只放一个次要入口） */}
-        {!isManualColoringMode && originalImageSrc && mappedPixelData && gridDimensions && (
-          <button
-            onClick={handleEnterFocusMode}
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 transition-colors hover:border-purple-300 hover:text-purple-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-purple-500/60 dark:hover:text-purple-300"
-          >
-            进入专心拼豆模式
-          </button>
-        )}
+              {!isManualColoringMode && mappedPixelData && (
+                <button
+                  type="button"
+                  onClick={() => setIsCanvasSizeOpen(true)}
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white text-xs font-medium text-gray-700 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V5a1 1 0 011-1h3M20 8V5a1 1 0 00-1-1h-3M4 16v3a1 1 0 001 1h3M20 16v3a1 1 0 01-1 1h-3" />
+                  </svg>
+                  画布尺寸…
+                </button>
+              )}
 
-        {/* ++ HIDE Download Buttons in manual mode ++ */}
-        {!isManualColoringMode && originalImageSrc && mappedPixelData && (
-            <div className="w-full">
-              {/* 使用一个大按钮，现在所有的下载设置都通过弹窗控制 */}
-              <button
-                onClick={() => setIsDownloadSettingsOpen(true)}
-                disabled={!mappedPixelData || !gridDimensions || gridDimensions.N === 0 || gridDimensions.M === 0 || activeBeadPalette.length === 0}
-                className="w-full py-2.5 px-4 bg-gradient-to-r from-green-500 to-green-600 text-white text-sm sm:text-base rounded-lg hover:from-green-600 hover:to-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg hover:translate-y-[-1px] disabled:hover:translate-y-0 disabled:hover:shadow-md"
-               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                下载拼豆图纸
-              </button>
-            </div>
-        )} {/* ++ End of HIDE Download Buttons ++ */}
+              <div id="layers-card" className="scroll-mt-20">
+              <LayersCard
+                mainSize={gridDimensions ? `${gridDimensions.N}×${gridDimensions.M}` : '—'}
+                mainVisible={isMainVisible}
+                mainLocked={isMainLocked}
+                onToggleMainVisible={() => setIsMainVisible((prev) => !prev)}
+                onToggleMainLocked={() => setIsMainLocked((prev) => !prev)}
+                referenceLayers={referenceLayers}
+                onAddReferenceFiles={handleAddReferenceFiles}
+                onToggleReferenceVisible={(id) =>
+                  setReferenceLayers((prev) =>
+                    prev.map((layer) =>
+                      layer.id === id ? { ...layer, visible: !layer.visible } : layer
+                    )
+                  )
+                }
+                onToggleReferenceLocked={(id) =>
+                  setReferenceLayers((prev) =>
+                    prev.map((layer) =>
+                      layer.id === id ? { ...layer, locked: !layer.locked } : layer
+                    )
+                  )
+                }
+                onDuplicateReference={handleDuplicateReference}
+                onRemoveReference={handleRemoveReference}
+                onReferenceOpacityChange={(id, opacity) => updateReferenceLayer(id, { opacity })}
+              />
+              </div>
 
-        {/* 云端保存 / 我的图纸：不依赖 originalImageSrc，手工编辑过也能存 */}
-        {!isManualColoringMode && mappedPixelData && (
-          <div className="w-full flex gap-3">
-            <button
-              onClick={openCloudSave}
-              className="flex-1 py-2 px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 text-sm rounded-lg transition-all duration-300 hover:border-pink-300 hover:text-pink-600 dark:hover:text-pink-400 hover:shadow-md flex items-center justify-center gap-2"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-              </svg>
-              {account.user ? '保存到云端' : '登录后保存到云端'}
-            </button>
-            <button
-              onClick={openCloudList}
-              className="flex-1 py-2 px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 text-sm rounded-lg transition-all duration-300 hover:border-blue-300 hover:text-blue-600 dark:hover:text-blue-400 hover:shadow-md flex items-center justify-center gap-2"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h7" />
-              </svg>
-              我的图纸
-            </button>
-          </div>
-        )}
+              {mappedPixelData && (
+                <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                  <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100">云端图纸</h2>
+                  <p className="mt-1 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
+                    {account.user ? '图纸只保存在你自己的账号里。' : '登录后可以跨设备继续编辑。'}
+                  </p>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={openCloudSave}
+                      className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 transition-colors hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:text-gray-200 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
+                    >
+                      {account.user ? '保存到云端' : '登录后保存'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openCloudList}
+                      className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-200 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
+                    >
+                      我的图纸
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!isManualColoringMode && mappedPixelData && gridDimensions && (
+                <button
+                  type="button"
+                  onClick={handleEnterFocusMode}
+                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 transition-colors hover:border-purple-300 hover:text-purple-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-purple-500/60 dark:hover:text-purple-300"
+                >
+                  进入专心拼豆模式
+                </button>
+              )}
             </aside>
           </div>
         )}
@@ -2849,6 +2919,118 @@ export default function Home() {
           )}
 
       </main>
+
+      {/* 移动端底部操作条：对齐参考站的「工具 / 色板 / 图层 / 关于 / 下载」 */}
+      {hasWork && (
+        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 lg:hidden">
+          <div className="mx-auto flex max-w-lg items-center justify-around px-2 py-1.5">
+            {[
+              {
+                label: '工具',
+                icon: 'M12 6V4m0 16v-2m6-6h2M4 12H2m15.07-5.07l1.42-1.42M5.51 18.49l1.42-1.42m9.14 0l1.42 1.42M5.51 5.51l1.42 1.42',
+                action: () => document.getElementById('adjust-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+              },
+              {
+                label: '色板',
+                icon: 'M4 6h16M4 12h16M4 18h10',
+                action: () => document.getElementById('color-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+              },
+              {
+                label: '图层',
+                icon: 'M12 3l9 5-9 5-9-5 9-5zm0 9l9 5-9 5-9-5 9-5z',
+                action: () => document.getElementById('layers-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+              },
+              {
+                label: '更多',
+                icon: 'M12 5h.01M12 12h.01M12 19h.01',
+                action: () => setIsMobileMenuOpen(true),
+              },
+              {
+                label: '下载',
+                icon: 'M12 3v12m0 0l-4-4m4 4l4-4M4 19h16',
+                action: () => setIsDownloadSettingsOpen(true),
+              },
+            ].map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.action}
+                className="flex min-w-14 flex-col items-center gap-0.5 rounded-lg px-2 py-1 text-[10px] text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                  <path d={item.icon} />
+                </svg>
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
+
+      {/* 移动端「更多」：分享 / 画廊 / 分享码 / 关于 */}
+      {isMobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
+          onClick={() => setIsMobileMenuOpen(false)}
+        >
+          <div
+            className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-white px-4 pb-6 pt-4 shadow-2xl dark:bg-gray-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-gray-200 dark:bg-gray-700" />
+            <p className="mb-2 text-xs font-medium text-gray-500 dark:text-gray-400">更多操作</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  openShare();
+                }}
+                className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+              >
+                分享到画廊
+                <span className="mt-0.5 block text-[11px] text-gray-400">公开或私密分享</span>
+              </button>
+              <a
+                href="/gallery"
+                className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+              >
+                社区画廊
+                <span className="mt-0.5 block text-[11px] text-gray-400">看别人的作品</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsShareImportOpen(true);
+                }}
+                className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+              >
+                分享码导入
+                <span className="mt-0.5 block text-[11px] text-gray-400">输入 8 位码</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  document.getElementById('about')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+              >
+                关于与许可
+                <span className="mt-0.5 block text-[11px] text-gray-400">来源与协议</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="mt-3 w-full rounded-lg bg-gray-100 py-2.5 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+            >
+              关闭
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 悬浮工具栏 */}
       <FloatingToolbar
@@ -2929,7 +3111,7 @@ export default function Home() {
       )}
 
       {/* Apply dark mode styles to the Footer */}
-      <footer className="w-full md:max-w-4xl mt-10 mb-6 py-6 text-center text-xs sm:text-sm text-gray-500 dark:text-gray-400 border-t border-gray-200 dark:border-gray-700 bg-gradient-to-b from-white to-gray-50 dark:from-gray-900 dark:to-gray-800/50 rounded-lg shadow-inner">
+      <footer id="about" className="w-full scroll-mt-20 md:max-w-4xl mt-10 mb-6 py-6 text-center text-xs sm:text-sm text-gray-500 dark:text-gray-400 border-t border-gray-200 dark:border-gray-700 bg-gradient-to-b from-white to-gray-50 dark:from-gray-900 dark:to-gray-800/50 rounded-lg shadow-inner">
         {brand.showDonation && (
         <button
           onClick={() => setIsDonationModalOpen(true)}
@@ -2948,6 +3130,41 @@ export default function Home() {
       {/* Donation Modal - 现在使用新的组件 */}
       <DonationModal isOpen={isDonationModalOpen} onClose={() => setIsDonationModalOpen(false)} />
 
+      {/* 自定义色板编辑器 */}
+      {isCustomPaletteEditorOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl dark:bg-gray-800">
+            <input
+              type="file"
+              accept=".json"
+              ref={importPaletteInputRef}
+              onChange={handleImportPaletteFile}
+              className="hidden"
+            />
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+              <CustomPaletteEditor
+                allColors={fullBeadPalette}
+                currentSelections={customPaletteSelections}
+                onSelectionChange={handleSelectionChange}
+                onSaveCustomPalette={handleSaveCustomPalette}
+                onClose={() => setIsCustomPaletteEditorOpen(false)}
+                onExportCustomPalette={handleExportCustomPalette}
+                onImportCustomPalette={triggerImportPalette}
+                selectedColorSystem={selectedColorSystem}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 画布尺寸调整 */}
+      <CanvasSizeDialog
+        isOpen={isCanvasSizeOpen}
+        current={gridDimensions}
+        onClose={() => setIsCanvasSizeOpen(false)}
+        onApply={handleApplyCanvasSize}
+      />
+
       {/* 云端图纸：保存 / 我的图纸 */}
       <CloudProjectsModal
         isOpen={cloudOpen}
@@ -2964,6 +3181,43 @@ export default function Home() {
           setAccountOpen(true);
         }}
         onLoaded={handleCloudLoaded}
+        onSaved={(p) => {
+          setCurrentCloudProjectId(p.id);
+          setShareCode(null);
+        }}
+      />
+
+      {/* 分享到画廊 / 分享码导入 */}
+      <ShareModal
+        isOpen={isShareOpen}
+        onClose={() => setIsShareOpen(false)}
+        bundle={shareBundle}
+        defaultName={
+          gridDimensions ? `拼豆图纸 ${gridDimensions.N}×${gridDimensions.M}` : '未命名图纸'
+        }
+        paletteName={selectedColorSystem}
+        account={account}
+        projectId={currentCloudProjectId}
+        onNeedLogin={() => {
+          setIsShareOpen(false);
+          setAccountOpen(true);
+        }}
+        onPublished={(result) => {
+          setCurrentCloudProjectId(result.projectId);
+          setShareCode(result.shareCode);
+          showToast(result.isPublic ? '已发布到公开画廊' : '已生成私密分享码');
+        }}
+      />
+
+      <ShareImportModal
+        isOpen={isShareImportOpen}
+        onClose={() => setIsShareImportOpen(false)}
+        onImported={(p) => {
+          handleCloudLoaded(p);
+          setCurrentCloudProjectId(p.projectId);
+          setShareCode(p.shareCode ?? null);
+          showToast('已导入分享图纸');
+        }}
       />
 
       {/* 使用导入的下载设置弹窗组件 */}
@@ -2973,6 +3227,7 @@ export default function Home() {
         options={downloadOptions}
         onOptionsChange={setDownloadOptions}
         onDownload={handleDownloadRequest}
+        shareCode={shareCode}
       />
 
       {/* 专心拼豆模式进入前下载提醒弹窗 */}

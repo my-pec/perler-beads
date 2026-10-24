@@ -48,9 +48,34 @@ export interface Project {
   thumbnailKey: string | null;
   /** 列表缩略图（调色板+索引，见 src/lib/preview.ts） */
   preview: PreviewPayload | null;
+  isPublic?: boolean;
+  shareCode?: string | null;
+  publishedAt?: number | null;
   createdAt: number;
   updatedAt: number;
   data?: unknown;
+}
+
+/** 画廊卡片：只有缩略图，不携带整张网格 */
+export interface GalleryItem {
+  id: string;
+  name: string;
+  gridSize: string | null;
+  palette: string | null;
+  preview: PreviewPayload | null;
+  colorCount: number;
+  shareCode: string | null;
+  isPublic: boolean;
+  publishedAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface GalleryPage {
+  items: GalleryItem[];
+  hasMore: boolean;
+  nextCursor: number | null;
+  filter: string;
 }
 
 export interface Subscription {
@@ -248,6 +273,32 @@ export function updateProject(id: string, payload: Partial<ProjectPayload>) {
 
 export function deleteProject(id: string) {
   return request<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' });
+}
+
+/** 发布/取消发布到画廊；首次调用会生成分享码，之后重复调用不换码 */
+export function publishProject(id: string, isPublic: boolean) {
+  return request<{ shareCode: string; isPublic: boolean; publishedAt: number }>(
+    `/api/projects/${id}/share`,
+    { method: 'POST', body: { isPublic } }
+  );
+}
+
+export function unpublishProject(id: string) {
+  return request<{ ok: boolean }>(`/api/projects/${id}/share`, { method: 'DELETE' });
+}
+
+export function listGallery(filter: 'all' | 'public' | 'private', cursor?: number | null, limit = 24) {
+  const qs = new URLSearchParams({ filter, limit: String(limit) });
+  if (cursor) qs.set('cursor', String(cursor));
+  return request<GalleryPage>(`/api/gallery?${qs.toString()}`);
+}
+
+/** 按分享码取回完整图纸（公开/私密都可，凭码即授权） */
+export function getSharedProject(code: string) {
+  return request<{ project: Project & { data: unknown } }>(
+    `/api/share/${encodeURIComponent(code.trim().toUpperCase())}`,
+    { auth: false }
+  );
 }
 
 export function fetchPlans() {

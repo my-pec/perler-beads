@@ -34,8 +34,19 @@ interface ProjectRow {
   data: string | null;
   preview: string | null;
   thumbnail_key: string | null;
+  is_public?: number;
+  share_code?: string | null;
+  published_at?: number | null;
   created_at: number;
   updated_at: number;
+}
+
+/** 去掉 0/O/1/I 等易混字符，方便口头/截图分享 */
+const SHARE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function generateShareCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => SHARE_ALPHABET[b % SHARE_ALPHABET.length]).join('');
 }
 
 /**
@@ -134,6 +145,9 @@ function toProjectDto(row: ProjectRow, withData = false) {
     palette: row.palette,
     thumbnailKey: row.thumbnail_key,
     preview,
+    isPublic: row.is_public === 1,
+    shareCode: row.share_code ?? null,
+    publishedAt: row.published_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     ...(withData ? { data } : {}),
@@ -145,7 +159,7 @@ projectRoutes.use('*', requireAuth);
 projectRoutes.get('/', async (c) => {
   const limit = Math.min(Number(c.req.query('limit') || 50), 200);
   const rows = await c.env.DB.prepare(
-    `SELECT id, name, kind, grid_size, palette, preview, thumbnail_key, created_at, updated_at
+    `SELECT id, name, kind, grid_size, palette, preview, thumbnail_key, is_public, share_code, published_at, created_at, updated_at
      FROM projects WHERE user_id = ?1 ORDER BY updated_at DESC LIMIT ?2`
   )
     .bind(c.get('userId'), limit)
@@ -322,6 +336,64 @@ projectRoutes.patch('/:id', async (c) => {
     .run();
 
   return c.json({ ok: true, id });
+});
+
+interface ShareProjectBody {
+  isPublic?: boolean;
+}
+
+/**
+ * 发布/更新分享。重复调用是幂等的：
+ * 第一次生成 share_code，之后只切换公开/私密，不换码。
+ */
+projectRoutes.post('/:id/share', async (c) => {
+  const id = c.req.param('id');
+  const userId = c.get('userId');
+
+  const row = await c.env.DB.prepare(
+    `SELECT id, share_code, data FROM projects WHERE id = ?1 AND user_id = ?2`
+  )
+    .bind(id, userId)
+    .first<{ id: string; share_code: string | null; data: string | null }>();
+  if (!row) return fail(c, 404, 'project_not_found');
+  if (!row.data) return fail(c, 400, 'project_empty', '这份图纸还没有网格数据，不能分享');
+
+  const body = (await c.req.json().catch(() => ({}))) as ShareProjectBody;
+  const isPublic = body.isPublic === true;
+
+  let code = row.share_code;
+  if (!code) {
+    for (let i = 0; i < 8 && !code; i++) {
+      const candidate = generateShareCode();
+      const exists = await c.env.DB.prepare(`SELECT 1 AS x FROM projects WHERE share_code = ?1`)
+        .bind(candidate)
+        .first<{ x: number }>();
+      if (!exists) code = candidate;
+    }
+    if (!code) return fail(c, 500, 'share_code_failed', '分享码生成失败，请重试');
+  }
+
+  const ts = now();
+  await c.env.DB.prepare(
+    `UPDATE projects SET share_code = ?1, is_public = ?2, published_at = ?3 WHERE id = ?4 AND user_id = ?5`
+  )
+    .bind(code, isPublic ? 1 : 0, ts, id, userId)
+    .run();
+
+  return c.json({ shareCode: code, isPublic, publishedAt: ts });
+});
+
+/** 取消发布：保留分享码，但不再出现在公开画廊 */
+projectRoutes.delete('/:id/share', async (c) => {
+  const id = c.req.param('id');
+  const userId = c.get('userId');
+  const r = await c.env.DB.prepare(
+    `UPDATE projects SET is_public = 0, published_at = NULL WHERE id = ?1 AND user_id = ?2`
+  )
+    .bind(id, userId)
+    .run();
+  if (!r.meta?.changes) return fail(c, 404, 'project_not_found');
+  return c.json({ ok: true });
 });
 
 projectRoutes.delete('/:id', async (c) => {

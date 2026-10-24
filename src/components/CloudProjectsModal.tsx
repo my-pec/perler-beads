@@ -27,6 +27,7 @@ export interface LoadedProject {
   rows: MappedPixel[][];
   w: number;
   h: number;
+  shareCode?: string | null;
 }
 
 interface Props {
@@ -41,6 +42,8 @@ interface Props {
   onClose: () => void;
   onNeedLogin: () => void;
   onLoaded: (project: LoadedProject) => void;
+  /** 保存成功后把新项目 id 交给页面，分享时复用同一份，避免重复占额度 */
+  onSaved?: (project: { id: string; name: string }) => void;
 }
 
 export default function CloudProjectsModal({
@@ -53,6 +56,7 @@ export default function CloudProjectsModal({
   onClose,
   onNeedLogin,
   onLoaded,
+  onSaved,
 }: Props) {
   const [mode, setMode] = useState<'save' | 'list'>(initialMode);
   const [name, setName] = useState(defaultName);
@@ -123,13 +127,14 @@ export default function CloudProjectsModal({
     setSaving(true);
     setError(null);
     try {
-      await createProject({
+      const created = await createProject({
         name: name.trim() || defaultName,
         gridSize: `${bundle.data.w}x${bundle.data.h}`,
         palette: paletteName,
         data: bundle.data,
         preview: bundle.preview,
       });
+      onSaved?.({ id: created.project.id, name: created.project.name });
       setNotice('已保存到云端');
       await refresh();
       setMode('list');
@@ -154,7 +159,14 @@ export default function CloudProjectsModal({
         setError('这份图纸的数据格式无法识别（可能是旧版本保存的）');
         return;
       }
-      onLoaded({ projectId: id, name: res.project.name, rows: grid.rows, w: grid.w, h: grid.h });
+      onLoaded({
+        projectId: id,
+        name: res.project.name,
+        rows: grid.rows,
+        w: grid.w,
+        h: grid.h,
+        shareCode: res.project.shareCode ?? null,
+      });
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '载入失败，请稍后再试');

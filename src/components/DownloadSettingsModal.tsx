@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { GridDownloadOptions } from '../types/downloadTypes';
+import React, { useEffect, useState } from 'react';
+import { DownloadAction, GridDownloadOptions } from '../types/downloadTypes';
 
 // 定义可选的网格线颜色
 const gridLineColorOptions = [
@@ -16,7 +16,9 @@ interface DownloadSettingsModalProps {
   onClose: () => void;
   options: GridDownloadOptions;
   onOptionsChange: (options: GridDownloadOptions) => void;
-  onDownload: (opts?: GridDownloadOptions) => void;
+  onDownload: (opts?: GridDownloadOptions, action?: DownloadAction) => void;
+  /** 已发布到画廊时显示分享码；未发布为 null */
+  shareCode?: string | null;
 }
 
 const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
@@ -24,10 +26,19 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
   onClose,
   options,
   onOptionsChange,
-  onDownload
+  onDownload,
+  shareCode = null,
 }) => {
   // 将useState移到顶层，不管isOpen是什么值
   const [tempOptions, setTempOptions] = useState<GridDownloadOptions>({...options});
+  const [codeCopied, setCodeCopied] = useState(false);
+
+  // 每次打开时同步最新的持久化选项，避免上次的临时修改残留
+  useEffect(() => {
+    if (isOpen) {
+      setTempOptions({ ...options, showWatermark: options.showWatermark !== false });
+    }
+  }, [isOpen, options]);
   
   // 如果不是打开状态，仍然可以返回null
   if (!isOpen) return null;
@@ -41,12 +52,16 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
   };
   
   // 保存选项并立即使用新设置下载
-  const handleSave = () => {
+  const handleSave = (action: DownloadAction) => {
+    const nextOptions: GridDownloadOptions = {
+      ...tempOptions,
+      exportCsv: action === 'data',
+    };
     // 更新父组件中的设置状态（虽然下载时不依赖这个更新）
-    onOptionsChange(tempOptions);
+    onOptionsChange(nextOptions);
     
     // 直接使用当前临时设置下载，不依赖状态更新
-    onDownload(tempOptions); 
+    onDownload(nextOptions, action);
     
     onClose();
   };
@@ -68,6 +83,55 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
           </div>
           
           <div className="space-y-4">
+            {/* 作者署名 */}
+            <div>
+              <label htmlFor="downloadAuthorName" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                作者署名
+              </label>
+              <input
+                id="downloadAuthorName"
+                type="text"
+                maxLength={40}
+                value={tempOptions.authorName ?? ''}
+                onChange={(e) => handleOptionChange('authorName', e.target.value)}
+                placeholder="@你的社交账号（可留空）"
+                className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+              />
+            </div>
+
+            {/* 画廊分享码 */}
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                画廊分享码
+              </label>
+              {shareCode ? (
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-center text-sm font-semibold tracking-[0.2em] text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100">
+                    {shareCode}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(shareCode);
+                        setCodeCopied(true);
+                        setTimeout(() => setCodeCopied(false), 1500);
+                      } catch {
+                        /* 复制失败时让用户手动选中 */
+                      }
+                    }}
+                    className="h-9 rounded-lg border border-gray-200 px-3 text-xs text-gray-700 transition hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-200"
+                  >
+                    {codeCopied ? '已复制' : '复制'}
+                  </button>
+                </div>
+              ) : (
+                <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500 dark:bg-gray-900/50 dark:text-gray-400">
+                  保存并「分享到画廊」后，这里会显示 8 位分享码。
+                </p>
+              )}
+            </div>
+
             {/* 显示网格线选项 */}
             <div className="flex items-center justify-between">
               <label className="flex items-center text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -184,29 +248,50 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
               </label>
             </div>
 
-            {/* 新增: 导出CSV hex数据选项 */}
+            {/* 水平镜像 */}
             <div className="flex items-center justify-between">
               <div className="flex flex-col">
                 <label className="flex items-center text-sm font-medium text-gray-700 dark:text-gray-300">
-                  同时导出源数据
+                  水平镜像
                 </label>
-                <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  导出hex颜色值的CSV文件，可用于重新导入
+                <span className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  只影响导出结果，不改动画布
                 </span>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
-                <input 
-                  type="checkbox" 
+                <input
+                  type="checkbox"
                   className="sr-only peer"
-                  checked={tempOptions.exportCsv}
-                  onChange={(e) => handleOptionChange('exportCsv', e.target.checked)}
+                  checked={Boolean(tempOptions.mirrorHorizontal)}
+                  onChange={(e) => handleOptionChange('mirrorHorizontal', e.target.checked)}
+                />
+                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+              </label>
+            </div>
+
+            {/* 添加水印 */}
+            <div className="flex items-center justify-between">
+              <div className="flex flex-col">
+                <label className="flex items-center text-sm font-medium text-gray-700 dark:text-gray-300">
+                  添加来源水印
+                </label>
+                <span className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  在图纸网格左上角标注来源与许可
+                </span>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="sr-only peer"
+                  checked={tempOptions.showWatermark !== false}
+                  onChange={(e) => handleOptionChange('showWatermark', e.target.checked)}
                 />
                 <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
               </label>
             </div>
           </div>
           
-          <div className="flex justify-end mt-6 space-x-3">
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
             <button
               onClick={onClose}
               className="px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 rounded-lg transition-colors"
@@ -214,10 +299,16 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
               取消
             </button>
             <button
-              onClick={handleSave}
+              onClick={() => handleSave('data')}
+              className="px-4 py-2 bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg transition-colors"
+            >
+              导出源数据
+            </button>
+            <button
+              onClick={() => handleSave('pattern')}
               className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors"
             >
-              下载图纸
+              生成图纸
             </button>
           </div>
         </div>

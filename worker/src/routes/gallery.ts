@@ -1,0 +1,160 @@
+/**
+ * 社区画廊 + 分享码。
+ *
+ * 设计原则：
+ *  - 画廊列表只返回 preview（小图），不返回整张网格；点「导入」时再按分享码取完整数据。
+ *  - 公开画廊不需要登录；「私密」页签只列自己的私密分享，必须登录。
+ *  - 分享码本身不区分公开/私密——私密作品不会出现在列表，但拿到码的人仍可导入。
+ */
+import { Hono, type Context } from 'hono';
+import { verifyJwt } from '../lib/auth';
+import { fail } from '../lib/util';
+import { AppVars, Env } from '../types';
+
+type Bindings = { Bindings: Env; Variables: AppVars };
+
+interface GalleryRow {
+  id: string;
+  name: string;
+  grid_size: string | null;
+  palette: string | null;
+  preview: string | null;
+  share_code: string | null;
+  is_public: number;
+  published_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+interface SharedRow extends GalleryRow {
+  kind: string;
+  data: string | null;
+}
+
+const SHARE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const SHARE_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/;
+
+/** 可选登录：带了合法 token 就返回 userId，否则返回 null（不报错） */
+async function optionalUserId(c: Context<Bindings>): Promise<string | null> {
+  const header = c.req.header('Authorization') || '';
+  if (!header.startsWith('Bearer ')) return null;
+  const secret = c.env.JWT_SECRET;
+  if (!secret) return null;
+  const payload = await verifyJwt(header.slice(7), secret);
+  return payload?.sub ?? null;
+}
+
+function parsePreview(raw: string | null): unknown {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function colorCountOf(preview: unknown): number {
+  if (!preview || typeof preview !== 'object') return 0;
+  const p = (preview as { p?: unknown }).p;
+  return Array.isArray(p) ? p.length : 0;
+}
+
+function toCard(row: GalleryRow) {
+  const preview = parsePreview(row.preview);
+  return {
+    id: row.id,
+    name: row.name,
+    gridSize: row.grid_size,
+    palette: row.palette,
+    preview,
+    colorCount: colorCountOf(preview),
+    shareCode: row.share_code,
+    isPublic: row.is_public === 1,
+    publishedAt: row.published_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export const galleryRoutes = new Hono<Bindings>();
+
+galleryRoutes.get('/', async (c) => {
+  const filter = (c.req.query('filter') || 'all').toLowerCase();
+  if (!['all', 'public', 'private'].includes(filter)) {
+    return fail(c, 400, 'invalid_filter', 'filter 只能是 all / public / private');
+  }
+
+  const limitRaw = Number(c.req.query('limit') || 24);
+  const limit = Math.min(60, Math.max(1, Number.isFinite(limitRaw) ? Math.floor(limitRaw) : 24));
+  const cursorRaw = Number(c.req.query('cursor') || '');
+  const cursor = Number.isFinite(cursorRaw) && cursorRaw > 0 ? cursorRaw : 9_000_000_000_000_000;
+
+  const userId = await optionalUserId(c);
+  if (filter === 'private' && !userId) {
+    return fail(c, 401, 'unauthorized', '登录后才能查看自己的私密分享');
+  }
+
+  let rows: D1Result<GalleryRow>;
+  if (filter === 'private') {
+    rows = await c.env.DB.prepare(
+      `SELECT id, name, grid_size, palette, preview, share_code, is_public, published_at, created_at, updated_at
+       FROM projects
+       WHERE user_id = ?1 AND is_public = 0 AND share_code IS NOT NULL
+         AND published_at IS NOT NULL AND published_at < ?2
+       ORDER BY published_at DESC
+       LIMIT ?3`
+    )
+      .bind(userId, cursor, limit + 1)
+      .all<GalleryRow>();
+  } else {
+    rows = await c.env.DB.prepare(
+      `SELECT id, name, grid_size, palette, preview, share_code, is_public, published_at, created_at, updated_at
+       FROM projects
+       WHERE is_public = 1 AND published_at IS NOT NULL AND published_at < ?1
+       ORDER BY published_at DESC
+       LIMIT ?2`
+    )
+      .bind(cursor, limit + 1)
+      .all<GalleryRow>();
+  }
+
+  const all = rows.results || [];
+  const hasMore = all.length > limit;
+  const items = all.slice(0, limit).map(toCard);
+  const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].publishedAt : null;
+
+  return c.json({ items, hasMore, nextCursor, filter });
+});
+
+export const shareRoutes = new Hono<Bindings>();
+
+shareRoutes.get('/:code', async (c) => {
+  const code = (c.req.param('code') || '').toUpperCase();
+  if (!SHARE_RE.test(code)) {
+    return fail(c, 400, 'invalid_share_code', '分享码应为 8 位字母或数字');
+  }
+
+  const row = await c.env.DB.prepare(
+    `SELECT id, name, kind, grid_size, palette, data, preview, share_code, is_public, published_at, created_at, updated_at
+     FROM projects WHERE share_code = ?1`
+  )
+    .bind(code)
+    .first<SharedRow>();
+
+  if (!row || !row.data) return fail(c, 404, 'share_not_found', '分享码不存在或已失效');
+
+  let data: unknown = null;
+  try {
+    data = JSON.parse(row.data);
+  } catch {
+    return fail(c, 500, 'invalid_project_data', '这份图纸的数据损坏了');
+  }
+
+  return c.json({
+    project: {
+      ...toCard(row),
+      kind: row.kind,
+      data,
+    },
+  });
+});

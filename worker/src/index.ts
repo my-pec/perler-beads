@@ -12,6 +12,7 @@ import { logger } from 'hono/logger';
 
 import { authRoutes } from './routes/auth';
 import { projectRoutes } from './routes/projects';
+import { galleryRoutes, shareRoutes } from './routes/gallery';
 import { billingRoutes } from './routes/billing';
 import { webhookRoutes } from './routes/webhooks';
 import { healthRoutes } from './routes/health';
@@ -43,6 +44,8 @@ app.use(
 app.route('/api', healthRoutes);
 app.route('/api/auth', authRoutes);
 app.route('/api/projects', projectRoutes);
+app.route('/api/gallery', galleryRoutes);
+app.route('/api/share', shareRoutes);
 app.route('/api/billing', billingRoutes);
 app.route('/api/webhook', webhookRoutes);
 

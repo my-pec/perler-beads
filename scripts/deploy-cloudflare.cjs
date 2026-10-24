@@ -105,6 +105,18 @@ function checkOutDir() {
 // 只要有一条返回 4xx/5xx，整个 Service Worker 安装就失败（bad-precaching-response）。
 // 所以部署前必须逐条验证「这些 URL 在线上一律 200」。
 function readPrecacheManifest() {
+  // 自研 SW：优先读构建后生成的显式清单
+  const manifestPath = path.join(OUT_DIR, 'sw-precache.json');
+  if (fs.existsSync(manifestPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      if (Array.isArray(parsed)) return parsed;
+    } catch (_) {
+      /* 落回下面的 workbox 解析 */
+    }
+  }
+
+  // 兼容旧 next-pwa 产物
   const swPath = path.join(OUT_DIR, 'sw.js');
   if (!fs.existsSync(swPath)) return null;
   const sw = fs.readFileSync(swPath, 'utf8');
@@ -272,6 +284,7 @@ function printAuthHelp() {
 
   // 2. 构建
   console.log('▶ 构建中 (npm run build) ...');
+  fs.rmSync(OUT_DIR, { recursive: true, force: true });
   const build = spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit', shell: true });
   if (build.status !== 0) {
     restoreConfig();
@@ -282,6 +295,18 @@ function printAuthHelp() {
     restoreConfig();
     console.error('✖ 没有生成 out/ 目录');
     process.exit(1);
+  }
+
+  // 2.1 生成 Service Worker（替代与 Next 15 export 不兼容的 next-pwa）
+  console.log('▶ 生成 Service Worker ...');
+  const swBuild = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-sw.cjs')], {
+    cwd: ROOT,
+    stdio: 'inherit',
+  });
+  if (swBuild.status !== 0) {
+    restoreConfig();
+    console.error('✖ Service Worker 生成失败');
+    process.exit(swBuild.status || 1);
   }
 
   // 3. 自检

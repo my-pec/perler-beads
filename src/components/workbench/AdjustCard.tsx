@@ -1,0 +1,150 @@
+'use client';
+
+import React from 'react';
+import { PixelationMode } from '../../utils/pixelation';
+
+interface AdjustCardProps {
+  granularityInput: string;
+  onGranularityInputChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  similarityThresholdInput: string;
+  onThresholdInputChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  onApply: () => void;
+  pixelationMode: PixelationMode;
+  onModeChange: (mode: PixelationMode) => void;
+  onRemoveBackground: () => void;
+  onUndoBgRemoval: () => void;
+  canUndoBg: boolean;
+  canRemoveBackground: boolean;
+  hint?: string;
+}
+
+const numberInputClass =
+  'h-9 w-20 rounded-md border border-gray-300 bg-white px-2 text-right text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100';
+
+export default function AdjustCard({
+  granularityInput,
+  onGranularityInputChange,
+  similarityThresholdInput,
+  onThresholdInputChange,
+  onApply,
+  pixelationMode,
+  onModeChange,
+  onRemoveBackground,
+  onUndoBgRemoval,
+  canUndoBg,
+  canRemoveBackground,
+  hint,
+}: AdjustCardProps) {
+  return (
+    <section className="w-full rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100">调整</h2>
+        <span className="text-[11px] text-gray-400 dark:text-gray-500">图像参数</span>
+      </div>
+
+      <div className="space-y-4">
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <label
+              htmlFor="granularityInput"
+              className="text-xs font-medium text-gray-700 dark:text-gray-300"
+            >
+              横轴切割数量
+            </label>
+            <input
+              type="number"
+              id="granularityInput"
+              value={granularityInput}
+              onChange={onGranularityInputChange}
+              min="10"
+              max="300"
+              className={numberInputClass}
+            />
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
+            10–300，数值越大豆子越多
+          </p>
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <label
+              htmlFor="similarityThresholdInput"
+              className="text-xs font-medium text-gray-700 dark:text-gray-300"
+            >
+              颜色合并程度
+            </label>
+            <input
+              type="number"
+              id="similarityThresholdInput"
+              value={similarityThresholdInput}
+              onChange={onThresholdInputChange}
+              min="0"
+              max="100"
+              className={numberInputClass}
+            />
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
+            自动合并相近颜色，0 为不合并
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onApply}
+          className="h-9 w-full rounded-lg bg-gray-900 text-xs font-medium text-white transition-colors hover:bg-gray-700 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+        >
+          应用数字
+        </button>
+
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">处理模式</p>
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-900/60">
+            {[
+              [PixelationMode.Dominant, '卡通'],
+              [PixelationMode.Average, '真实'],
+            ].map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => onModeChange(mode as PixelationMode)}
+                className={`h-8 rounded-md text-xs font-medium transition-colors ${
+                  pixelationMode === mode
+                    ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
+                    : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onRemoveBackground}
+            disabled={!canRemoveBackground}
+            className="h-9 rounded-lg border border-blue-200 bg-blue-50 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50"
+          >
+            一键去背景
+          </button>
+          <button
+            type="button"
+            onClick={onUndoBgRemoval}
+            disabled={!canUndoBg}
+            className="h-9 rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            回撤上一步
+          </button>
+        </div>
+
+        {hint && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-700 dark:bg-amber-900/20 dark:text-amber-200">
+            {hint}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
