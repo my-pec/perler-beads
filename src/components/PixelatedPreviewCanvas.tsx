@@ -18,6 +18,8 @@ interface PixelatedPreviewCanvasProps {
   ) => void;
   highlightColorKey?: string | null;
   onHighlightComplete?: () => void;
+  /** 画布呈现方式：网格（默认）/ 纯净预览 / 圆珠示意 */
+  renderMode?: 'grid' | 'preview' | 'beads';
 }
 
 // 绘制像素化画布的函数
@@ -26,7 +28,8 @@ const drawPixelatedCanvas = (
   canvas: HTMLCanvasElement | null,
   dims: { N: number; M: number } | null,
   highlightColorKey?: string | null,
-  isHighlighting?: boolean
+  isHighlighting?: boolean,
+  renderMode: 'grid' | 'preview' | 'beads' = 'grid'
 ) => {
   if (!canvas || !dims || !dataToDraw) {
     console.warn("drawPixelatedCanvas: Missing required parameters");
@@ -66,13 +69,33 @@ const drawPixelatedCanvas = (
       // Fill cell color using mode-specific background for external cells
       if (cellData.isExternal) {
         pixelatedCtx.fillStyle = externalBackgroundColor;
+        // 预览模式没有网格线遮挡，多填 0.6px 避免小数坐标留下横向缝隙
+        pixelatedCtx.fillRect(drawX, drawY, cellWidthOutput + (renderMode === 'preview' ? 0.6 : 0), cellHeightOutput + (renderMode === 'preview' ? 0.6 : 0));
+      } else if (renderMode === 'beads') {
+        // 圆珠示意：留出珠间距，画带高光的圆
+        const cx = drawX + cellWidthOutput / 2;
+        const cy = drawY + cellHeightOutput / 2;
+        const radius = Math.min(cellWidthOutput, cellHeightOutput) * 0.34;
+        pixelatedCtx.beginPath();
+        pixelatedCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+        pixelatedCtx.fillStyle = cellData.color;
+        pixelatedCtx.fill();
+        pixelatedCtx.lineWidth = Math.max(0.4, radius * 0.12);
+        pixelatedCtx.strokeStyle = 'rgba(0,0,0,0.18)';
+        pixelatedCtx.stroke();
+        if (radius > 2.5) {
+          pixelatedCtx.beginPath();
+          pixelatedCtx.arc(cx - radius * 0.28, cy - radius * 0.3, radius * 0.3, 0, Math.PI * 2);
+          pixelatedCtx.fillStyle = 'rgba(255,255,255,0.35)';
+          pixelatedCtx.fill();
+        }
       } else {
         pixelatedCtx.fillStyle = cellData.color;
+        pixelatedCtx.fillRect(drawX, drawY, cellWidthOutput + (renderMode === 'preview' ? 0.6 : 0), cellHeightOutput + (renderMode === 'preview' ? 0.6 : 0));
       }
-      pixelatedCtx.fillRect(drawX, drawY, cellWidthOutput, cellHeightOutput);
 
       // 如果正在高亮且当前单元格不是目标颜色，添加半透明黑色蒙版
-      if (isHighlighting && highlightColorKey) {
+      if (renderMode !== 'beads' && isHighlighting && highlightColorKey) {
         let shouldDim = false;
         
         if (cellData.isExternal) {
@@ -90,8 +113,11 @@ const drawPixelatedCanvas = (
       }
 
       // Draw grid lines using mode-specific color
-      pixelatedCtx.strokeStyle = gridLineColor;
-      pixelatedCtx.strokeRect(drawX + 0.5, drawY + 0.5, cellWidthOutput, cellHeightOutput);
+      if (renderMode === 'grid') {
+        pixelatedCtx.lineWidth = 0.5;
+        pixelatedCtx.strokeStyle = gridLineColor;
+        pixelatedCtx.strokeRect(drawX + 0.5, drawY + 0.5, cellWidthOutput, cellHeightOutput);
+      }
     }
   }
 };
@@ -104,6 +130,7 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
   onInteraction,
   highlightColorKey,
   onHighlightComplete,
+  renderMode = 'grid',
 }) => {
   const [darkModeState, setDarkModeState] = useState<boolean | null>(null);
   const touchStartPosRef = useRef<{ x: number; y: number; pageX: number; pageY: number } | null>(null);
@@ -139,9 +166,9 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
     // Ensure darkModeState is not null before drawing
     if (mappedPixelData && gridDimensions && canvasRef.current && darkModeState !== null) {
       console.log(`Redrawing canvas, dark mode: ${darkModeState}`); // Log redraw trigger
-      drawPixelatedCanvas(mappedPixelData, canvasRef.current, gridDimensions, highlightColorKey, isHighlighting);
+      drawPixelatedCanvas(mappedPixelData, canvasRef.current, gridDimensions, highlightColorKey, isHighlighting, renderMode);
     }
-  }, [mappedPixelData, gridDimensions, canvasRef, darkModeState, highlightColorKey, isHighlighting]); // Add darkModeState dependency
+  }, [mappedPixelData, gridDimensions, canvasRef, darkModeState, highlightColorKey, isHighlighting, renderMode]); // Add darkModeState dependency
 
   // 处理高亮效果
   useEffect(() => {

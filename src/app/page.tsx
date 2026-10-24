@@ -137,6 +137,8 @@ export default function Home() {
   // 否则颜色会被当前色卡再量化一次（换过色卡就会串色），背景也会变成实心白豆。
   const skipNextRemapRef = useRef(false);
   const [isManualColoringMode, setIsManualColoringMode] = useState<boolean>(false);
+  // 工作台视图：优化（出图参数）/ 预览（无网格）/ 拼豆（圆珠示意）。编辑模式由 isManualColoringMode 表示。
+  const [displayMode, setDisplayMode] = useState<'optimize' | 'preview' | 'beads'>('optimize');
   const [selectedColor, setSelectedColor] = useState<MappedPixel | null>(null);
   // 新增：一键擦除模式状态
   const [isEraseMode, setIsEraseMode] = useState<boolean>(false);
@@ -2009,6 +2011,31 @@ export default function Home() {
     return sortColorsByHue(selectedColors);
   }, [customPaletteSelections, selectedColorSystem]);
 
+  const hasWork = Boolean(originalImageSrc || mappedPixelData);
+
+  // 顶栏四个视图互斥切换：编辑态沿用原有的手动上色模式
+  const switchWorkspaceMode = (mode: 'optimize' | 'edit' | 'preview' | 'beads') => {
+    if (mode === 'edit') {
+      setDisplayMode('optimize');
+      setIsManualColoringMode(true);
+      setSelectedColor(null);
+      setTooltipData(null);
+      return;
+    }
+    if (isManualColoringMode) {
+      setIsManualColoringMode(false);
+      setSelectedColor(null);
+      setTooltipData(null);
+      setIsEraseMode(false);
+      setColorReplaceState({ isActive: false, step: 'select-source' });
+      setHighlightColorKey(null);
+      setIsMagnifierActive(false);
+      setMagnifierSelectionArea(null);
+      clearEditHistory();
+    }
+    setDisplayMode(mode === 'optimize' ? 'optimize' : mode);
+  };
+
   return (
     <>
     {/* 添加自定义动画样式 */}
@@ -2017,16 +2044,110 @@ export default function Home() {
     
     {/* PWA 安装按钮 */}
     <InstallPWA />
+
+    {/* 顶部工具栏：品牌 / 视图切换 / 色板 / 导入下载 / 账号 */}
+    <header className="sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/85 backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/85">
+      <div className="mx-auto flex min-h-14 w-full max-w-[1400px] flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:px-5">
+        <button
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="order-1 flex shrink-0 items-center gap-2"
+          aria-label={brand.name}
+        >
+          <span className="grid grid-cols-2 gap-[3px]">
+            <span className="h-2 w-2 rounded-full bg-pink-400" />
+            <span className="h-2 w-2 rounded-full bg-amber-400" />
+            <span className="h-2 w-2 rounded-full bg-sky-400" />
+            <span className="h-2 w-2 rounded-full bg-violet-400" />
+          </span>
+          {hasWork && (
+            <span className="hidden flex-col text-left leading-tight sm:flex">
+              <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{brand.name}</span>
+              <span className="text-[10px] text-gray-400 dark:text-gray-500">{brand.product}</span>
+            </span>
+          )}
+        </button>
+
+        {hasWork && (
+          <nav className="order-3 flex w-full items-center gap-0.5 overflow-x-auto rounded-full bg-gray-100 p-0.5 dark:bg-gray-800 md:order-2 md:mx-auto md:w-auto">
+            {(
+              [
+                ['optimize', '优化'],
+                ['edit', '编辑'],
+                ['preview', '预览'],
+                ['beads', '拼豆'],
+              ] as const
+            ).map(([key, label]) => {
+              const active = key === 'edit' ? isManualColoringMode : !isManualColoringMode && displayMode === key;
+              return (
+                <button
+                  key={key}
+                  onClick={() => switchWorkspaceMode(key)}
+                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
+                      : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
+        <div className="order-2 ml-auto flex shrink-0 items-center gap-1.5 md:order-3">
+          <select
+            aria-label="色号系统"
+            value={selectedColorSystem}
+            onChange={(e) => setSelectedColorSystem(e.target.value as ColorSystem)}
+            className="hidden h-8 rounded-lg border border-gray-200 bg-white px-2 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 md:block"
+          >
+            {colorSystemOptions.map((option) => (
+              <option key={option.key} value={option.key}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={triggerFileInput}
+            className="h-8 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+          >
+            导入
+          </button>
+          <button
+            onClick={() => setIsDownloadSettingsOpen(true)}
+            disabled={!mappedPixelData}
+            className="h-8 whitespace-nowrap rounded-lg bg-gray-900 px-3 text-xs font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+          >
+            下载
+          </button>
+          <button disabled title="即将上线" className="hidden h-8 items-center rounded-lg px-2.5 text-xs text-gray-400 md:inline-flex">
+            分享
+          </button>
+          <button disabled title="即将上线" className="hidden h-8 items-center rounded-lg px-2.5 text-xs text-gray-400 md:inline-flex">
+            画廊
+          </button>
+          {brand.sourceLinks[0] && (
+            <a
+              href={brand.sourceLinks[0].href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden h-8 items-center rounded-lg px-2.5 text-xs text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800 lg:inline-flex"
+            >
+              源码
+            </a>
+          )}
+          <AccountPanel account={account} open={accountOpen} onOpenChange={setAccountOpen} />
+        </div>
+      </div>
+    </header>
     
     {/* Apply dark mode styles to the main container */}
     <div className="min-h-screen p-4 sm:p-6 flex flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 font-[family-name:var(--font-geist-sans)] overflow-x-hidden">
-      {/* 账号入口（登录 / 权益）：右上角独立一行，不干扰出图主流程 */}
-      <div className="w-full md:max-w-4xl flex justify-end mb-3 sm:mb-4">
-        <AccountPanel account={account} open={accountOpen} onOpenChange={setAccountOpen} />
-      </div>
 
       {/* Apply dark mode styles to the header */}
-      <header className="w-full md:max-w-4xl text-center mt-6 mb-8 sm:mt-8 sm:mb-10 relative overflow-hidden">
+      {!hasWork && (
+      <header className="w-full md:max-w-4xl text-center mt-4 mb-2 relative overflow-hidden">
         {/* Adjust decorative background colors for dark mode */}
         <div className="absolute top-0 left-0 w-48 h-48 bg-blue-100 dark:bg-blue-900 rounded-full opacity-30 dark:opacity-20 blur-3xl"></div>
         <div className="absolute bottom-0 right-0 w-48 h-48 bg-pink-100 dark:bg-pink-900 rounded-full opacity-30 dark:opacity-20 blur-3xl"></div>
@@ -2224,49 +2345,86 @@ export default function Home() {
           <p className="mt-2 text-[10px] text-gray-400 dark:text-gray-500">基于 AGPL-3.0 开源项目修改，导出图纸保留来源标识</p>
         </div>
       </header>
+      )}
 
       {/* Apply dark mode styles to the main section */}
-      <main ref={mainRef} className="w-full md:max-w-4xl flex flex-col items-center space-y-5 sm:space-y-6 relative overflow-hidden">
-        {/* Apply dark mode styles to the Drop Zone */}
-        <div
-          onDrop={handleDrop} onDragOver={handleDragOver} onDragEnter={handleDragOver}
-          onClick={isMounted ? triggerFileInput : undefined}
-          className={`border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-6 sm:p-8 text-center ${isMounted ? 'cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-gray-800' : 'cursor-wait'} transition-all duration-300 w-full md:max-w-md flex flex-col justify-center items-center shadow-sm hover:shadow-md`}
-          style={{ minHeight: '130px' }}
-        >
-          {/* Icon color */}
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 sm:h-12 sm:w-12 text-gray-400 dark:text-gray-500 mb-2 sm:mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
-             <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-          </svg>
-          {/* Text color */}
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">拖放图片到此处，或<span className="font-medium text-blue-600 dark:text-blue-400">点击选择文件</span></p>
-          {/* Text color */}
-                          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">支持 JPG, PNG, GIF 图片格式，或 CSV 数据文件</p>
-        </div>
+      <main ref={mainRef} className="w-full flex flex-col items-center gap-4 relative overflow-hidden">
+        {!hasWork && (
+          <section className="mx-auto grid w-full max-w-[1100px] grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-8">
+              <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 sm:text-xl">开始一张拼豆图纸</h2>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">上传图片自动转成拼豆底稿，或从空白画布开始。</p>
 
-        {/* Apply dark mode styles to the Tip Box */}
-        {!originalImageSrc && (
-          <div className="w-full md:max-w-md bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-gray-800 dark:to-gray-700 p-3 rounded-lg border border-blue-100 dark:border-gray-600 shadow-sm">
-            {/* Icon color */}
-            <p className="text-xs text-indigo-700 dark:text-indigo-300 flex items-start">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1.5 flex-shrink-0 text-blue-500 dark:text-blue-400 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              {/* Text color */}
-              <span className="text-indigo-700 dark:text-indigo-300">小贴士：使用像素图进行转换前，请确保图片的边缘吻合像素格子的边界线，这样可以获得更精确的切割效果和更好的成品。</span>
-            </p>
-          </div>
+              {/* 拖放区 */}
+              <div
+                onDrop={handleDrop} onDragOver={handleDragOver} onDragEnter={handleDragOver}
+                onClick={isMounted ? triggerFileInput : undefined}
+                className={`mt-5 flex min-h-[220px] w-full flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-all duration-300 ${
+                  isMounted
+                    ? 'cursor-pointer border-gray-300 hover:border-pink-300 hover:bg-pink-50/40 dark:border-gray-600 dark:hover:border-pink-500/60 dark:hover:bg-gray-700/40'
+                    : 'cursor-wait border-gray-200 dark:border-gray-700'
+                }`}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 text-gray-400 dark:text-gray-500 sm:h-12 sm:w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+                <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
+                  拖放图片到此处，或 <span className="font-medium text-pink-600 dark:text-pink-400">点击选择文件</span>
+                </p>
+                <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">支持 JPG / PNG / GIF，或 CSV 数据文件</p>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  onClick={triggerFileInput}
+                  className="h-9 rounded-lg bg-pink-600 px-4 text-sm font-medium text-white transition-colors hover:bg-pink-700"
+                >
+                  上传图片 / 导入底稿
+                </button>
+                <span title="下一版实现" className="h-9 inline-flex cursor-not-allowed items-center rounded-lg border border-gray-200 px-3 text-sm text-gray-400 dark:border-gray-700 dark:text-gray-500">空白画布（即将上线）</span>
+                <span title="下一版实现" className="inline-flex h-9 cursor-not-allowed items-center px-2 text-sm text-gray-400 dark:text-gray-500">社区画廊（即将上线）</span>
+                <span title="下一版实现" className="inline-flex h-9 cursor-not-allowed items-center px-2 text-sm text-gray-400 dark:text-gray-500">分享码导入（即将上线）</span>
+              </div>
+
+              <div className="mt-5 rounded-lg border border-indigo-100 bg-indigo-50/70 p-3 dark:border-indigo-900/50 dark:bg-indigo-900/20">
+                <p className="text-xs text-indigo-700 dark:text-indigo-300">小贴士：用像素图转换前，让图片边缘贴合格子边界，切割效果会更准，成品也更好看。</p>
+              </div>
+            </div>
+
+            <aside className="w-full space-y-3">
+              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">云端图纸</h3>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">登录后可以把图纸存到云端，换设备也能接着改。</p>
+                <div className="mt-3 flex gap-2">
+                  <button onClick={openCloudList} className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-200">我的图纸</button>
+                  <button onClick={() => setAccountOpen(true)} className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:text-gray-200">{account.user ? '账号' : '登录 / 注册'}</button>
+                </div>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">素材隐私</h3>
+                <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">图片的读取、取色、生成和导出全部在你的浏览器里完成，不会上传服务器。只有你主动点「保存到云端」时，图纸的网格数据才会存进自己的账号。</p>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">来源与许可</h3>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{licenseNotice}</p>
+                {brand.sourceLinks[0] && (
+                  <a href={brand.sourceLinks[0].href} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-pink-600 hover:underline dark:text-pink-400">查看上游项目</a>
+                )}
+              </div>
+            </aside>
+          </section>
         )}
 
                       <input type="file" accept="image/jpeg, image/png, image/gif, .csv, text/csv, application/csv, text/plain" onChange={handleFileChange} ref={fileInputRef} className="hidden" />
 
-        {/* Controls and Output Area */}
+        {/* 工作台：左调整 / 中画布 / 右色彩 */}
         {originalImageSrc && (
-          <div className="w-full flex flex-col items-center space-y-5 sm:space-y-6">
+          <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)_340px]">
+            <aside className="order-2 w-full space-y-3 lg:order-1 lg:sticky lg:top-16">
             {/* ++ HIDE Control Row in manual mode ++ */}
             {!isManualColoringMode && (
               /* 修改控制面板网格布局 */
-              <div className="w-full md:max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white dark:bg-gray-800 p-4 sm:p-5 rounded-xl shadow-md border border-gray-100 dark:border-gray-700">
+              <div className="w-full grid grid-cols-1 gap-3 bg-white dark:bg-gray-800 p-4 rounded-xl shadow-md border border-gray-100 dark:border-gray-700" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
                 {/* Granularity Input */}
                 <div className="flex-1">
                   {/* Label color */}
@@ -2308,7 +2466,7 @@ export default function Home() {
                 </div>
 
                 {/* 快捷按钮 */}
-                <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     onClick={handleConfirmParameters}
                     className="h-9 bg-blue-500 hover:bg-blue-600 text-white text-sm px-3 rounded-md whitespace-nowrap transition-colors duration-200 shadow-sm"
@@ -2332,7 +2490,7 @@ export default function Home() {
                 </div>
 
                 {/* Pixelation Mode Selector */}
-                <div className="sm:col-span-2">
+                <div className="">
                   {/* Label color */}
                   <label htmlFor="pixelationModeSelect" className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5 sm:mb-2">处理模式:</label>
                   <div className="flex items-center gap-2">
@@ -2350,7 +2508,7 @@ export default function Home() {
                 </div>
 
                 {/* 色号系统选择器 */}
-                <div className="sm:col-span-2">
+                <div className="">
                   <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5 sm:mb-2">色号系统:</label>
                   <div className="flex flex-wrap gap-2">
                     {colorSystemOptions.map(option => (
@@ -2370,7 +2528,7 @@ export default function Home() {
                 </div>
 
                 {/* 自定义色板按钮 */}
-                <div className="sm:col-span-2 mt-3">
+                <div className="mt-3">
                   <button
                     onClick={() => setIsCustomPaletteEditorOpen(true)}
                     className="w-full py-2.5 px-3 flex items-center justify-center gap-2 bg-gradient-to-r from-blue-500 to-purple-500 text-white font-medium rounded-lg shadow-sm transition-all duration-200 hover:shadow-md hover:from-blue-600 hover:to-purple-600"
@@ -2415,8 +2573,11 @@ export default function Home() {
               </div>
             )}
 
+            </aside>
+
+            <section className="order-1 w-full min-w-0 space-y-3 lg:order-2">
             {/* Output Section */}
-            <div className="w-full md:max-w-2xl">
+            <div className="w-full">
               <canvas ref={originalCanvasRef} className="hidden"></canvas>
 
               {/* ++ 手动编辑模式提示信息 ++ */}
@@ -2457,7 +2618,7 @@ export default function Home() {
                   </div>
                 )}
                  {/* Inner container background - 允许水平滚动以适应大画布 */}
-                <div className="flex justify-center mb-3 sm:mb-4 bg-gray-100 dark:bg-gray-700 p-2 rounded-lg overflow-x-auto overflow-y-hidden"
+                <div className="flex justify-center mb-3 sm:mb-4 max-h-[70vh] overflow-auto rounded-lg bg-gray-100 p-2 dark:bg-gray-700"
                      style={{ minHeight: '150px' }}>
                   {/* PixelatedPreviewCanvas component needs internal changes for dark mode drawing */}
                   <PixelatedPreviewCanvas
@@ -2468,17 +2629,19 @@ export default function Home() {
                     onInteraction={handleCanvasInteraction}
                     highlightColorKey={highlightColorKey}
                     onHighlightComplete={handleHighlightComplete}
+                    renderMode={displayMode === 'preview' ? 'preview' : displayMode === 'beads' ? 'beads' : 'grid'}
                   />
                 </div>
               </div>
             </div>
-          </div> // This closes the main div started after originalImageSrc check
-        )}
+            </section>
+
+            <aside className="order-3 w-full space-y-3">
 
         {/* ++ HIDE Color Counts in manual mode ++ */}
         {!isManualColoringMode && originalImageSrc && colorCounts && Object.keys(colorCounts).length > 0 && (
           // Apply dark mode styles to color counts container
-          <div className="w-full md:max-w-2xl mt-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow border border-gray-100 dark:border-gray-700 color-stats-panel">
+          <div className="w-full bg-white dark:bg-gray-800 p-4 rounded-lg shadow border border-gray-100 dark:border-gray-700 color-stats-panel">
             {/* Title color */}
             <h3 className="text-lg font-semibold mb-1 text-gray-700 dark:text-gray-200 text-center">
               去除杂色 
@@ -2605,7 +2768,7 @@ export default function Home() {
         {/* Message if palette becomes empty (Also hide in manual mode) */}
          {!isManualColoringMode && originalImageSrc && activeBeadPalette.length === 0 && excludedColorKeys.size > 0 && (
              // Apply dark mode styles to the warning box
-             <div className="w-full md:max-w-2xl mt-6 bg-yellow-100 dark:bg-yellow-900/50 p-4 rounded-lg shadow border border-yellow-200 dark:border-yellow-800/60 text-center text-sm text-yellow-800 dark:text-yellow-300">
+             <div className="w-full bg-yellow-100 dark:bg-yellow-900/50 p-4 rounded-lg shadow border border-yellow-200 dark:border-yellow-800/60 text-center text-sm text-yellow-800 dark:text-yellow-300">
                  当前可用颜色过少或为空。请在上方统计列表中查看已排除的颜色并恢复部分，或更换色板。
                  {excludedColorKeys.size > 0 && (
                       // Apply dark mode styles to the inline "restore all" button
@@ -2628,39 +2791,19 @@ export default function Home() {
              </div>
          )}
 
-        {/* ++ RENDER Enter Manual Mode Button ONLY when NOT in manual mode (before downloads) ++ */}
+        {/* 专心拼豆模式入口（编辑已由顶栏「编辑」承担，这里只放一个次要入口） */}
         {!isManualColoringMode && originalImageSrc && mappedPixelData && gridDimensions && (
-            <div className="w-full md:max-w-2xl mt-4 space-y-3"> {/* Wrapper div */} 
-             {/* Manual Edit Mode Button */}
-             <button
-                onClick={() => {
-                  setIsManualColoringMode(true); // Enter mode
-                  setSelectedColor(null);
-                  setTooltipData(null);
-                }}
-                className={`w-full py-2.5 px-4 text-sm sm:text-base rounded-lg transition-all duration-300 flex items-center justify-center gap-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white shadow-md hover:shadow-lg hover:translate-y-[-1px]`}
-              >
-                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"> <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" /> </svg>
-                 进入手动编辑模式
-             </button>
-
-             {/* Focus Mode Button */}
-             <button
-                onClick={handleEnterFocusMode}
-                className={`w-full py-2.5 px-4 text-sm sm:text-base rounded-lg transition-all duration-300 flex items-center justify-center gap-2 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white shadow-md hover:shadow-lg hover:translate-y-[-1px]`}
-              >
-                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                 </svg>
-                 进入专心拼豆模式（AplhaTest）
-             </button>
-            </div>
-        )} {/* ++ End of RENDER Enter Manual Mode Button ++ */}
+          <button
+            onClick={handleEnterFocusMode}
+            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 transition-colors hover:border-purple-300 hover:text-purple-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-purple-500/60 dark:hover:text-purple-300"
+          >
+            进入专心拼豆模式
+          </button>
+        )}
 
         {/* ++ HIDE Download Buttons in manual mode ++ */}
         {!isManualColoringMode && originalImageSrc && mappedPixelData && (
-            <div className="w-full md:max-w-2xl mt-4">
+            <div className="w-full">
               {/* 使用一个大按钮，现在所有的下载设置都通过弹窗控制 */}
               <button
                 onClick={() => setIsDownloadSettingsOpen(true)}
@@ -2675,7 +2818,7 @@ export default function Home() {
 
         {/* 云端保存 / 我的图纸：不依赖 originalImageSrc，手工编辑过也能存 */}
         {!isManualColoringMode && mappedPixelData && (
-          <div className="w-full md:max-w-2xl mt-3 flex gap-3">
+          <div className="w-full flex gap-3">
             <button
               onClick={openCloudSave}
               className="flex-1 py-2 px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 text-sm rounded-lg transition-all duration-300 hover:border-pink-300 hover:text-pink-600 dark:hover:text-pink-400 hover:shadow-md flex items-center justify-center gap-2"
@@ -2694,6 +2837,9 @@ export default function Home() {
               </svg>
               我的图纸
             </button>
+          </div>
+        )}
+            </aside>
           </div>
         )}
 

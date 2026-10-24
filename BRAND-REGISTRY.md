@@ -24,8 +24,8 @@
 |---|---|---|---|---|---|
 | A-1 | 应用图标 192/256/384/512 | `public/icon-192x192.png` `icon-256x256.png` `icon-384x384.png` `icon-512x512.png` | ⬜ 可留/替换 | 马卡龙色珠子拼成的爱心，浅蓝底。作者自制，无「七卡瓦」字样。**留则整套不动；换则 4 张必须成套换** | ⬜ |
 | A-2 | 浏览器标签图标 | `src/app/favicon.ico` | ⬜ 可留/替换 | 同一套爱心图标的 ico 版本。由 `layout.tsx` 的 `icons.icon` 间接引用 | ⬜ |
-| A-3 | 站点二维码 | `public/website_qrcode.png` | 🗑️ 建议删除 | 作者站点的二维码。导出图纸里的引用已被 `brand.showQrInExport=false` 关闭（A-11 联动）。已加入 `next.config.ts` 的 `publicExcludes`（不进 precache），删掉它不会影响线上 SW | 🗑️ |
-| A-4 | 赞赏码 | `public/donation-qr.jpg` | 🗑️ 建议删除 | 小红书收款码（带兔子吉祥物）。`DonationModal.tsx` 仍在引用它。已加入 `publicExcludes` | 🗑️ |
+| A-3 | 站点二维码 | `public/website_qrcode.png` | 🗑️ 建议删除 | 作者站点码。**2026-10-25 解码实测指向 `https://perlerbeads.zippland.com/`（即上游「七卡瓦拼豆底稿生成器 2.0」站点）**。当前 `brand.showQrInExport=false`（`imageDownloader.ts:422` 已 `if` 门控）不绘制；`qrImageSrc` 仍指向它。若要启用导出二维码，请替换为自有站点码。已加入 `publicExcludes` | 🗑️ |
+| A-4 | 赞赏码 | `public/donation-qr.jpg` | ✅ 已删 | 实为**微信赞赏码（太阳码，中心抱披萨灰兔子头像）**，非标准二维码、opencv 无法解码；不是小红书码。`DonationModal.tsx` 中引用已改为注释占位。**2026-10-25 已从 git 与磁盘删除**（`git rm`）。已加入 `publicExcludes` | ✅ 已删 |
 | A-5 | Next.js 脚手架图标 ×5 | `public/file.svg` `globe.svg` `next.svg` `vercel.svg` `window.svg` | 🗑️ 建议删除 | **全仓库零引用**（已 grep 确认），纯脚手架残留。已加入 `publicExcludes` | 🗑️ |
 | A-6 | PWA 截图 ×2 | `public/screenshot-mobile.png` `public/screenshot-desktop.png` | ⚠️ 缺失 | **文件根本不存在**，但 `manifest.json` 引用了它们 → 见 `KNOWN-ISSUES.md` T-1 | ⚠️ |
 
@@ -66,8 +66,8 @@
 | C-18 | 浏览器标题 | `src/app/layout.tsx:18` `${brand.name} | Perler Beads Generator` | ⚠️ 需注意 | 后半段 `Perler Beads Generator` 是英文硬编码。中文站可改为「拼豆图纸生成器」或你的品牌名 | ⚠️ |
 | C-19 | 页面描述 | `src/app/layout.tsx:19` | ✅ 可留 | 「上传图片，调整精细度，一键生成像素画图纸…」 | ✅ |
 | C-20 | 强制跳转逻辑 | `src/app/page.tsx:1121-1126` | ⚠️ 需注意 | 实际跳转代码已移除，但 **1122-1123 行注释仍写着「专业工作台弹窗」「perlerbeadsold.zippland.com」**；另 `page.tsx:2060` 注释 `* Brand name - 七卡瓦 with ultra fancy effects *` 也残留。逻辑不影响运行，但源码里仍带原项目痕迹，建议清理注释 | ⚠️ |
-| C-21 | 专心模式按钮文案（主页） | `src/app/page.tsx:2623`「进入专心拼豆模式（**AplhaTest**）」 | ⚠️ 需注意 | 拼写错误：`Aplha` → `Alpha`。上游开发者留下的内部测试标记，出现在用户可见按钮上，**上线前必须改掉**。可改成「进入专心拼豆模式」或「进入沉浸拼豆模式」 | ⚠️ |
-| C-22 | 专心模式标题（专注页） | `src/app/focus/page.tsx:486`「专心拼豆（**AlphaTest**）」 | ⚠️ 需注意 | 复核新增发现：专注页也有一处 `AlphaTest` 用户可见标记，同源上游测试标记，一并改掉 | ⚠️ |
+| C-21 | 专心模式按钮文案（主页） | 原 `page.tsx` 的「进入专心拼豆模式（AplhaTest）」 | ✅ 已改 | 2026-10-25 工作台改版时整块换成次要入口「进入专心拼豆模式」，测试标记已不存在 | ✅ |
+| C-22 | 专心模式标题（专注页） | `src/app/focus/page.tsx:486` | ✅ 已改 | 2026-10-25 改为「专心拼豆」，同时补了 dark 模式的文字颜色 | ✅ |
 
 ---
 
@@ -183,7 +183,7 @@
 11. A-1 / A-2：换图标
 12. C-18：浏览器标题英文化
 13. F-8 / F-9：README 与 CLAUDE.md 的算法描述对齐真实实现
-14. C-21 / C-22：修掉「AplhaTest / AlphaTest」拼写错误（用户可见，建议提到 P1）
+14. ~~C-21 / C-22：修掉「AplhaTest / AlphaTest」拼写错误~~ ✅ 2026-10-25 已完成
 
 ---
 
@@ -192,8 +192,8 @@
 > 用途：照着改，改完在 `[ ]` 打勾并记录日期。每条对应上方明细的 ID。
 
 ### P0 — 上线前必做
-- [ ] **C-14 / C-15 / C-22**：删掉「专业工作台」弹窗整块（`page.tsx:2157-2172` 文案 + `perlerbeads.zippland.com` 链接）；顺手清掉 `focus/page.tsx:486` 的 `AlphaTest` 标记
-- [ ] **C-21**：修正 `page.tsx:2623` 的 `AplhaTest` → `AlphaTest` 或去掉测试标记
+- [ ] **C-14 / C-15**：删掉「专业工作台」弹窗整块（含 `perlerbeads.zippland.com` 链接）；C-22 的 `AlphaTest` 已于 2026-10-25 清掉
+- [x] **C-21**：已去掉测试标记（2026-10-25，工作台改版）
 - [x] **E-1 / E-2**：已删（2026-10-25），`page.tsx` 里再无 `busuanzi` / `next/script`，线上页面零第三方请求（原会把上游 PV/UV 显示在你站上、并把访客 IP 报给第三方）
 - [ ] **C-12**：`brand.sourceLinks` 补上你自己的仓库源码链接（AGPL §13 硬性义务）
 - [ ] **A-3 / A-4 / C-17**：删作者站点二维码 `website_qrcode.png`、赞赏码 `donation-qr.jpg`、整个 `DonationModal` 组件
@@ -223,33 +223,107 @@
 
 ## J. 待处理（残留）快照 —— 2026-10-25 复核
 
-> 本次（2026-10-25）复核确认：上面执行清单（I 章节）**一条都还没改**，全部处于未勾状态。下面把"还没动的残留"按优先级收口成一张表，改一条划一条。
-> **与域名绑定的耦合**：C-1 / C-2 / C-11（品牌名 / 产品名 / 站点地址）当前为空，是绑自有域名的前置决策；Cloudflare 侧目前 **0 个 zone**（域名还在腾讯云），绑域名前必须先迁 NS（详见本次会话的 Cloudflare 核查结论）。
+> 本次（2026-10-25）复核确认：上方执行清单里 **E-1 / E-2（不蒜子统计脚本）已删除并勾选**；其余残留项**全部未动**。下面按**问题严重程度**重排（🔴严重 → 🟠较重 → 🟡一般），原 P0/P1/P2 上线顺序作为「原级」列保留，改一条划一条。
+> **与域名绑定的耦合（已解决）**：C-11 已填 `https://pindou.showai.online`；域名走「DNSPod CNAME → Pages」上线，**没有迁 NS**（Worker 也不需要自有域名，API 由 Pages Functions 同源转发）。C-1 / C-2（品牌名 / 产品名）仍未拍板。
 
-### P0 — 上线前必做（残留 6 类）
-| 编号 | 残留内容 | 位置 | 动作 |
-|---|---|---|---|
-| C-14 / C-15 / C-22 | 「专业工作台已上线」弹窗整块 + `perlerbeads.zippland.com` 链接；专注页 `AlphaTest` 标记 | `page.tsx:2132-2175`、`page.tsx:2161`、`focus/page.tsx:486` | 删整块 JSX + 链接；清专注页 `AlphaTest` |
-| C-21 | 主页按钮 `AplhaTest` 拼写错误（应为 `AlphaTest` 或去掉测试标记） | `page.tsx:2623` | 改文案 |
-| E-1 / E-2 | ~~不蒜子统计脚本 + 伪装 PV/UV 基数~~ | 2026-10-25 已删除（原 `page.tsx:2022-2065`） | ✅ 已完成 |
-| C-12 | 页底缺你自己仓库的源码链接（AGPL §13 硬义务） | `brand.sourceLinks`（`page.tsx:2177-2183`） | 补 `my-pec/perler-beads` 链接 |
-| A-3 / A-4 / C-17 | 作者站点二维码、赞赏码、捐赠弹窗（含小红书收款码） | `website_qrcode.png`、`donation-qr.jpg`、`DonationModal.tsx` | 删文件 + 删组件 |
-| C-1 / C-2 / C-11 / F-13 | 品牌名 / 产品名 / 站点地址 / manifest 名 全空（占位符） | `brand.ts`、`CompletionCard.tsx:259`、`manifest.json` | 填入你的品牌名 |
+### 🔴 严重（线上即成现实危害：隐私 / 法律 / 把钱和用户送给上游）
+| 原级 | 编号 | 残留内容 | 位置 | 动作 |
+|---|---|---|---|---|
+| P0 | C-12 | 页脚 GitHub 链接仍指向 `Zippland/perler-beads`（上游），未指向我们自己的仓库（AGPL §13 硬义务，公网服务即违法风险） | `page.tsx:2177-2183` → `brand.sourceLinks` | 改为 `my-pec/perler-beads` 链接 |
+| P0 | C-14 / C-15 | 「专业工作台已上线」弹窗整块 + 上游 `perlerbeads.zippland.com` 链接（C-22 已清） | `page.tsx` 中删整块 JSX + 链接 | 删整块 JSX + 链接 |
+| P0 | A-3 / C-17 | 作者站点二维码（已解码=`perlerbeads.zippland.com`=2.0 站）、捐赠弹窗（**A-4 赞赏码已于 2026-10-25 删除**） | `website_qrcode.png`、`DonationModal.tsx` | 删文件 + 删组件（C-17 弹窗仍 disabled，showDonation=false；其内赞赏码引用已改注释占位） |
 
-### P1 — 建议做（残留 7 类）
-| 编号 | 残留内容 | 位置 | 动作 |
-|---|---|---|---|
-| A-5 / E-4 | 5 个 Next 脚手架 SVG + `vercel.svg`（全仓库零引用） | `public/*.svg` | 删除 |
-| E-3 | `@vercel/analytics` 依赖残留（import 已删但依赖还在） | `package.json:15` | 移除依赖 |
-| C-4 / C-7 | slogan「让像素创意属于每一个人」、导出副标题「拼豆图纸生成工具」硬编码未接 `brand.ts` | `page.tsx:2130`、`imageDownloader.ts:409` | 接 `brand.tagline` / `brand.product` |
-| C-20 / 注释残留 | 源码注释里 七卡瓦 / perlerbeadsold 字样 | `page.tsx:1122-1123`、`page.tsx:2060` | 清注释 |
-| D-1 | 5 套色号牌（MARD/COCO/漫漫/盼盼/咪小窝）在商业产品里须注明"参考某某品牌色卡" | `colorSystemUtils.ts`、`pixelation.ts` | 加来源说明 |
-| F-2 ~ F-6 | README 仍指向 Zippland 徽章 / clone 地址 / 共创声明 | `README.md` | 全面改写 |
-| C-18 | 浏览器标题英文 `Perler Beads Generator` 硬编码 | `layout.tsx:18` | 改为中文品牌名 |
+### 🟠 较重（影响专业度 / 合规，但非即时危害）
+| 原级 | 编号 | 残留内容 | 位置 | 动作 |
+|---|---|---|---|---|
+| P0 | C-1 / C-2 / F-13 | 品牌名 / 产品名 / manifest 名 仍是通用占位（站点地址 C-11 已填真域名） | `brand.ts`、`manifest.json` | 填入你的品牌名 |
+| P1 | ~~C-21~~ | ✅ 已改（2026-10-25），测试标记已去掉 | — | — |
+| P1 | D-1 | 5 套色号牌（MARD/COCO/漫漫/盼盼/咪小窝）在商业产品里须注明"参考某某品牌色卡" | `colorSystemUtils.ts`、`pixelation.ts` | 加来源说明 |
 
-### P2 — 可后置（残留 3 类）
-| 编号 | 残留内容 | 位置 | 动作 |
+### 🟡 一般（内部可见 / 纯冗余 / 文档）
+| 原级 | 编号 | 残留内容 | 位置 | 动作 |
+|---|---|---|---|---|
+| P1 | A-5 / E-4 | 5 个 Next 脚手架 SVG + `vercel.svg`（全仓库零引用） | `public/*.svg` | 删除 |
+| P1 | E-3 | `@vercel/analytics` 依赖残留（import 已删但依赖还在） | `package.json:15` | 移除依赖 |
+| P1 | C-4 / C-7 | slogan「让像素创意属于每一个人」、导出副标题「拼豆图纸生成工具」硬编码未接 `brand.ts` | `page.tsx:2130`、`imageDownloader.ts:409` | 接 `brand.tagline` / `brand.product` |
+| P1 | C-20 / 注释残留 | 源码注释里 七卡瓦 / perlerbeadsold 字样（仅代码内可见，不影响线上） | `page.tsx:1122-1123`、`page.tsx:2060` | 清注释 |
+| P1 | F-2 ~ F-6 | README 仍指向 Zippland 徽章 / clone 地址 / 共创声明 | `README.md` | 全面改写 |
+| P1 | C-18 | 浏览器标题英文 `Perler Beads Generator` 硬编码 | `layout.tsx:18` | 改为中文品牌名 |
+| P2 | A-1 / A-2 | PWA 图标 / favicon 还是作者爱心图 | `public/icon-*.png`、`favicon.ico` | 换自有图标 |
+| P2 | F-8 / F-9 | README/CLAUDE.md 写"欧氏距离"，实际是 Oklab ΔE×100 | `README.md:55-67`、`CLAUDE.md` | 对齐真实算法 |
+| P2 | 改造文档 | `DEPLOYMENT.md` / `BRAND-ASSETS.html` 等里的七卡瓦/Zippland 引用 | 多文件 | 可保留溯源，或改你品牌 |
+
+---
+
+## K. 上游 2.0 对齐（2026-10-25）
+
+> 触发：用户要求"标记黑白站点码 + 看 2.0 网站有什么功能、要对齐"。黑白码 `website_qrcode.png` 经 opencv 解码 = `https://perlerbeads.zippland.com/`。
+
+### K-1. 重要前提：我们 fork 的是 v1；2.0 是独立产品（详见章节 L 勘误）
+- 本仓库（`Zippland/perler-beads`）是 **v1**（移动端竖屏），已于 2026-04-20 归档迁移到 `perlerbeadsold.zippland.com`（代码里 `perlerbeadsold` 字样即源于此）。
+- **2.0（`perlerbeads.zippland.com` / "专业工作台"）是独立产品，源码不在本开源仓库**（私库/小程序），我们拉不到。~~曾误记为独立仓库 `perler-beads-new`，该仓库不存在（见 L-0）。~~
+- ⇒ 我们 fork 已与上游开源仓库完全持平（`master..upstream/master = 0`），**移动端 v1 代码我们全有**。要做"2.0 桌面端对齐"，只能从在线站反推功能 + 自行重实现（AGPL 允许重实现，不可抄私有代码）。
+
+### K-2. 2.0 站点已核实的定位（WebFetch `perlerbeads.zippland.com`）
+- 标题「七卡瓦拼豆底稿生成器 2.0」；slogan 与本项目硬编码的 C-4 完全一致：「让像素创意属于每一个人」。
+- 推出「新版拼豆工作台」（README 对应"桌面端横屏：完整工作台，适合电脑精细编辑"）。
+- **仍主打纯前端、隐私优先**：素材只在设备端处理、无后台服务器、不开源版在 GitHub。
+- 社区/反馈走小红书。
+
+### K-3. 对齐要点（决定我们 fork 要不要跟）
+- 🔴 **后端立场冲突（合规风险）**：2.0 公开承诺"无后台服务器、一切在浏览器内"。我们 fork 已加 Cloudflare Workers + D1 + 账号（见 `worker/`）。若保留后端，**必须改写我们自己的隐私声明**（不能再照抄 2.0 的"无服务器"话术），否则误导用户 + 违背 AGPL 诚实义务。→ 记为新项 **K-3**。
+- 🟠 **"专业工作台"弹窗（C-14/C-15）实际是给 2.0 桌面工作台导流**：弹窗里的 `perlerbeads.zippland.com` 链接正是 2.0 工作台。我们 fork 应改为指向自己的桌面版，或整块删掉（P0 已列入）。
+- 🟡 **slogan 撞车（C-4）**：「让像素创意属于每一个人」是 2.0 的原话，我们若想差异化品牌，应换掉；若保留需确认无商标/文案冲突。
+- 🟡 **算法描述错位（F-8/F-9）**：v1 README 写"欧氏距离"，但 v1 提交记录有「使用LAB空间距离」，实际实现是 Oklab/LAB 距离；我们代码是 Oklab ΔE×100。README 需对齐真实实现。
+
+### K-4. 待办（对齐动作）
+- [ ] **K-3**：核对并改写本项目隐私声明，移除"无服务器"表述（若保留后端）。
+- [ ] **K-5**（建议）：从 `Zippland/perler-beads-new` 拉取源码，提取 2.0 相对 v1 的真实功能增量（工作台、抖动、Web Worker、自定义色板、小程序等），产出"功能差异表"再决定移植哪些。→ 用户确认后执行。
+- [ ] **A-3**：黑白站点码仍建议删除（`website_qrcode.png`），或替换为自有站点码后开 `brand.showQrInExport`。
+
+### K-6. 功能反推对比（我们 vs 2.0，实测 2026-10-25）
+> 方法：本仓库源码 + 线上 `pindou.showai.online`（= `pindou-tuyang.pages.dev`）；对方从 `perlerbeads.zippland.com` 的 JS 包反向提取真实 UI 文案与路由（`/gallery`、`/api/gallery/submit`、`/insights`）。
+
+| 维度 | 我们（pindou，v1 fork + 自建后端） | 对方 2.0（perlerbeads.zippland.com） | 差距/结论 |
 |---|---|---|---|
-| A-1 / A-2 | PWA 图标 / favicon 还是作者爱心图 | `public/icon-*.png`、`favicon.ico` | 换自有图标 |
-| F-8 / F-9 | README/CLAUDE.md 写"欧氏距离"，实际是 Oklab ΔE×100 | `README.md:55-67`、`CLAUDE.md` | 对齐真实算法 |
-| 改造文档 | `DEPLOYMENT.md` / `BRAND-ASSETS.html` 等里的七卡瓦/Zippland 引用 | 多文件 | 可保留溯源，或改你品牌 |
+| 设备与版式 | 纯手机竖屏（锁方向，无桌面布局） | 桌面横屏"工作台" + 手机兼容（含应用内浏览器提示） | 🔴 我们缺桌面端 |
+| 图片输入 | 拍照 / 选图 | 拍照 / 选图 + **裁剪 / 旋转 / 翻转**编辑 | 🟠 我们缺图片编辑 |
+| 像素化配色 | Oklab 配色 + 合并阈值；5 套色板（MARD/COCO/漫漫/盼盼/咪小窝） | Oklab 同款；**8 套色板**（额外：简白 / 手账 / 胶片） | 🟠 我们少 3 套 |
+| 图稿编辑 | 基本无（生成即定稿） | **图层 / 贴纸 / 参考图 / 画笔 / 橡皮 / 取色 / 填充 / 直线 / 矩形 / 选区 / 撤销重做** | 🔴 对方是完整编辑器 |
+| 预览辅助 | 专心拼豆模式（双指缩放 + 放大镜） | 小地图 + 水平镜像 + 预览 | 🟡 各有特色 |
+| 豆库 / 采购 | 无 | **豆库**：搜索色号 / 系列 / 库存 | 🟠 对方有采购助手 |
+| 社区 / 社交 | 无（我们做私有云端保存） | **社区画廊 + 分享码 + `/api/gallery/submit`** | 🟠 对方有社区 |
+| 打卡 / 互动 | 无 | **拼豆打卡**（打卡图生成 / 分享） | 🟡 对方有 |
+| 导出 | PNG（含"基于七卡瓦"署名水印） | **PNG + SVG + 色板 JSON 导入/导出** | 🟠 对方多 SVG 与色板交换 |
+| 后端 / 账号 | **Cloudflare Workers + D1 + 账号 + 云端保存（我们自建）** | 基本纯前端（仅社区画廊走轻后端） | 🟢 我们独有个人云端；对方有社区后端 |
+| 品牌 | 已去七卡瓦 / 捐赠 / 赞赏码 / 二维码（留 AGPL 署名） | 保留七卡瓦 / "开源版" / 小红书社区 | 🟢 方向相反（我们去品牌） |
+| 隐私声明 | 需改写（因有后端，K-3） | "作品处理全部在设备内"（纯前端） | 🟠 对方话术干净 |
+
+**关键结论**
+- 我们不是"落后 2.0"，而是**方向不同**：2.0 = 功能更全的桌面编辑器 + 社区；我们 = 去品牌、带个人云端的商用 fork。
+- 真正缺且商业化有价值的：桌面版式、图片编辑、图层/贴纸编辑、豆库采购、**SVG 导出**。
+- 我们独有、2.0 没有的：**账号 + 个人云端保存**（商业化地基）。
+- ⚠️ 两个"送用户去对方"的残留仍在线上：① 页脚 GitHub 链接指向 `Zippland/perler-beads`（C-12 未改，应改 `my-pec/perler-beads`）；②「专业工作台」弹窗导流到 `perlerbeads.zippland.com`（C-14/C-15 未删）。
+
+> ✅ 已解决：E-1 / E-2（不蒜子统计脚本 + 伪装流量基数）—— 2026-10-25 已删除，线上零第三方请求。
+
+---
+
+## 章节 L — 2.0 对齐：勘误与战略决策（2026-10-25）
+
+### L-0 重要更正（推翻此前 K-5 的前提）
+- **不存在 `perler-beads-new` 仓库**。Zippland 名下拼豆相关公开仓库仅为 `perler-beads`（移动端 v1，最新推送 2026-05-14）、`perler-beads-gallery`、`perlerbeads`。
+- **我们的 fork 已与上游开源仓库 `Zippland/perler-beads` 完全持平**：`git rev-list master..upstream/master` = 0。即移动端 v1 的代码我们全有，**没有"落后 2.0 增量"可拉**。
+- **`perlerbeads.zippland.com`（2.0 / "专业工作台"）是独立产品，源码不在本开源仓库**：上游 README 自带徽章明确区分——移动端（竖屏）= `perlerbeadsold.zippland.com`（本仓库构建），桌面端（横屏/"完整工作台"）= `perlerbeads.zippland.com`（独立产品）。本仓库 `page.tsx:2190-2205` 的「专业工作台已上线」弹窗正是给它导流。
+- 结论：**"全量镜像 2.0"无法通过拉取源码实现**——2.0 桌面端源码对我们不可见（私库/小程序）。可行路径只有"从在线站反推功能 + 自行重实现"。
+
+### L-1 战略决策（用户拍板）
+| 决策点 | 结论 |
+|---|---|
+| 功能范围 | 先做 2.0 功能反推清单（已完成，见 K-6）→ 再决定移植哪些（桌面版式 / 图片编辑 / 图层贴纸 / 豆库采购 / SVG 导出）。鉴于 L-0，2.0 桌面端需自行重实现，不可拉源码 |
+| 后端取舍 | 保留我们已加的 Cloudflare Workers + D1 后端（商业化核心）；代价：必须改写隐私声明，不得照抄上游"无后台"话术（K-3） |
+| 品牌红线 | 宽松：可保留"原项目：七卡瓦拼豆"等明显溯源与 AGPL 修改署名；但绝不出现上游捐赠/导流/支付/小红书/二维码等 CTA |
+
+### L-2 待确认（基于 L-0 现实，需用户重新确认方向）
+- 是否仍要"复刻 2.0 桌面工作台"（自行重实现，工作量大）？
+- 还是改为：保持移动端现状 + 仅移除上游导流弹窗（C-14/C-15）+ 做我们的后端与去品牌化？
