@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>七卡瓦 品牌素材盘点 · 保留/删除决策表</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --txt:#e6e9ef; --dim:#98a2b3; --acc:#6366f1; --warn:#f59e0b; --bad:#ef4444; --ok:#22c55e; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:32px; background:var(--bg); color:var(--txt); font-family: "PingFang SC","Microsoft YaHei",system-ui,sans-serif; font-size:14px; }
+  h1 { font-size:24px; margin:0 0 6px; }
+  .sub { color:var(--dim); margin-bottom:24px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .card h2 { font-size:15px; margin:0 0 4px; }
+  .where { color:var(--dim); font-size:12px; margin-bottom:12px; }
+  .preview { height:150px; display:flex; align-items:center; justify-content:center; background:
+      repeating-conic-gradient(#20242d 0% 25%, #1a1e26 0% 50%) 50%/18px 18px;
+    border-radius:10px; margin-bottom:12px; overflow:hidden; }
+  .preview img { max-width:100%; max-height:100%; object-fit:contain; }
+  .preview.dark { background:#000; }
+  .preview.light { background:#fff; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { border-bottom:1px solid var(--line); padding:7px 6px; text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-weight:600; font-size:12px; }
+  .tag { display:inline-block; padding:1px 7px; border-radius:20px; font-size:11px; border:1px solid; }
+  .t-del { color:var(--bad); border-color:#5a2323; background:#2a1414; }
+  .t-keep { color:var(--ok); border-color:#1d4a2b; background:#122a1b; }
+  .t-opt { color:var(--warn); border-color:#5a4415; background:#2a2213; }
+  .sec { margin:32px 0 14px; font-size:17px; border-left:3px solid var(--acc); padding-left:10px; }
+  .crop { width:100%; height:150px; object-fit:cover; object-position:top center; border-radius:10px; }
+  code { background:#22262f; padding:1px 6px; border-radius:5px; font-size:12px; }
+  .note { color:var(--dim); font-size:12px; margin-top:6px; }
+  .swatch { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
+</style>
+</head>
+<body>
+<h1>七卡瓦（Zippland perler-beads）品牌素材盘点</h1>
+<div class="sub">共 3 类：图片文件 / 代码里画的图形 / 文字与第三方色号名。逐条给出建议，你勾选后我一次性处理。</div>
+
+<div class="sec">A. 图片文件（public/ 目录）</div>
+<div class="grid">
+
+  <div class="card">
+    <h2>icon-512x512.png <span class="tag t-opt">可留</span></h2>
+    <div class="where">PWA 安装图标 / manifest / apple-touch-icon</div>
+    <div class="preview light"><img src="public/icon-512x512.png" /></div>
+    <table>
+      <tr><th>是什么</th><td>粉色/蓝/绿/黄/紫的珠子拼成的<b>爱心</b>，浅蓝底</td></tr>
+      <tr><th>谁做的</th><td>作者自制（见 scripts/generate-icons.js）</td></tr>
+      <tr><th>建议</th><td>可爱且通用，<b>可以沿用</b>；想要更贴你品牌就换一张同规格</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>icon-192 / 256 / 384</h2>
+    <div class="where">同上，其他尺寸</div>
+    <div class="preview light" style="gap:8px"><img src="public/icon-192x192.png" style="max-height:120px"/><img src="public/icon-256x256.png" style="max-height:120px"/><img src="public/icon-384x384.png" style="max-height:120px"/></div>
+    <div class="note">三张是同一颗爱心的不同尺寸，必须成套替换，别只换一张。</div>
+  </div>
+
+  <div class="card">
+    <h2>favicon.ico <span class="tag t-opt">可留</span></h2>
+    <div class="where">浏览器标签页图标（src/app/favicon.ico）</div>
+    <div class="preview light"><img src="src/app/favicon.ico" style="max-height:96px;image-rendering:auto"/></div>
+    <div class="note">同一套爱心图标的 ico 版本。</div>
+  </div>
+
+  <div class="card">
+    <h2>website_qrcode.png <span class="tag t-del">建议删</span></h2>
+    <div class="where">原用于导出图纸右上角，指向作者站点</div>
+    <div class="preview light"><img src="public/website_qrcode.png" style="max-height:130px"/></div>
+    <table>
+      <tr><th>是什么</th><td>作者的站点二维码</td></tr>
+      <tr><th>现状</th><td>我已在导出图纸里默认关闭（brand.showQrInExport=false）</td></tr>
+      <tr><th>建议</th><td>文件直接删掉；要放自己的二维码就换图并开启开关</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>donation-qr.jpg <span class="tag t-del">建议删</span></h2>
+    <div class="where">原「请作者喝一杯奶茶」收钱码</div>
+    <div class="preview light"><img src="public/donation-qr.jpg" style="max-height:130px"/></div>
+    <table>
+      <tr><th>是什么</th><td>小红书收款码（带兔子吉祥物）</td></tr>
+      <tr><th>现状</th><td>入口已默认关闭（brand.showDonation=false）</td></tr>
+      <tr><th>建议</th><td>删文件。留着等于把作者的收款码打进你的包里</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>file / globe / next / vercel / window.svg</h2>
+    <div class="where">public/ 根目录</div>
+    <div class="preview light" style="gap:10px"><img src="public/next.svg" style="max-height:44px"/><img src="public/vercel.svg" style="max-height:44px"/><img src="public/globe.svg" style="max-height:44px"/><img src="public/file.svg" style="max-height:44px"/><img src="public/window.svg" style="max-height:44px"/></div>
+    <div class="note"><b>全部未被代码引用</b>——Next.js 脚手架残留，可直接删，无任何影响。</div>
+  </div>
+
+</div>
+
+<div class="sec">B. 代码里画出来的图形（没有独立文件，藏在源码中）</div>
+<div class="grid">
+
+  <div class="card">
+    <h2>页面顶部 16 颗珠子图标 <span class="tag t-opt">可留</span></h2>
+    <div class="where">src/app/page.tsx，纯 div+CSS 画的 4×4 彩色圆珠（带浮动动画）</div>
+    <div class="preview dark"><img class="crop" src="verify-home.png" /></div>
+    <table>
+      <tr><th>是什么</th><td>4×4 马卡龙色圆珠方块，浮在标题上方</td></tr>
+      <tr><th>是否专属</th><td>否，是通用拼豆图形，没有「七卡瓦」字样</td></tr>
+      <tr><th>建议</th><td>可以留，属于视觉风格不是品牌标识</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>导出图纸左上角 logo <span class="tag t-opt">可留</span></h2>
+    <div class="where">src/utils/imageDownloader.ts，canvas 画的 4×3 珠子矩阵</div>
+    <div class="preview light" style="padding:0"><img src="verify-export-58.png" style="width:100%;object-fit:cover;object-position:top left;height:150px"/></div>
+    <table>
+      <tr><th>是什么</th><td>深色标题栏里的紫底 4×3 彩色格子方块</td></tr>
+      <tr><th>是否专属</th><td>否，同样是通用珠子矩阵</td></tr>
+      <tr><th>建议</th><td>可留；旁边的文字已改成你的品牌名</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>导出图纸右上角二维码框 <span class="tag t-opt">看开关</span></h2>
+    <div class="where">src/utils/imageDownloader.ts</div>
+    <div class="preview light" style="padding:0"><img src="verify-export-58.png" style="width:100%;object-fit:cover;object-position:top right;height:150px"/></div>
+    <div class="note">改造后该位置<b>已空出</b>（作者二维码不再出现）。你可以放自己的站点二维码，<br>开关：brand.showQrInExport + brand.qrImageSrc</div>
+  </div>
+
+</div>
+
+<div class="sec">C. 文字 / 署名 / 第三方色号名（这些才是真正需要你拍板的）</div>
+<table style="background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden">
+  <tr><th style="width:16%">出现位置</th><th style="width:22%">原文</th><th style="width:20%">现在的状态</th><th>建议</th></tr>
+  <tr><td>页面大标题</td><td>七卡瓦</td><td>→ 你的品牌名</td><td>必须换（已集中到 brand.ts）</td></tr>
+  <tr><td>页面副标题</td><td>拼豆底稿生成器（竖屏版）</td><td>→ 你的产品名，「竖屏版」已去掉</td><td>换成你的说法</td></tr>
+  <tr><td>页脚版权</td><td>七卡瓦 拼豆底稿生成器 © 2026</td><td>→ 你的名字 + AGPL 声明</td><td>已改</td></tr>
+  <tr><td>导出图纸标题</td><td>七卡瓦 / @七卡瓦</td><td>→ 你的品牌名 / 来源说明</td><td>已改</td></tr>
+  <tr><td>导出图纸页脚</td><td>图纸来源：小红书@七卡瓦</td><td>→ 基于七卡瓦拼豆底稿生成器 (AGPL-3.0) 修改</td><td>已改；也可改成你的公众号/店铺名</td></tr>
+  <tr><td>导出图纸左上/下角</td><td>perlerbeadsold.zippland.com</td><td>→ brand.siteUrl（现为占位）</td><td>换成你的域名</td></tr>
+  <tr><td>页面底部链接行</td><td>专业工作台 / 小红书 / GitHub</td><td>→ 现为「开源仓库（上游 AGPL-3.0）」</td><td>改成<b>你自己的仓库地址</b>（AGPL 要求向用户提供源码）</td></tr>
+  <tr><td>页面提示语</td><td>发布平台请标注来源或保留图片水印及标识</td><td>→ 基于 AGPL-3.0 开源项目修改，导出图纸保留来源标识</td><td>已改</td></tr>
+  <tr><td>色号系统下拉</td><td><span class="swatch" style="background:#FAF4C8"></span>MARD / COCO / 漫漫 / 盼盼 / 咪小窝</td><td>5 套色卡全部保留</td><td>这是<b>别人家的色号牌</b>（色卡数据本身是行业通用对照表）。做商业产品建议：<br>① 保留但写明「色号对照参考 XX 品牌色卡」；② 或只留 1-2 套并在页面注明来源，避免被理解为你自有色卡</td></tr>
+  <tr><td>色号对应表.csv</td><td>仓库根目录，5 套色号对照</td><td>保留</td><td>同上，属数据表，建议保留但注明来源与出处</td></tr>
+  <tr><td>README 徽章</td><td>移动端/桌面端指向 zippland 两个站点</td><td>未改</td><td>自部署后应改成你的两个地址，或删掉徽章</td></tr>
+</table>
+
+<div class="sec">D. 顺带发现的两个技术问题</div>
+<table style="background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden">
+  <tr><th style="width:30%">问题</th><th>说明</th></tr>
+  <tr><td>manifest 里的截图文件不存在</td><td>manifest.json 引用了 <code>/screenshot-mobile.png</code> 与 <code>/screenshot-desktop.png</code>，但 public/ 下并没有这两个文件 → Chrome 控制台会报错，部分 PWA 安装检查会失败。要么补图，要么把 screenshots 段删掉。</td></tr>
+  <tr><td>字体依赖 Google Fonts</td><td>构建时要联网拉字体；国内服务器构建会重试甚至失败，建议改成本地字体。</td></tr>
+</table>
+
+</body>
+</html>

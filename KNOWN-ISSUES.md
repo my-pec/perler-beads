@@ -1,0 +1,286 @@
+# 技术问题登记表（KNOWN-ISSUES）
+
+> 项目：`D:\git\my-project\zippland-perler-beads`
+> 记录时间：2026-10-24
+> 定位：这份表记录的是**代码本身的问题**，和品牌无关。品牌相关见 `BRAND-REGISTRY.md`。
+
+## 优先级说明
+
+| 级别 | 含义 |
+|---|---|
+| P0 | 影响上线 / 影响用户正常使用，必须修 |
+| P1 | 影响体验或部署可靠性，建议上线前修 |
+| P2 | 优化项，可以后置 |
+
+---
+
+## T-1 · manifest 引用了不存在的截图文件 【P0】
+
+**位置**：`public/manifest.json` 的 `screenshots` 数组
+**现象**：`/screenshot-mobile.png`（390×844）和 `/screenshot-desktop.png`（1920×1080）在 `public/` 下**根本不存在**
+**影响**：Chrome 控制台报 404；部分平台的 PWA 安装检查会因截图缺失而判定不合格；安装横幅可能不出现
+**修法（二选一）**
+- A：把真实截图放进去（`verify-home.png` 可作桌面版素材，但尺寸要改成 1920×1080；手机版另截一张 390×844）
+- B：直接删掉 `screenshots` 整段（`manifest.json` 里删 11 行），最省事，**推荐**
+
+---
+
+## T-2 · 构建强依赖 Google Fonts 【P0】
+
+**位置**：`src/app/layout.tsx:3,7-15` — `import { Geist, Geist_Mono } from "next/font/google"`
+**现象**：`next build` 时 `next/font/google` 会去 fonts.googleapis.com 拉字体
+**影响**：
+- 国内服务器 / CI 环境构建时会重试、超时甚至直接失败（本次本地构建是通过的，因为有梯子）
+- 即使构建成功，**运行时的字体是构建期打包进去的**，所以线上不会再去请求 Google —— 这一条只影响构建，不影响运行
+**修法（三选一）**
+- A：改用系统字体栈，删掉 `next/font/google` 的 import，`globals.css` 里 `--font-sans` 改成 `system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
+- B：自托管字体文件，用 `next/font/local`
+- C：构建时配 `NEXT_FONT_GOOGLE_MOCKED_RESPONSES`（不推荐，仅测试用）
+
+> 连带影响：`src/app/globals.css:11-12` 引用了 `--font-geist-sans` / `--font-geist-mono` 两个变量；`src/app/page.tsx:1988` 的 `font-[family-name:var(--font-geist-sans)]` 也依赖它。改字体时要三处一起改。
+
+---
+
+## T-3 · `<html lang="en">` 但整站是中文 【P1】
+
+**位置**：`src/app/layout.tsx:51`
+**影响**：屏幕阅读器会用英语朗读；浏览器会误判页面语言而弹出"是否翻译"提示；搜索引擎语言判定错误
+**修法**：改成 `<html lang="zh-CN">`
+
+---
+
+## T-4 · `viewport.themeColor` 与 `manifest.theme_color` 不一致 【P1】
+
+**位置**：`src/app/layout.tsx:38` = `#000000`；`public/manifest.json` = `#5CA4F5`
+**影响**：安卓 Chrome 地址栏颜色和 PWA 启动画面颜色对不上，观感割裂
+**修法**：统一成一个值（建议都用 `#5CA4F5`，或按品牌色重定）
+
+---
+
+## T-5 · 第三方统计脚本（不蒜子） 【P0】
+
+**位置**：`src/app/page.tsx:1944-1985`
+**问题**：
+1. `//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js` 把**每个访客的 IP / UA 上报到第三方服务器**。你自己部署时，等于你在替用户向第三方授权，且没有隐私政策兜底
+2. 回调里写死 `basePV = 378536`、`baseUV = 257864` —— 这是**上游作者站点的累计流量**，会在你的页面上显示
+3. 页面上其实**没有对应的 PV/UV 展示元素**（`busuanzi_value_site_pv` / `_uv` 这两个 span 在 JSX 里根本不存在），所以脚本纯属白干 + 白泄露
+**修法**：整段删除。`<Script>` 的 import 若因此不再使用，一并清理
+
+---
+
+## T-6 · Service Worker 缓存策略过于激进 【P1】
+
+**位置**：`next.config.ts` 的 `runtimeCaching`
+```js
+{ urlPattern: /^https?.*/, handler: "NetworkFirst",
+  options: { cacheName: "offlineCache",
+             expiration: { maxEntries: 200, maxAgeSeconds: 30*24*60*60 } } }
+```
+**问题**：
+- 正则匹配**所有** http(s) 请求，包括 HTML、JS、CSS。`NetworkFirst` 虽然优先走网络，但一旦网络失败就回落到 30 天内的旧缓存 → **改了代码上线后，老用户可能一直看到旧版本**
+- `maxEntries: 200` 很小，一个 Next.js 应用的静态资源就可能上百个，**缓存会被挤掉**
+- 配合 `skipWaiting: true`，SW 会立即接管，用户拿到的是缓存里的旧页面
+**修法**：收紧规则——只缓存同源静态资源（`/_next/static/`、`/icon-*.png`），HTML 设 `NetworkOnly` 或 `CacheFirst + 短过期`，并把 `maxEntries` 提到 500+
+
+---
+
+## T-7 · next-pwa 5.6 在 Next 15 App Router 下不自动注册 【P1（已绕过）】
+
+**现象**：`next.config.ts` 里 `register: true`，但生成的页面里**没有注入注册脚本**
+**现状**：已通过新增 `src/components/PwaRegister.tsx` 手动 `navigator.serviceWorker.register('/sw.js')` 解决，并实测 Chrome 触发 `beforeinstallprompt`、SW 进入 `installing` 状态
+**遗留**：
+- `next.config.ts` 里的 `register: true` 现在是**冗余且误导**的，建议删掉，避免以后有人以为注册是靠它
+- `public/sw.js` 和 `public/workbox-*.js` 在 `.gitignore` 里（构建产物）。**如果用静态导出模式，`out/` 里会带上 sw.js，记得一起上传**
+- **静态部署在子目录时**（如 `example.com/tools/`），`register('/sw.js')` 的绝对路径会失效，需改成相对路径
+
+---
+
+## T-8 · 颜色合并阈值语义反直觉，默认值已被修正 【P0（已修）】
+
+**位置**：`src/utils/pixelation.ts:90-95` 的 `colorDistance()`；`src/app/page.tsx:105-106` 的默认值
+**原理**：颜色距离用的是 **Oklab ΔE × 100**，不是 0-255 的欧氏距离
+**原 bug**：上游默认阈值 `30`。在 Oklab×100 的量纲下，30 意味着"色差 0.3"，几乎所有色卡颜色都会被并掉 → 一张彩色照片被压成 **4 色**
+**已修**：默认值改为 `0`（`useState<number>(0)` / `useState<string>("0")`）
+**残留**：
+- 阈值范围未做语义标注，用户看到"0–100"会以为是色差百分比。**建议在 UI 上把范围改成 0–20，或加一句说明**（这是目前最容易让用户觉得"效果很差"的点）
+- `README.md:55-67` 和 `CLAUDE.md` 都还写着"欧氏距离"，**文档与实现不符**（见 T-14）
+
+---
+
+## T-9 · 「一键去背景」只能去掉连通的纯色背景 【P1（能力边界）】
+
+**位置**：`src/utils/floodFillUtils.ts` + `src/app/page.tsx` 的去背景逻辑
+**原理**：从所有边界单元格做洪水填充，标记"与边界连通 且 色号属于背景色列表"的格子
+**局限**：
+- 背景**必须连通到画面边缘**。主体内部如果有和背景同色的区域，或背景被主体完全包围，会去不掉
+- 背景**色号必须在预设列表里**。渐变背景、噪点背景效果差
+**说明**：这是算法本身的能力边界，不是 bug。可以考虑：
+- A：加个"点选背景色"交互（用户点一下背景，算法用该色号做种子）
+- B：文档里写清适用场景，避免用户预期落差
+
+---
+
+## T-10 · 大图内存与性能保护（已加） 【P1（已修）】
+
+**已加的保护**
+- 上传体积上限 25MB（`processFile` 开头拦截）
+- 采样时把长边缩到 2000px 以内（`pixelateImage` 里的 `MAX_SAMPLE_SIZE`）再送进网格计算
+**效果**：避免用户丢一张 8000×6000 的原图直接把标签页内存打爆
+**可优化**：计算过程仍在主线程，大图会卡 UI。README 的 Roadmap 里就写着 "Web Workers 后台计算"——**如果要商用，这是体验分水岭**
+
+---
+
+## T-11 · `next start` 与静态导出模式互斥 【P1（部署时必踩）】
+
+**事实**：一旦 `next.config.ts` 设了 `output: 'export'`，`npm start` 会直接报错——导出模式没有 Node 服务器
+**配套要求**：`output: 'export'` 时必须同时设 `images: { unoptimized: true }`，否则构建报 `Image Optimization is not enabled` 错误
+**现状**：已封装成开关脚本
+```bash
+node scripts/use-static-export.cjs on    # 切到静态导出 → npm run build → out/
+node scripts/use-static-export.cjs off   # 切回 Node 服务模式
+```
+**注意**：仓库当前处于 **Node 服务模式**（`next.config.ts` 里没有 `output: 'export'`），`http://127.0.0.1:3000` 上跑的就是它
+
+---
+
+## T-12 · 上游自带的 `server.js` 与部署方式冲突 【P2】
+
+**位置**：`server.js`（仓库根目录）
+**事实**：这是上游给"手机连局域网访问电脑"写的自签名 HTTPS 服务器（端口 3001，依赖 `certificates/localhost.pem`）
+**问题**：
+- **没有挂进 `package.json` 的 scripts**，只能手动 `node server.js`
+- 证书不存在时直接 `exit(1)`，脚本 `scripts/generate-cert.js` 生成的证书浏览器会报安全警告
+- 在**静态导出模式**下它完全用不了
+- 正式部署应该用 Nginx / CDN 终结 TLS，不要用它
+**建议**：自部署时忽略这个文件；或在 README 里标注"仅用于本地手机调试"
+
+---
+
+## T-13 · `scripts/generate-icons.js` 是颗地雷 【P1】
+
+**位置**：`scripts/generate-icons.js`
+**事实**：这个脚本会**覆盖** `public/icon-*.png`，但它生成的图案和当前仓库里的图标**完全不同**：
+- 脚本生成的是：深色渐变底 + **随机**像素点阵 + 底部烧进「**拼豆**」两个字
+- 仓库里实际是：浅蓝底 + 马卡龙色珠子拼成的爱心
+**风险**：任何人执行 `node scripts/generate-icons.js` 都会**毁掉现有图标**，而且新图里硬编码了「拼豆」二字
+**建议**：改图标时**不要跑这个脚本**；要么删掉它，要么改成读取你的品牌配置再生成
+
+---
+
+## T-14 · 文档与实现不一致 【P2】
+
+**位置**：`README.md:55-67`、`CLAUDE.md` 算法章节
+**问题**：两处都写"**欧氏距离**"，但 `src/utils/pixelation.ts:90` 实际实现是 **Oklab ΔE × 100**
+**影响**：对开发者是误导（README 是给贡献者看的算法文档）；对你自己评估代码质量也是干扰
+**修法**：统一改成 Oklab 描述，并写清 ×100 的量纲含义（和 T-8 呼应）
+
+---
+
+## T-15 · `pwa-debug` 调试页留在生产环境 【P2】
+
+**位置**：`src/app/pwa-debug/page.tsx`
+**事实**：这是个公开路由，会显示 manifest / SW / HTTPS / installable 等诊断信息
+**影响**：无安全风险，但暴露内部实现细节，且普通用户误入会看到一堆英文技术信息
+**修法**：生产环境用 `robots.txt` 屏蔽，或直接删除该路由
+
+---
+
+## T-16 · `focus` 模式页无品牌、无导航 【P2】
+
+**位置**：`src/app/focus/page.tsx`（22KB，独立路由）
+**事实**：这是一个**完全独立**的页面（拼豆专注模式），有自己的状态逻辑，但：
+- 没有 `brand.ts` 引用（grep 确认零命中）
+- 标题、页脚、图标都不带品牌
+**影响**：用户从主站跳过去会感觉"跳到了另一个网站"，品牌不连贯
+**修法**：接入 brand.ts，或者在主站里以 iframe/抽屉形式承载
+
+---
+
+## T-17 · `metadataBase` 缺失 【P2】
+
+**位置**：`src/app/layout.tsx:17-35`
+**问题**：没设 `metadataBase`。如果之后要加 OG 图 / Twitter 卡片，Next 会生成相对 URL，社交平台抓取时会解析失败
+**修法**：加 `metadataBase: new URL(brand.siteUrl)`
+
+---
+
+## T-18 · `package.json` 残留 `@vercel/analytics` 依赖 【P2】
+
+**位置**：`package.json:15`
+**事实**：`layout.tsx` 里的 import 和 `<Analytics />` 已删，但依赖还留着
+**影响**：多余安装体积、构建变慢、也是不必要的第三方标记
+**修法**：`npm uninstall @vercel/analytics`
+
+---
+
+## T-19 · precache 清单里有 404 → 线上 Service Worker 装不上 【P0（已修）】
+
+**位置**：`next.config.ts` 的 `publicExcludes` / `buildExcludes`
+
+**现象**：本地 `http://127.0.0.1:5180` 上 SW 正常进入 `activated`，部署到 Cloudflare Pages 后
+`navigator.serviceWorker.register('/sw.js')` 调用成功、无报错，但注册在 ~3 秒内被丢弃，
+`statechange` 走到 `redundant`，`navigator.serviceWorker.getRegistrations()` 返回空。
+**表现是：线上没有离线能力、也装不了 PWA，但本地一切正常。**
+
+**原理**（workbox 源码）：
+- `workbox-precaching/PrecacheStrategy.js` 的 `defaultPrecacheCacheabilityPlugin`：
+  `if (!response || response.status >= 400) return null;`
+- `cachePut` 因此返回 `false` → `_handleInstall` 抛 `WorkboxError('bad-precaching-response')`
+  → `install` 事件失败 → 浏览器把该 SW 标记为 `redundant`
+- **结论：precache 清单里只要有任意一条 URL 线上返回 4xx/5xx，整个 SW 就装不上。**
+
+**本项目踩到的两条**：
+| URL | 线上状态 | 原因 |
+|---|---|---|
+| `/_headers` | 404 | Cloudflare Pages **平台消费**掉这个文件，不对外提供 |
+| `/_next/app-build-manifest.json` | 404 | 静态导出根本不产出这个文件，但 webpack 仍把它当资源交给了 workbox |
+
+**为什么本地测不出来**：本地静态服务器会把找不到的路径回落到 `404.html` 并返回 **200**，
+所以本地永远"看起来正常"。必须让本地服务器复刻 Cloudflare 的 404 语义才能测出来。
+
+**修法**：
+1. `next.config.ts` → `publicExcludes: ['!_headers', '!_redirects', ...]`、
+   `buildExcludes: [/app-build-manifest\.json$/, ...]`
+2. `scripts/serve-static.cjs` → 复刻 Cloudflare 规则（`_headers`/`_redirects` → 404，
+   找不到的路径 → 404 而不是回落成 200）
+3. `scripts/deploy-cloudflare.cjs` → 构建后解析 `out/sw.js` 的 precache 清单，
+   逐条请求本地服务器，**有任何一条不是 200 就中止部署**并打印是哪几条
+
+**验证**：修完后清单从 46 条降到 37 条，线上逐条 curl 全部 200；
+浏览器实测 `active: "activated"`、`navigator.serviceWorker.controller === true`、
+precache 缓存 37 条、`start-url` 里存着首页 HTML（断网回落路径成立）。
+
+**遗留**：以后从 `public/` 删文件或加平台配置文件，**必须同步维护 `publicExcludes`**，
+否则线上 SW 会再次装不上——`deploy:cf` 的自检会挡住，但别等它报错才发现。
+
+---
+
+## 上线前自检清单
+
+```
+□ npm ci && npm run build 无报错（T-2 字体问题会在这一步暴露）
+□ npm start 后打开首页：标题、页脚、导出图署名都是你的品牌
+□ 上传照片 → 58×58 → 导出 PNG：图纸四角无作者二维码、无「小红书@七卡瓦」
+□ 导出 PNG 底部有 AGPL 来源说明
+□ 页面底部有指向你自己仓库的源码链接
+□ 浏览器控制台无 404 / 无第三方脚本请求
+□ Chrome DevTools → Application → Manifest：无红色错误（T-1）
+□ Chrome DevTools → Application → Service Workers：SW 状态 activated
+□ 移动端竖屏截图正常
+□ 慢网络 / 断网下刷新页面，确认拿到的是新版本而不是 30 天前的缓存（T-6）
+```
+
+## 已验证可用的部分 ✅
+
+| 项 | 验证方式 | 结果 |
+|---|---|---|
+| `npm ci` / `npm run build` / `npm start` | 实跑 | 通过 |
+| 上传 → 58×58 → 导出 PNG | 无头 Chrome 驱动真实交互 | 通过（58×58 = 3364 颗，色号表完整） |
+| CSV 导出 | 同上 | 通过（58×58 hex 网格，26.9KB，可重新导入） |
+| PWA 安装提示 | Chrome 触发 `beforeinstallprompt` | 通过 |
+| Service Worker | CDP 观测 SW 状态 | 通过（installing → activated） |
+| 静态导出模式 | `use-static-export.cjs on` + 构建 + 静态服务器 | 通过（`verify-static-grid.png`） |
+| 强制跳转已移除 | 非 localhost 环境访问 | 通过（不再跳上游站点） |
+| 阈值默认值修正 | 真实照片（鹦鹉/猫/小熊猫） | 通过（阈值 0，出图正常；阈值 30 会压成 4 色） |
+| Cloudflare Pages 线上 SW | 浏览器实测注册状态与缓存 | 通过（`activated` + 37 条 precache + `start-url` 存首页，见 T-19） |
+| 线上 precache 清单可用性 | 构建后逐条请求本地 + 线上 curl | 通过（37/37 全 200） |

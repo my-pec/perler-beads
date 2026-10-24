@@ -2,11 +2,17 @@
   "name": "perler-beads",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "export": "node scripts/use-static-export.cjs on && next build && node scripts/use-static-export.cjs off",
+    "deploy:cf": "node scripts/deploy-cloudflare.cjs",
+    "deploy:cf:dry": "node scripts/deploy-cloudflare.cjs --dry-run"
   },
   "dependencies": {
     "@vercel/analytics": "^1.5.0",

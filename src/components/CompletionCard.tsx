@@ -1,3 +1,4 @@
+import { brand } from '../config/brand';
 import React, { useState, useRef, useCallback } from 'react';
 import { MappedPixel } from '../utils/pixelation';
 
@@ -252,10 +253,10 @@ const CompletionCard: React.FC<CompletionCardProps> = ({
           // 底部品牌信息
           ctx.font = '14px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
           ctx.fillStyle = 'rgba(255,255,255,0.7)';
-          ctx.fillText('七卡瓦拼豆底稿生成器', cardWidth / 2, cardHeight - 50);
+          ctx.fillText(`${brand.name}${brand.product}`, cardWidth / 2, cardHeight - 50);
           ctx.font = '12px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
           ctx.fillStyle = 'rgba(255,255,255,0.5)';
-          ctx.fillText('perlerbeadsold.zippland.com', cardWidth / 2, cardHeight - 25);
+          ctx.fillText(brand.siteUrl, cardWidth / 2, cardHeight - 25);
 
           resolve(canvas.toDataURL('image/jpeg', 0.95));
           
@@ -365,10 +366,10 @@ const CompletionCard: React.FC<CompletionCardProps> = ({
               ctx.textAlign = 'center';
               ctx.shadowColor = 'rgba(0,0,0,0.5)';
               ctx.shadowBlur = 4;
-              ctx.fillText('七卡瓦拼豆底稿生成器', cardWidth / 2, cardHeight - 40);
+              ctx.fillText(`${brand.name}${brand.product}`, cardWidth / 2, cardHeight - 40);
               ctx.font = '12px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
               ctx.fillStyle = 'rgba(255,255,255,0.6)';
-              ctx.fillText('perlerbeadsold.zippland.com', cardWidth / 2, cardHeight - 20);
+              ctx.fillText(brand.siteUrl, cardWidth / 2, cardHeight - 20);
               ctx.shadowBlur = 0;
 
               resolve(canvas.toDataURL('image/jpeg', 0.95));
@@ -381,10 +382,10 @@ const CompletionCard: React.FC<CompletionCardProps> = ({
             ctx.textAlign = 'center';
             ctx.shadowColor = 'rgba(0,0,0,0.5)';
             ctx.shadowBlur = 4;
-            ctx.fillText('七卡瓦拼豆底稿生成器', cardWidth / 2, cardHeight - 40);
+            ctx.fillText(`${brand.name}${brand.product}`, cardWidth / 2, cardHeight - 40);
             ctx.font = '12px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
             ctx.fillStyle = 'rgba(255,255,255,0.6)';
-            ctx.fillText('perlerbeadsold.zippland.com', cardWidth / 2, cardHeight - 20);
+            ctx.fillText(brand.siteUrl, cardWidth / 2, cardHeight - 20);
             ctx.shadowBlur = 0;
 
             resolve(canvas.toDataURL('image/jpeg', 0.95));
