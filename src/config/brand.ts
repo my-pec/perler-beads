@@ -29,7 +29,7 @@ export const brand = {
   qrImageSrc: '/website_qrcode.png',
 
   /** 站点地址（用于导出图纸/完成卡片上的署名） */
-  siteUrl: 'https://example.com',
+  siteUrl: 'https://pindou.showai.online',
 
   /** 页面底部的开源与源码链接（AGPL 源码提供方式之一） */
   sourceLinks: [

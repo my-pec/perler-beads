@@ -255,6 +255,212 @@ precache 缓存 37 条、`start-url` 里存着首页 HTML（断网回落路径�
 
 ---
 
+## T-20 · Workers 的 Web Crypto 给 PBKDF2 迭代数设了 100,000 的硬上限 【P0（已修）】
+
+**位置**：`worker/src/lib/auth.ts`
+
+**现象**：后端第一版注册接口 500：
+
+```
+{"error":"internal_error","message":"Pbkdf2 failed: iteration counts above 100000 are not supported (requested 210000)."}
+```
+
+**原因**：Cloudflare Workers 运行时的 Web Crypto 对 PBKDF2 的 `iterations` 有硬上限
+（100,000）。**它不会静默降级，而是直接抛异常**，而且这个上限是 Workers 特有的，
+浏览器 / Node 里同样的代码能跑到 210,000 —— 本地测不出来。
+
+**修法**：
+- `PBKDF2_ITERATIONS` 固定为 `100_000`（原来按 OWASP 建议写的 210,000）
+- `verifyPassword` 里对存储的迭代数做 `Math.min(stored, 100_000)` 夹取，
+  这样历史哈希也不会因为超限直接崩掉
+
+**遗留**：想再提高口令强度只能换 scrypt / argon2（WASM，Workers 上可行但复杂），
+或改走「邮箱验证码 + 第三方登录」这种根本不存口令的方案。
+
+---
+
+## T-21 · 支付平台会重试 webhook，直接 INSERT 会撞主键 【P0（已修）】
+
+**位置**：`worker/src/routes/webhooks.ts`
+
+**现象**：支付平台对同一笔订单的回调不是「只发一次」，网络抖动时会重发多次。
+原实现用 `INSERT INTO subscriptions (id, ...)` 且 `id = sub_<平台订单号>`，
+第二次回调就撞 `subscriptions.id` 主键 → 500 → 平台继续重试 → 死循环。
+
+**修法**：改成幂等写入：
+
+```sql
+INSERT INTO subscriptions (...) VALUES (...)
+ON CONFLICT(id) DO UPDATE SET
+  plan = excluded.plan, status = 'active', expires_at = excluded.expires_at, updated_at = excluded.updated_at
+```
+
+`orders` 表本来就用了 `ON CONFLICT(provider, provider_order_id) DO UPDATE`，没问题。
+
+**验证**：`worker/scripts/smoke-test.mjs` 第 7 节会连发两次同签名回调，断言两次都是 200。
+
+---
+
+## T-22 · Service Worker 把后端接口也缓存了 30 天 【P1（已修）】
+
+**位置**：`next.config.ts` 的 `runtimeCaching`
+
+**现象**：前端接上后端后，浏览器里 `GET /api/health` 花了 **10 秒**返回了一份
+**20 分钟前**的响应（时间戳、字段都是旧版本的）。会员权益、图纸列表同样会被缓存。
+
+**原因**：next-pwa 的兜底规则是 `urlPattern: /^https?.*/` + `NetworkFirst` + 30 天过期，
+它**匹配所有 http(s) 请求，包括跨域的 API 调用**。于是：
+- 接口响应被写进 `offlineCache` 并保留 30 天；
+- `NetworkFirst` 会先等网络，网络不好时每个接口都要卡十几秒才回落到缓存；
+- 用户升级会员后仍然看到「免费版」，因为它读到的是缓存的旧 `/api/auth/me`。
+
+**修法**：在兜底规则**前面**加一条 `NetworkOnly`，把接口排除出缓存：
+
+```ts
+runtimeCaching: [
+  { urlPattern: /\/api\/|workers\.dev/, handler: 'NetworkOnly' },  // 必须在前
+  { urlPattern: /^https?.*/, handler: 'NetworkFirst', options: { ... } },
+]
+```
+
+**验证**：构建产物 `out/sw.js` 里两条规则顺序正确；线上 `fetch('/sw.js')` 确认
+`registerRoute(/\/api\/|workers\.dev/, new NetworkOnly, "GET")` 已生效。
+
+**教训**：以后加任何新的跨域请求（统计、字体、地图），都要确认它不该被 SW 缓存。
+
+---
+
+## T-23 · 后端审计：已修的 bug 与「明确接受」的风险
+
+2026-10-25 用 `worker/scripts/edge-cases.mjs`（34 项对抗测试）审了一轮，结果如下。
+
+**已修复**：
+
+| 问题 | 原表现 | 修法 |
+|---|---|---|
+| 畸形 token 打成 500 | `Authorization: Bearer a.b.c` → 500 `internal_error` | `verifyJwt` 里包 try/catch，非法 base64 一律当无效 token 返回 401 |
+| 错误响应泄露内部信息 | 500 直接把 `Pbkdf2 failed: ...` 抛给客户端 | `onError` 只在 `ENV=development` 时回 `err.message`，生产环境返回通用文案 |
+| `gridSize` 接受负数 | `-5x10` 能创建项目 | 用 `/^(\d{1,4})x(\d{1,4})$/` 严格匹配，宽高必须 ≥1 |
+| 体积按字符数算 | 中文 512KB 实际是 1.5MB UTF-8，能写进 D1 | 改 `TextEncoder` 算 UTF-8 字节；另加 `Content-Length > 2MB` 预检 |
+| `name` 无长度上限 | 20 万字的项目名能入库 | 项目名 ≤100 字，`kind`/`palette` ≤40，`thumbnailKey` ≤512 |
+| 配额并发竞态 | free 上限 3，并发 6 个请求全部成功 | 配额判断与插入合成一条 `INSERT ... SELECT ... WHERE (SELECT COUNT(*)...) < ?`，靠 `meta.changes` 判断 |
+| 登录耗时侧信道 | 已注册 91ms vs 未注册 32ms，可枚举邮箱 | 未知账号改用 100,000 次迭代的假哈希陪跑（`DUMMY_PASSWORD_HASH`） |
+| 并发重复注册 | 两个请求都通过 SELECT，第二个撞唯一索引 → 500 | 捕获 `UNIQUE` 错误返回 409 |
+| 健康检查暴露表名 | `/api/health` 返回全部表名 | 改为只回 `dbOk` + `schemaVersion` |
+
+**明确接受的风险（现阶段不修，理由写在这里）**：
+
+| 风险 | 现状 | 什么时候必须处理 |
+|---|---|---|
+| 登录无速率限制 | 连错 15 次照常响应（~92ms/次），可被字典爆破 | 上线收费前。Workers 无内置限流，需 Durable Object / KV 计数，或前置 Cloudflare WAF 规则 |
+| logout 不吊销 token | JWT 无状态，旧 token 在 30 天内仍有效 | 加「改密码 / 踢下线」功能时。做法：users 表加 `token_version`，JWT 带上它，每次请求比对 |
+| webhook 可无限重放 | 签名只覆盖 body、没有时间戳 | 已靠 `ON CONFLICT` 幂等兜底：重放只会把同一订阅再激活一次。接 Stripe 一类带时间戳的平台时加 5 分钟窗口 |
+| 无邮箱验证 / 找回密码 | 谁都能用一个别人的邮箱注册 | 收费前必须补，否则用户丢密码就永久失联 |
+
+---
+
+## T-24 · 云端图纸缩略图：用 D1 存色号索引，不用 R2 存图片 【已实现】
+
+**决策**（2026-10-25）：云端图纸列表要显示预览图，但**不开 R2**。
+把整张网格压成「调色板 + 逐格索引」的 JSON 存进 `projects.preview`：
+
+```json
+{"v":1,"w":32,"h":32,"p":["#fecdd3","#fb7185","#be123c","#e11d48"],"c":"....000000...."}
+```
+
+| 项 | 数值 |
+|---|---|
+| 32×32 预览体积 | **1098 字节**（4 色心形实测） |
+| 同内容 200×200 PNG | 约 30KB（压缩比 ≈27 倍） |
+| D1 free 存储 | 5GB ≈ 上百万张 |
+| 渲染 | canvas 32×32 像素 + `image-rendering: pixelated`，放大不糊 |
+
+**为什么不用 R2**：R2 虽然免费额度够（10GB / 100 万写 / 1000 万读 / 出站免费），
+但开通要过一遍订阅结算（绑卡）、要建 bucket、要维护 S3 凭证、还要处理图片跨域；
+而拼豆图纸本身就是色块，存索引更小、更清晰、零额外服务。
+将来要存**导出的大图 / PDF / 原图**时再开 R2，`thumbnail_key` 列已经预留。
+
+**实现位置**：`worker/migrations/0002_project_preview.sql`（加列）、
+`src/lib/preview.ts`（编码/解码/校验）、`src/components/ProjectPreview.tsx`（canvas 渲染）、
+`worker/src/routes/projects.ts`（`checkPreview` 服务端校验）。
+
+**服务端校验**（用户输入，必须自己验）：版本号、宽高 1–64、调色板 ≤64 个合法 `#rrggbb`、
+`c` 长度 = 宽×高、字符在字母表内、索引不越界、总大小 ≤8KB。8 种非法输入都有测试。
+
+**验证**：`node scripts/preview-selftest.mjs` 26 项断言 + `verify/preview-check.html`
+（左原始 58×58、右解码后的 32×32、再放一张卡片实际尺寸 120px）人工核对形状与配色一致；
+`ProjectPreview` 在真实 Next 环境渲染的截图见 `verify/preview-component.png`。
+
+**还没做**：「保存到云端」「我的图纸」两个界面——存储和渲染能力已就绪，界面上线后即可用。
+
+---
+
+## T-25 · 云端图纸的额度不能用「网格边长」卡 【已修】
+
+**现象**：第一次在真实界面上点「保存到云端」，后端返回 **403 grid_too_large**。
+网格是 100×168——用户在 App 里只填了「横轴切割数量 = 100」，高度是图片比例自动算出来的。
+
+**原因**：`PLAN_LIMITS.maxGrid` 同时卡宽和高（free = 100）。
+一张正常比例的竖图，宽度 100 时高度必然超过 100，等于**免费用户一张都存不进去**。
+而且边长和存储成本没有对应关系。
+
+**修法**：额度改成「豆子颗数」`maxBeads`（free 2 万 / pro 6 万 / lifetime 10 万），
+另外保留单边 ≤512 的兜底防离谱输入。颗数和 JSON 体积近似线性（1 颗 ≈ 1 个字符），
+这才是真正的成本模型。同步改了 `src/lib/api.ts` 的 `PlanLimits`、账号面板的文案和测试。
+
+**另一个 bug（同一轮发现）**：保存成功后弹窗没有切到「我的图纸」。
+原因是页面的 `onNeedLogin` 是一个内联箭头函数，每次渲染身份都变 →
+弹窗里 `refresh` 的 useCallback 跟着变 → 「打开时重置」的 effect 每次都跑 →
+`setMode('list')` 立刻被重置回 `save`。修法：`onNeedLogin` 存进 ref，
+重置 effect 的依赖只留 `[isOpen, initialMode, defaultName]`。
+
+**验证**：本地完整走了「上传 → 保存 → 列表（缩略图 608 格 / 10 色）→ 载入（16800 颗、
+控制台确认没有再触发像素化）→ 删除（0/3）」，截图见 `verify/cloud-modal.png`。
+
+---
+
+## T-26 · 自有域名：前端能只用子域名，后端不行 【已落地】
+
+**背景**：`showai.online` 的 NS 在腾讯云 DNSPod，`www` 上还有别的站点，不能整体搬到 Cloudflare。
+
+**查官方文档后的三条硬约束**：
+
+| 约束 | 原文/出处 |
+| --- | --- |
+| Pages 的**子域名**可以用外部 DNS，加 CNAME 即可，不需要是 Cloudflare zone | Pages → Custom domains：「it is not necessary for your site to be a Cloudflare zone… you must create a custom CNAME record」 |
+| Worker 的 **Custom Domain** 必须整个 zone 在 Cloudflare 上（active） | Workers → Routing → Custom domains：「you must have: 1. An active Cloudflare zone」 |
+| 「只把子域名当成独立 zone」= Subdomain setup，**仅 Enterprise** | DNS → Zone setups → Subdomain setup：「restricted exclusively to the Enterprise tier」 |
+
+**结论（本项目采用）**：
+- 前端 `pindou.showai.online` → CNAME → `pindou-tuyang.pages.dev`（2026-10-25 已在 Pages 后台通过 API 添加，等 DNS 生效）
+- 后端不挂 `api.` 子域名；新增 `functions/api/[[path]].ts`，把同源 `/api/*` 转发到 Worker
+- 前端 `API_BASE` 默认改成空字符串（同源）；`NEXT_PUBLIC_API_BASE` 只在需要直连时用
+
+**为什么值得多这一跳**：改造前浏览器直连 `*.workers.dev`，本机实测多次 `ECONNRESET`，
+等于云端功能在国内基本不可用；改造后浏览器只访问自己的域名，`workers.dev` 只用作
+Cloudflare 内网到内网的转发目标，不再暴露给用户。
+
+**验证（2026-10-25 线上实测）**：
+- `https://pindou-tuyang.pages.dev/api/health` → `{"ok":true,"dbOk":true,"schemaVersion":2}`
+- 用 67 项 smoke 套件**打 `https://pindou-tuyang.pages.dev`**（即全部走代理）→ 67/67 通过
+- 无头 Chrome 在线上真实界面走「注册 → 上传 → 保存到云端 → 列表」→ 截图 `verify/live-list.png`，
+  控制台 0 error、网络 0 failure
+- 上游不可达时返回 `502 {"error":"upstream_unreachable"}`（本地用错误 `API_ORIGIN` 复现）
+
+**域名已上线（2026-10-25 19:12 UTC）**：用户在 DNSPod 加了 `pindou → pindou-tuyang.pages.dev`
+（DoH 查到 CNAME TTL 600），Pages 侧约 1 分钟校验通过、再 1 分钟签发证书
+（Google Trust Services WE1，有效期至 2027-01-22，SAN 只有 `pindou.showai.online`）。
+在**自定义域名**上重跑：首页 200、`/api/health` dbOk、67 项 smoke 全过、
+真实界面 E2E 0 报错（`verify/domain-list.png`）。
+同时把 `brand.siteUrl` 从占位 `https://example.com` 改成 `https://pindou.showai.online`
+（完成打卡卡片会印这个网址，BRAND-REGISTRY C-11 已销项）。
+
+**代价**：多一跳（都在 Cloudflare 网络内，延迟可忽略）；Functions 请求计入 Workers
+免费额度 10 万次/天；`functions/` 目录会让 Pages 项目从「纯静态」变成「静态 + Functions」，
+所以**只能用 CLI 部署**（dashboard 拖拽不支持 Functions）。
+
+---
+
 ## 上线前自检清单
 
 ```
@@ -268,6 +474,13 @@ precache 缓存 37 条、`start-url` 里存着首页 HTML（断网回落路径�
 □ Chrome DevTools → Application → Service Workers：SW 状态 activated
 □ 移动端竖屏截图正常
 □ 慢网络 / 断网下刷新页面，确认拿到的是新版本而不是 30 天前的缓存（T-6）
+□ 右上角「登录 / 注册」能注册成功、能看到权益徽章（T-26 之后走同源 /api，不需要 CORS 白名单）
+□ 自定义域名生效后：`curl https://你的域名/api/health` 返回 dbOk:true（T-26）
+□ cd worker && npm run smoke 全部通过（67 项）
+□ cd worker && npm run edge 全部通过（34 项对抗测试）
+□ node scripts/preview-selftest.mjs 全部通过（26 项，缩略图编码）
+□ 登录后生成一张图 → 「保存到云端」→ 「我的图纸」里能看到缩略图 → 载入后颗数与原设计一致
+□ 浏览器 DevTools → Application → Cache Storage：offlineCache 里**没有** /api/ 的响应（T-22）
 ```
 
 ## 已验证可用的部分 ✅
@@ -284,3 +497,5 @@ precache 缓存 37 条、`start-url` 里存着首页 HTML（断网回落路径�
 | 阈值默认值修正 | 真实照片（鹦鹉/猫/小熊猫） | 通过（阈值 0，出图正常；阈值 30 会压成 4 色） |
 | Cloudflare Pages 线上 SW | 浏览器实测注册状态与缓存 | 通过（`activated` + 37 条 precache + `start-url` 存首页，见 T-19） |
 | 线上 precache 清单可用性 | 构建后逐条请求本地 + 线上 curl | 通过（37/37 全 200） |
+| 同源 API 代理（Pages Functions → Worker） | 线上跑 67 项 smoke + 无头 Chrome 真实界面 | 通过（`verify/live-list.png`，0 控制台报错） |
+| 自定义域名接入 | `pindou.showai.online` → CNAME → Pages，等证书 | 通过（active，证书 WE1 至 2027-01-22；域名上 smoke 67/67） |

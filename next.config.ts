@@ -34,6 +34,14 @@ const withPWA = require("next-pwa")({
   ],
   runtimeCaching: [
     {
+      // 后端接口必须 NetworkOnly。
+      // 下面的兜底规则是 ^https?.* + NetworkFirst + 30 天，会把 /api/ 的响应也缓存起来：
+      // 用户升级会员后仍然看到旧权益、鉴权信息也会落进缓存。
+      // 而且 NetworkFirst 会先等网络，网络不好时每个接口都要卡十几秒才回落。
+      urlPattern: /\/api\/|workers\.dev/,
+      handler: "NetworkOnly",
+    },
+    {
       urlPattern: /^https?.*/,
       handler: "NetworkFirst",
       options: {
@@ -47,8 +55,25 @@ const withPWA = require("next-pwa")({
   ],
 });
 
+// 开发模式才注册：/api/* → 本地 wrangler dev。
+// 生产环境走 Pages Functions 的同源转发（functions/api/[[path]].ts），
+// 所以这里在构建时不注册任何 rewrite，避免静态导出时的告警。
+const devApiProxy =
+  process.env.NODE_ENV === "development"
+    ? {
+        async rewrites() {
+          return [
+            {
+              source: "/api/:path*",
+              destination: "http://127.0.0.1:8787/api/:path*",
+            },
+          ];
+        },
+      }
+    : {};
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  ...devApiProxy,
 };
 
 export default withPWA(nextConfig);

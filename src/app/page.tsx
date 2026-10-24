@@ -3,6 +3,10 @@
 import React, { useState, useRef, ChangeEvent, DragEvent, useEffect, useMemo, useCallback } from 'react';
 import Script from 'next/script';
 import InstallPWA from '../components/InstallPWA';
+import AccountPanel from '../components/AccountPanel';
+import CloudProjectsModal, { type LoadedProject } from '../components/CloudProjectsModal';
+import { useAccount } from '../hooks/useAccount';
+import { serializeGrid, type SaveBundle } from '../lib/project';
 
 // 导入像素化工具和类型
 import {
@@ -120,10 +124,19 @@ export default function Home() {
   const [initialGridColorKeys, setInitialGridColorKeys] = useState<Set<string>>(new Set());
   const [mappedPixelData, setMappedPixelData] = useState<MappedPixel[][] | null>(null);
   const [gridDimensions, setGridDimensions] = useState<{ N: number; M: number } | null>(null);
+  // 云端图纸：登录态放这一层，账号面板和云端弹窗共用一份，避免重复请求 /me
+  const account = useAccount();
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [cloudOpen, setCloudOpen] = useState(false);
+  const [cloudMode, setCloudMode] = useState<'save' | 'list'>('save');
+  const [cloudBundle, setCloudBundle] = useState<SaveBundle | null>(null);
   const [colorCounts, setColorCounts] = useState<{ [key: string]: { count: number; color: string } } | null>(null);
   const [totalBeadCount, setTotalBeadCount] = useState<number>(0);
   const [tooltipData, setTooltipData] = useState<{ x: number, y: number, key: string, color: string } | null>(null);
   const [remapTrigger, setRemapTrigger] = useState<number>(0);
+  // 从云端载入图纸时，不要用合成的原图重新像素化一遍：
+  // 否则颜色会被当前色卡再量化一次（换过色卡就会串色），背景也会变成实心白豆。
+  const skipNextRemapRef = useRef(false);
   const [isManualColoringMode, setIsManualColoringMode] = useState<boolean>(false);
   const [selectedColor, setSelectedColor] = useState<MappedPixel | null>(null);
   // 新增：一键擦除模式状态
@@ -1069,6 +1082,10 @@ export default function Home() {
 
   // 修改useEffect中的pixelateImage调用，加入模式参数
   useEffect(() => {
+    if (skipNextRemapRef.current) {
+      skipNextRemapRef.current = false;
+      return;
+    }
     if (originalImageSrc && activeBeadPalette.length > 0) {
        const timeoutId = setTimeout(() => {
          if (originalImageSrc && originalCanvasRef.current && pixelatedCanvasRef.current && activeBeadPalette.length > 0) {
@@ -1126,6 +1143,68 @@ export default function Home() {
       setShowDesktopModal(true);
     }
   }, []);
+
+    // --- 云端图纸：保存 / 载入 ---
+    const openCloudSave = () => {
+      if (!account.user) {
+        setAccountOpen(true);
+        return;
+      }
+      const bundle = serializeGrid(mappedPixelData);
+      if (!bundle) {
+        alert('还没有生成图纸，先上传一张图片。');
+        return;
+      }
+      setCloudBundle(bundle);
+      setCloudMode('save');
+      setCloudOpen(true);
+    };
+
+    const openCloudList = () => {
+      if (!account.user) {
+        setAccountOpen(true);
+        return;
+      }
+      setCloudMode('list');
+      setCloudOpen(true);
+    };
+
+    /** 从云端载入：把 MappedPixel[][] 灌回页面状态，走和 CSV 导入一样的恢复流程 */
+    const handleCloudLoaded = (p: LoadedProject) => {
+      // 先挂上「别重新像素化」的开关，再改 originalImageSrc / granularity
+      skipNextRemapRef.current = true;
+      setTimeout(() => {
+        skipNextRemapRef.current = false;
+      }, 800);
+
+      setMappedPixelData(p.rows);
+      setGridDimensions({ N: p.w, M: p.h });
+
+      // 颜色统计（和 CSV 导入同一套逻辑）
+      const counts: { [key: string]: { count: number; color: string } } = {};
+      let total = 0;
+      p.rows.forEach((row) => {
+        row.forEach((cell) => {
+          if (cell && !cell.isExternal) {
+            const k = cell.color.toUpperCase();
+            if (counts[k]) counts[k].count++;
+            else counts[k] = { count: 1, color: cell.color };
+            total++;
+          }
+        });
+      });
+      setColorCounts(counts);
+      setTotalBeadCount(total);
+      setInitialGridColorKeys(new Set(Object.keys(counts)));
+
+      // 没有原始图片，用网格合成一张，保证「下载」「编辑」这些依赖 originalImageSrc 的功能可用
+      setOriginalImageSrc(generateSyntheticImageFromPixelData(p.rows, { N: p.w, M: p.h }));
+      setIsManualColoringMode(false);
+      setSelectedColor(null);
+      setIsEraseMode(false);
+      setGranularity(p.w);
+      setGranularityInput(p.w.toString());
+    };
 
     // --- Download function (ensure filename includes palette) ---
     const handleDownloadRequest = (options?: GridDownloadOptions) => {
@@ -1986,6 +2065,11 @@ export default function Home() {
 
     {/* Apply dark mode styles to the main container */}
     <div className="min-h-screen p-4 sm:p-6 flex flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 font-[family-name:var(--font-geist-sans)] overflow-x-hidden">
+      {/* 账号入口（登录 / 权益）：右上角独立一行，不干扰出图主流程 */}
+      <div className="w-full md:max-w-4xl flex justify-end mb-3 sm:mb-4">
+        <AccountPanel account={account} open={accountOpen} onOpenChange={setAccountOpen} />
+      </div>
+
       {/* Apply dark mode styles to the header */}
       <header className="w-full md:max-w-4xl text-center mt-6 mb-8 sm:mt-8 sm:mb-10 relative overflow-hidden">
         {/* Adjust decorative background colors for dark mode */}
@@ -2634,6 +2718,30 @@ export default function Home() {
             </div>
         )} {/* ++ End of HIDE Download Buttons ++ */}
 
+        {/* 云端保存 / 我的图纸：不依赖 originalImageSrc，手工编辑过也能存 */}
+        {!isManualColoringMode && mappedPixelData && (
+          <div className="w-full md:max-w-2xl mt-3 flex gap-3">
+            <button
+              onClick={openCloudSave}
+              className="flex-1 py-2 px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 text-sm rounded-lg transition-all duration-300 hover:border-pink-300 hover:text-pink-600 dark:hover:text-pink-400 hover:shadow-md flex items-center justify-center gap-2"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+              {account.user ? '保存到云端' : '登录后保存到云端'}
+            </button>
+            <button
+              onClick={openCloudList}
+              className="flex-1 py-2 px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 text-sm rounded-lg transition-all duration-300 hover:border-blue-300 hover:text-blue-600 dark:hover:text-blue-400 hover:shadow-md flex items-center justify-center gap-2"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h7" />
+              </svg>
+              我的图纸
+            </button>
+          </div>
+        )}
+
          {/* Tooltip Display (Needs update in GridTooltip.tsx) */}
          {tooltipData && (
             <GridTooltip tooltipData={tooltipData} selectedColorSystem={selectedColorSystem} />
@@ -2738,6 +2846,24 @@ export default function Home() {
 
       {/* Donation Modal - 现在使用新的组件 */}
       <DonationModal isOpen={isDonationModalOpen} onClose={() => setIsDonationModalOpen(false)} />
+
+      {/* 云端图纸：保存 / 我的图纸 */}
+      <CloudProjectsModal
+        isOpen={cloudOpen}
+        initialMode={cloudMode}
+        bundle={cloudBundle}
+        defaultName={
+          cloudBundle ? `拼豆图纸 ${cloudBundle.data.w}×${cloudBundle.data.h}` : '未命名图纸'
+        }
+        paletteName={selectedColorSystem}
+        account={account}
+        onClose={() => setCloudOpen(false)}
+        onNeedLogin={() => {
+          setCloudOpen(false);
+          setAccountOpen(true);
+        }}
+        onLoaded={handleCloudLoaded}
+      />
 
       {/* 使用导入的下载设置弹窗组件 */}
       <DownloadSettingsModal 

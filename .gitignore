@@ -56,3 +56,16 @@ public/fallback-*.js
 
 # 部署脚本临时备份
 next.config.ts.cfdeploy.bak
+
+# Worker 后端（Cloudflare Workers + D1）
+/worker/node_modules/
+/worker/.wrangler/
+/worker/.dev.vars
+/worker/.env
+/worker/.mf/
+
+# 工具生成的工作记录（不属于项目源码）
+/.workbuddy/
+
+# 本地 wrangler 状态（pages dev / worker dev 都会写）
+/.wrangler/

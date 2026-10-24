@@ -1,0 +1,25 @@
+{
+  "name": "perler-api-worker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail",
+    "db:init": "wrangler d1 migrations apply perler --local",
+    "db:init:remote": "wrangler d1 migrations apply perler --remote",
+    "db:studio": "wrangler d1 studio",
+    "db:clean-test": "wrangler d1 execute perler --remote --command \"DELETE FROM orders WHERE email LIKE 'smoke_%@example.com' OR email LIKE 'browser_test_%@example.com'; DELETE FROM users WHERE email LIKE 'smoke_%@example.com' OR email LIKE 'browser_test_%@example.com';\"",
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke-test.mjs",
+    "edge": "node scripts/edge-cases.mjs"
+  },
+  "dependencies": {
+    "hono": "^4.6.14"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261019.1",
+    "typescript": "^5.7.3",
+    "wrangler": "^4.152.0"
+  }
+}

@@ -48,7 +48,7 @@ precache 缓存 37 条、`start-url` 缓存里存着首页 HTML（断网回落�
 ```ts
 name: '拼豆图纸生成器',   // 你的品牌名
 product: '拼豆底稿生成器',
-siteUrl: 'https://example.com',  // 你的站点地址
+siteUrl: 'https://pindou.showai.online',  // 你的站点地址
 sourceNote: '基于七卡瓦拼豆底稿生成器 (AGPL-3.0) 修改', // 导出图纸底部署名
 showQrInExport: false,   // 想在图纸上放自己的二维码时置 true，并把 qrImageSrc 换成你的图
 ```
@@ -222,15 +222,54 @@ Cloudflare Pages → Create → Pages → **Connect to Git**，选仓库后设�
 > ⚠️ 走 Git 路径**必须先把工作区改动 commit + push**，否则 `src/config/brand.ts`、`src/components/PwaRegister.tsx`、`public/_headers` 这些新文件不会上线。
 > ⚠️ 构建机默认会访问 Google Fonts（`next/font/google`），见第四节「已知问题」第 1 条。
 
-##### 绑定腾讯云域名
+##### 绑定腾讯云域名（showai.online 路线，已查官方文档核实）
 
-1. Cloudflare Pages → 你的项目 → **Custom domains** → Add a domain → 填 `www.你的域名.com` 或 `你的域名.com`
-2. Cloudflare 会给你一条 CNAME 目标（如 `my-perler-site.pages.dev`）
-3. 到**腾讯云 DNS 控制台**加一条 CNAME 记录：主机记录 `www`（或 `@`），记录值 = 上面那条 CNAME 目标，TTL 600
-4. 等 Cloudflare 自动签发证书（通常几分钟，最长 24 小时）
-5. 验证：`https://你的域名.com` 能打开，且地址栏是 🔒
+三条事实决定了下面的做法，别凭印象操作：
 
-> Cloudflare 会自动把域名的 DNS 托管切到自己名下（如果用 CNAME 方式，通常不需要改 NS）。如果不切 NS，Cloudflare 只能托管这个子域的证书，顶级域仍需在腾讯云解析。
+| 事实 | 依据（2026-10-25 查证） |
+| --- | --- |
+| Pages 的**子域名**可以用外部 DNS：在 DNSPod 加一条 CNAME 指到 `xxx.pages.dev` 即可，**不用把 NS 搬到 Cloudflare** | Cloudflare Pages 文档 Custom domains：「it is not necessary for your site to be a Cloudflare zone」 |
+| Worker 的 **Custom Domain**（如 `api.xxx.com`）反过来，**必须**整个域名是 Cloudflare 上的 active zone（NS 指向 Cloudflare） | Workers 文档 Custom domains：「you must have: 1. An active Cloudflare zone」 |
+| 想「只把某个子域名单独托管到 Cloudflare」＝Subdomain setup，**仅 Enterprise 套餐** | DNS 文档 Subdomain setup：「restricted exclusively to the Enterprise tier」 |
+
+所以本项目**不碰 `showai.online` 的 NS、不动 www 上那个站点**：
+
+- 前端：`pindou.showai.online` → CNAME → `pindou-tuyang.pages.dev`
+- 后端：不需要 `api.` 子域名。浏览器请求同源的 `/api/*`，由 Pages Functions
+  （`functions/api/[[path]].ts`）在 Cloudflare 网络内转发到 Worker。
+
+额外好处：浏览器只访问自己的域名，**完全不依赖 `workers.dev` 在国内的可达性**；
+同源之后也不再需要 CORS（`ALLOWED_ORIGINS` 只影响直连 Worker 的场景）。
+
+**操作步骤**
+
+1. DNSPod（腾讯云 → 域名解析）→ `showai.online` → 添加记录：
+
+   | 主机记录 | 类型 | 记录值 | TTL |
+   | --- | --- | --- | --- |
+   | `pindou` | CNAME | `pindou-tuyang.pages.dev` | 600 |
+
+   > 只加这一条，别动 `www` 和 `@`。不要开「CNAME 加速」之类的增值功能，普通 CNAME 即可。
+
+2. Cloudflare Pages → `pindou-tuyang` → **Custom domains** → `pindou.showai.online`
+   已于 2026-10-25 通过 API 添加并**已激活**（证书 Google Trust Services WE1，有效期到 2027-01-22）。**不用再点添加**。
+3. 状态流转参考：加完 CNAME 后约 1 分钟 `verification_data` 变 active，再约 1 分钟
+   `validation_data` 变 active、证书签发完成（`status=active`）。
+4. 已实测（2026-10-25）：
+   - `https://pindou.showai.online/` → 200
+   - `https://pindou.showai.online/api/health` → `{"ok":true,"dbOk":true,"schemaVersion":2}`
+   - 67 项 smoke 套件**打这个域名**全过（等于每一步都经过 CNAME → Pages → Functions → Worker → D1）
+   - 无头 Chrome 真实界面走「注册 → 上传 → 保存 → 列表」0 控制台报错（`verify/domain-list.png`）
+
+**注意**
+
+- 证书验证走 HTTP。如果 `showai.online` 配了 CAA 记录，需要允许 `google.com` / `pki.goog` 签发。
+- 想换子域名（比如不叫 `pindou`）：改 DNSPod 那条 CNAME + 在 Pages Custom domains 里换掉即可，代码不用动。
+- 以后若真的需要 `api.showai.online`（例如给第三方、小程序直连后端），就必须把
+  `showai.online` 的 NS **整体**切到 Cloudflare：先把 DNSPod 里**所有**记录照抄到 Cloudflare
+  （尤其 `www`；若它在腾讯云 CDN 后面，Cloudflare 侧要设成 DNS only，避免双重代理/证书打架），
+  最后才去注册商改 NS。**记录没抄完之前不要改 NS**，否则 www 会掉。
+- Pages Functions 的请求计入 Workers 免费额度（10 万次/天），本项目这点量远远用不完。
 
 ##### 更新与回滚
 
@@ -294,7 +333,95 @@ vercel --prod     # 产出 https://xxx.vercel.app
 
 ---
 
-## 四、已知问题与建议
+## 四、后端：Cloudflare Workers + D1（账号 / 会员 / 云端图纸）
+
+> 2026-10-25 已部署上线并实测通过。完整说明见 `worker/README.md`。
+
+### E-1 为什么选这个组合
+
+| 需求 | 结论 |
+| --- | --- |
+| 前端部署在 Cloudflare Pages | 后端放同一个账号的 Workers，零额外账单、同一套域名 |
+| 没有营业执照 | 微信/支付宝直连走不通，只能用代收平台（MoR），而 MoR 统一是「平台收款 + webhook 回调」，后端逻辑一样 |
+| 要快 | Workers + D1（SQLite）不用申请任何审核，开箱即用；真要上量了再迁 R2 / Postgres |
+
+**关键前提**：前端的图片处理**全部在浏览器里**，图片永远不上传。
+后端只存账号、会员权益、用户主动保存的图纸 JSON。
+
+### E-2 线上现状
+
+| 项 | 值 |
+| --- | --- |
+| Worker | `https://perler-api.perlerapi.workers.dev` |
+| Workers 子域名 | `perlerapi`（`PUT /accounts/{id}/workers/subdomain` 注册，**注意是 PUT 不是 POST**） |
+| D1 数据库 | `perler`，APAC 区域，database_id 见 `worker/wrangler.jsonc` |
+| 表 | `users` / `subscriptions` / `orders` / `projects` + 索引 |
+| Secret | `JWT_SECRET`、`WEBHOOK_SECRET`（用 `wrangler secret put` 写，不进代码库） |
+| CORS 白名单 | `vars.ALLOWED_ORIGINS`，**换域名必须同步加** |
+
+### E-3 部署命令
+
+```bash
+cd worker
+npm install
+npm run typecheck
+npm run deploy                 # 部署 Worker
+npm run db:init:remote         # 应用 D1 migration（改表结构后执行）
+npm run db:clean-test          # 清理冒烟测试数据
+```
+
+### E-4 验证
+
+```bash
+cd worker
+npm run smoke        # 67 项正常流程
+npm run edge         # 34 项对抗测试（越权 / 伪造 token / 并发 / 侧信道）
+```
+
+2026-10-25 实测（本地 `wrangler dev` + 修复后的线上版本）：**67 + 34 项全过**。
+对抗测试抓到并修掉了 2 个真 bug（畸形 token 打成 500、负数 gridSize 可入库）、
+7 个加固点（体积按字节算、字段长度上限、配额并发竞态、登录耗时侧信道、错误信息泄露等），
+细节见 `KNOWN-ISSUES.md` T-23。
+另有 4 项风险是**决定暂不处理**的（无速率限制、logout 不吊销 token、webhook 可重放、
+无邮箱验证），列在 `worker/README.md`。
+
+浏览器端实测：本地静态站点上「登录 / 注册」可注册成功、显示权益徽章、
+token 落到 localStorage、刷新后自动恢复会话。
+
+同日还发现并修了一个前端问题：Service Worker 的 `^https?.*` 兜底规则把
+`/api/` 响应也缓存 30 天，导致接口返回十几秒前的旧数据、会员权益显示不更新
+（`KNOWN-ISSUES.md` T-22）。现在接口走 `NetworkOnly`，不进缓存。
+
+### E-5 前端怎么接的
+
+| 文件 | 作用 |
+| --- | --- |
+| `src/lib/api.ts` | 类型化 API 客户端，`API_BASE` 在构建时由 `NEXT_PUBLIC_API_BASE` 内联 |
+| `src/hooks/useAccount.ts` | 登录态 hook；**后端不可用时只影响右上角按钮，不影响出图** |
+| `src/components/AccountPanel.tsx` | 右上角「登录 / 注册」+ 权益徽章 + 退出登录 |
+
+后端地址写在项目根目录 `.env` 的 `NEXT_PUBLIC_API_BASE`（非敏感，已被 `.env*` 忽略）：
+
+```
+NEXT_PUBLIC_API_BASE=https://perler-api.perlerapi.workers.dev
+```
+
+### E-6 上线前还差的三步
+
+1. **缩略图 / 云端图纸**：**已全部做完**。缩略图改用 D1 存「调色板 + 逐格索引」
+   （约 1.1KB/张，不需要 R2）；主页面有「保存到云端 / 我的图纸」两个按钮，
+   弹窗里能看缩略图、载入继续编辑、删除。
+   （R2 留给将来存导出的大图 / PDF / 原图。）
+2. **绑定自有域名**：建议给 Worker 挂 `api.你的域名`，而不是长期用 `*.workers.dev`
+   （部分国内网络环境访问 `workers.dev` 不稳定，本项目实测多次连不上），然后把
+   `NEXT_PUBLIC_API_BASE` 和 `ALLOWED_ORIGINS` 一起换掉重新构建部署。
+3. **支付渠道**：用户 2026-10-25 决定**先不做支付**。代码里的
+   `/api/webhook/:provider` 和 `/api/billing/grant` 保持原样、处于休眠状态，
+   不接任何平台就没有任何资金入口；将来定了代收平台再补签名算法。
+
+---
+
+## 五、已知问题与建议
 
 | 问题 | 现状 | 建议 |
 | --- | --- | --- |
@@ -305,21 +432,27 @@ vercel --prod     # 产出 https://xxx.vercel.app
 | `server.js`（3001 端口 HTTPS）需要自备证书 | 不需要 | 用 Nginx/Caddy 终止 TLS 即可，别用这个脚本 |
 | PWA 缓存策略是 NetworkFirst（30 天） | 可用 | 上线后改版本要记得提升缓存版本号，否则老用户拿旧包 |
 | precache 清单里有 404 会让线上 SW 装不上 | **已修**（`publicExcludes`/`buildExcludes` + 部署前逐条校验） | 见 `KNOWN-ISSUES.md` T-19；以后动 `public/` 记得同步维护 `publicExcludes` |
+| Workers 的 Web Crypto 把 PBKDF2 迭代数卡在 100,000 | **已修**（写死 100k + 校验时夹取） | 见 `KNOWN-ISSUES.md` T-20；要更强得换 scrypt/argon2 或邮箱验证码登录 |
+| 支付平台会重试同一笔 webhook | **已修**（`ON CONFLICT DO UPDATE` 幂等） | 见 `KNOWN-ISSUES.md` T-21 |
 
 ---
 
-## 五、参考文件
+## 六、参考文件
 
 - `src/config/brand.ts` —— 所有品牌/部署开关
 - `BRAND-REGISTRY.md` —— **品牌素材登记表**（逐条待改清单，带 file:line 与优先级）
-- `KNOWN-ISSUES.md` —— **技术问题登记表**（T-1~T-19，含优先级、修法、上线自检清单）
+- `KNOWN-ISSUES.md` —— **技术问题登记表**（T-1~T-21，含优先级、修法、上线自检清单）
 - `scripts/apply-selfhost-patch.cjs` —— 本轮改造的补丁脚本（幂等性一般，重复执行前先 `git checkout`）
 - `scripts/deploy-cloudflare.cjs` —— **Cloudflare Pages 一键部署**（含构建后自检、precache 清单校验、配置自动还原）
 - `scripts/serve-static.cjs` —— 本地静态预览（复刻 Cloudflare Pages 的 URL 规则）
 - `scripts/cf-accounts.cjs` —— 列出当前 API Token 能访问的 Cloudflare 账号（名字 + Account ID）
 - `scripts/use-static-export.cjs` —— 静态导出开关（on / off）
 - `public/_headers` —— Cloudflare Pages 缓存与安全响应头
+- `worker/README.md` —— **后端（Workers + D1）完整说明**：目录、命令、接口表、密钥、限制
+- `worker/scripts/smoke-test.mjs` —— 后端端到端冒烟测试（54 项断言，打真实线上地址）
+- `src/lib/api.ts` / `src/hooks/useAccount.ts` / `src/components/AccountPanel.tsx` —— 前端 API 客户端与账号面板
 - `verify-home.png` / `verify-grid-58.png` / `verify-export-58.png` —— 改造后的实测截图
 - `verify/cf-static-export.png` —— 静态导出模式下的导出图纸实测（3288×5659）
 - `verify/cf-static-export-preview.png` —— 上一张的缩略预览
+- `verify/verify-account-panel.png` —— 接入后端后首页右上角账号面板的实测截图
 - `verify/` 目录 —— 改造前后对照截图（改造前：旧默认阈值 30 的塌色结果、旧导出图带作者水印）

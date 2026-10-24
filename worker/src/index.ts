@@ -1,0 +1,58 @@
+/**
+ * 拼豆站点后端 —— Cloudflare Worker 入口
+ *
+ * 设计原则：
+ *  - 前端（Next.js 静态导出）负责所有图片处理；后端只管「账号 / 权益 / 云端项目 / 支付回调」
+ *  - 所有接口以 /api/ 前缀挂在 Worker 上，通过 CORS 允许站点来源
+ *  - 鉴权用 HMAC-SHA256 签名的 JWT（Web Crypto，无三方依赖）
+ */
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { logger } from 'hono/logger';
+
+import { authRoutes } from './routes/auth';
+import { projectRoutes } from './routes/projects';
+import { billingRoutes } from './routes/billing';
+import { webhookRoutes } from './routes/webhooks';
+import { healthRoutes } from './routes/health';
+import { AppVars, Env } from './types';
+
+const app = new Hono<{ Bindings: Env; Variables: AppVars }>();
+
+app.use('*', logger());
+app.use(
+  '/api/*',
+  cors({
+    // 白名单从环境变量读；不在白名单内的来源直接拒绝（返回空字符串＝不带 CORS 头）
+    origin: (origin, c) => {
+      if (!origin) return origin;
+      const allowed = (c.env.ALLOWED_ORIGINS || '')
+        .split(',')
+        .map((s: string) => s.trim())
+        .filter(Boolean);
+      if (allowed.length === 0) return origin; // 没配置就先放行
+      return allowed.includes(origin) ? origin : '';
+    },
+    credentials: true,
+    allowHeaders: ['Content-Type', 'Authorization'],
+    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    maxAge: 86400,
+  })
+);
+
+app.route('/api', healthRoutes);
+app.route('/api/auth', authRoutes);
+app.route('/api/projects', projectRoutes);
+app.route('/api/billing', billingRoutes);
+app.route('/api/webhook', webhookRoutes);
+
+app.notFound((c) => c.json({ error: 'not_found', path: c.req.path }, 404));
+
+app.onError((err, c) => {
+  // 细节只进日志（wrangler tail 能看到），响应里不吐内部信息
+  console.error('未捕获异常', c.req.method, c.req.path, err);
+  const detail = c.env.ENV === 'development' ? err.message : '服务器开小差了，请稍后再试';
+  return c.json({ error: 'internal_error', message: detail }, 500);
+});
+
+export default app;

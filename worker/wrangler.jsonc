@@ -1,0 +1,31 @@
+{
+  // 拼豆站点后端：Cloudflare Worker + D1
+  // 部署：npm run deploy（在 worker/ 目录下执行）
+  // 文档：worker/README.md
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "perler-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-12-30",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // D1 数据库（APAC 区，对国内延迟友好）
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "perler",
+      "database_id": "134461d7-23cb-4f97-bb30-946c11b4d825",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // 观测
+  "observability": {
+    "enabled": true
+  },
+
+  "vars": {
+    "ENV": "production",
+    // 前端允许的来源，逗号分隔。改成自有域名后把 pages.dev 也留着。
+    "ALLOWED_ORIGINS": "https://pindou-tuyang.pages.dev,http://127.0.0.1:3000,http://127.0.0.1:5180"
+  }
+}
