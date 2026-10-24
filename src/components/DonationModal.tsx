@@ -1,5 +1,4 @@
 import React from 'react';
-import Image from 'next/image';
 
 interface DonationModalProps {
   isOpen: boolean;
@@ -43,16 +42,8 @@ const DonationModal: React.FC<DonationModalProps> = ({ isOpen, onClose }) => {
             <p className="mb-4 sm:mb-6 text-sm sm:text-base text-gray-600 dark:text-gray-300 break-words">
               您的支持是作者把项目继续下去的动力。
             </p>
-            <div className="flex justify-center mb-4 sm:mb-5">
-              <div className="relative w-40 h-40 sm:w-48 sm:h-48 md:w-56 md:h-56 p-1 sm:p-2 bg-gradient-to-r from-pink-100 to-rose-100 dark:from-pink-900/30 dark:to-rose-900/30 rounded-lg shadow-md">
-                <Image
-                  src="/donation-qr.jpg"
-                  alt="赞赏码"
-                  fill
-                  className="object-contain p-1 sm:p-2"
-                />
-              </div>
-            </div>
+            {/* 赞赏码图片（public/donation-qr.jpg，微信赞赏码）已于 2026-10-25 删除。
+                如需恢复捐赠入口，请在此替换为自有收款码，并将 brand.showDonation 设为 true */}
             <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-300 bg-gray-50 dark:bg-gray-700 py-1.5 px-3 sm:py-2 sm:px-4 rounded-full inline-block shadow-sm">
               微信扫描上方赞赏码，请作者喝一杯奶茶。
             </p>
