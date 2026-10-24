@@ -57,14 +57,21 @@
 
 ---
 
-## T-5 · 第三方统计脚本（不蒜子） 【P0】
+## T-5 · 第三方统计脚本（不蒜子） 【P0（已修）】
 
-**位置**：`src/app/page.tsx:1944-1985`
+**位置**：原 `src/app/page.tsx:2022-2065`（2026-10-25 已整块删除）
 **问题**：
 1. `//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js` 把**每个访客的 IP / UA 上报到第三方服务器**。你自己部署时，等于你在替用户向第三方授权，且没有隐私政策兜底
 2. 回调里写死 `basePV = 378536`、`baseUV = 257864` —— 这是**上游作者站点的累计流量**，会在你的页面上显示
 3. 页面上其实**没有对应的 PV/UV 展示元素**（`busuanzi_value_site_pv` / `_uv` 这两个 span 在 JSX 里根本不存在），所以脚本纯属白干 + 白泄露
-**修法**：整段删除。`<Script>` 的 import 若因此不再使用，一并清理
+4. 更隐蔽的一条：不蒜子用 **JSONP** 返回 JS 在你页面同源执行。登录 token 存在 `localStorage`，同源脚本一律读得到 —— 对方服务器出事或被中间人替换，丢的不只是访问量
+
+**修法**：整段删除，连带去掉 `import Script from 'next/script'`。
+**已做（2026-10-25）**：删掉脚本块 + 假基数 + import；产物里 `grep busuanzi` 为空。
+线上用无头 Chrome 实测：改动前每次加载都有
+`busuanzi.pure.mini.js` 和 `busuanzi?jsonpCallback=...` 两个请求（后者带完整 Referer 和 UA），
+改动后**两条请求都没有**，`resources` 为空；同轮重跑「上传 → 保存到云端 → 列表」全部正常，0 控制台报错。
+要看访问量改用 Cloudflare Pages 自带的 Web Analytics（项目 → Metrics，免费、privacy-first、不用改代码）。
 
 ---
 

@@ -86,8 +86,8 @@
 
 | ID | 对象 | 位置 | 判定 | 说明 | 状态 |
 |---|---|---|---|---|---|
-| E-1 | **不蒜子统计脚本** | `src/app/page.tsx:1944-1985` `src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"` | 🗑️ 建议删除 | ① 把**每个访问者的 IP/UA 上报给 ibruce.info 第三方服务器**（自部署时你无权替用户同意）；② 回调里写死了作者站点的 PV 基数 **378536** / UV 基数 **257864**，等于**把上游的流量数字显示在你的站上** | 🗑️ |
-| E-2 | 伪装流量基数 | `src/app/page.tsx:1949-1950` | 🗑️ 随 E-1 删除 | 同上 | 🗑️ |
+| E-1 | **不蒜子统计脚本** | ~~`src/app/page.tsx:1944-1985`~~（2026-10-25 整块删除，原位置在 2022-2065） | ✅ 已删除 | 线上实测：每次访问都会请求 `busuanzi.ibruce.info`，且 JSONP 请求带完整 `Referer` + UA；脚本、假基数、`next/script` 引用已一起删掉，产物里搜不到 `busuanzi` | ✅ |
+| E-2 | 伪装流量基数 | 随 E-1 删除 | ✅ 已删除 | 378536 / 257864 两个基数的代码已不存在 | ✅ |
 | E-3 | Vercel Analytics 依赖 | `package.json:15` `@vercel/analytics` | 🗑️ 建议移除 | `layout.tsx` 里的 import 和 `<Analytics />` 已删，但**依赖还留在 package.json**，会拖慢构建、也是无用的第三方标记 | 🗑️ |
 | E-4 | `public/vercel.svg` | — | 🗑️ 随 A-5 删除 | 同上 | 🗑️ |
 
@@ -166,7 +166,7 @@
 ## 待办汇总（按优先级）
 
 **P0（上线前必做）**
-1. E-1 / E-2：删掉不蒜子统计脚本和伪装流量基数
+1. ~~E-1 / E-2：删掉不蒜子统计脚本和伪装流量基数~~ ✅ 2026-10-25 已完成（脚本、假基数、`next/script` 引用全部删除，线上零请求）
 2. C-14 / C-15：删掉「专业工作台」弹窗整块及其上游链接
 3. C-12：填上你自己仓库的源码链接（AGPL §13 硬性义务）
 4. A-3 / A-4 / C-17：删掉作者二维码、赞赏码、捐赠弹窗
@@ -194,7 +194,7 @@
 ### P0 — 上线前必做
 - [ ] **C-14 / C-15 / C-22**：删掉「专业工作台」弹窗整块（`page.tsx:2157-2172` 文案 + `perlerbeads.zippland.com` 链接）；顺手清掉 `focus/page.tsx:486` 的 `AlphaTest` 标记
 - [ ] **C-21**：修正 `page.tsx:2623` 的 `AplhaTest` → `AlphaTest` 或去掉测试标记
-- [ ] **E-1 / E-2**：删掉不蒜子统计脚本（`page.tsx:1944-1985`）及伪装流量基数（会把上游 PV/UV 显示在你的站上、且上报用户 IP 给第三方）
+- [x] **E-1 / E-2**：已删（2026-10-25），`page.tsx` 里再无 `busuanzi` / `next/script`，线上页面零第三方请求（原会把上游 PV/UV 显示在你站上、并把访客 IP 报给第三方）
 - [ ] **C-12**：`brand.sourceLinks` 补上你自己的仓库源码链接（AGPL §13 硬性义务）
 - [ ] **A-3 / A-4 / C-17**：删作者站点二维码 `website_qrcode.png`、赞赏码 `donation-qr.jpg`、整个 `DonationModal` 组件
 - [ ] **C-1 / C-2 / C-11 / C-13(F-13)**：填 `brand.name` / `brand.product` / `brand.siteUrl` / `public/manifest.json` 的品牌名
@@ -231,7 +231,7 @@
 |---|---|---|---|
 | C-14 / C-15 / C-22 | 「专业工作台已上线」弹窗整块 + `perlerbeads.zippland.com` 链接；专注页 `AlphaTest` 标记 | `page.tsx:2132-2175`、`page.tsx:2161`、`focus/page.tsx:486` | 删整块 JSX + 链接；清专注页 `AlphaTest` |
 | C-21 | 主页按钮 `AplhaTest` 拼写错误（应为 `AlphaTest` 或去掉测试标记） | `page.tsx:2623` | 改文案 |
-| E-1 / E-2 | 不蒜子统计脚本 + 伪装 PV/UV 基数（把上游流量数字显示在你站上、上报用户 IP 给第三方） | `page.tsx:1944-1985`、`page.tsx:1949-1950` | 整段删除 |
+| E-1 / E-2 | ~~不蒜子统计脚本 + 伪装 PV/UV 基数~~ | 2026-10-25 已删除（原 `page.tsx:2022-2065`） | ✅ 已完成 |
 | C-12 | 页底缺你自己仓库的源码链接（AGPL §13 硬义务） | `brand.sourceLinks`（`page.tsx:2177-2183`） | 补 `my-pec/perler-beads` 链接 |
 | A-3 / A-4 / C-17 | 作者站点二维码、赞赏码、捐赠弹窗（含小红书收款码） | `website_qrcode.png`、`donation-qr.jpg`、`DonationModal.tsx` | 删文件 + 删组件 |
 | C-1 / C-2 / C-11 / F-13 | 品牌名 / 产品名 / 站点地址 / manifest 名 全空（占位符） | `brand.ts`、`CompletionCard.tsx:259`、`manifest.json` | 填入你的品牌名 |
