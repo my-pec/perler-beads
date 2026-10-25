@@ -4581,7 +4581,7 @@ export default function Home() {
       <ModalGuard active={isCustomPaletteEditorOpen} />
       {isCustomPaletteEditorOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl dark:bg-gray-800">
+          <div className="flex w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl dark:bg-gray-800">
             <input
               type="file"
               accept=".json"

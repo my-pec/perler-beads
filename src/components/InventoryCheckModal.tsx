@@ -72,7 +72,7 @@ export default function InventoryCheckModal({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-gray-800">
+      <div className="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-gray-800">
         <div className="shrink-0 border-b border-gray-200 p-4 dark:border-gray-700">
           <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100">
             {sufficient ? '库存充足' : '库存预检'}
@@ -91,7 +91,7 @@ export default function InventoryCheckModal({
           </p>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-3">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
           {!sufficient && deficits.length > 0 && (
             <div className="mb-3">
               <p className="mb-2 text-xs font-medium text-red-500 dark:text-red-400">库存不足的颜色</p>
@@ -104,7 +104,7 @@ export default function InventoryCheckModal({
           )}
 
           <details className={sufficient ? '' : 'mt-2'}>
-            <summary className="mb-2 cursor-pointer select-none text-xs text-gray-600 dark:text-gray-300">
+            <summary className="mb-2 inline-flex min-h-[32px] items-center cursor-pointer select-none text-xs text-gray-600 dark:text-gray-300">
               全部 {items.length} 种颜色明细
             </summary>
             <div className="space-y-1">

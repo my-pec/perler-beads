@@ -275,6 +275,11 @@ await send('Page.navigate', { url: BASE + '/' });
 await waitHydrated();
 if (!(await setFileOn('input[type=file]', IMG))) console.warn('⚠ 没找到文件输入框');
 if (!(await waitText('横轴切割数量'))) console.warn('⚠ 上传后未进入工作台，请确认 verify/sample-gradient.png 存在');
+// 色卡色号行是量化完成后才渲染的。不等它就采样，docH / 画布尺寸 / 小按钮数都会随机漂
+// （批次 5 复核时发现：同一份代码两次采样差 630px，原因是采样点落在量化完成前后）。
+if (!(await waitFor("document.querySelectorAll('#color-card ul li button').length > 0"))) {
+  console.warn('⚠ 色卡色号未渲染，本次工作台数据不可比');
+}
 await snap('workbench');
 
 // ④ 工作台编辑态：点「编辑」→ 等工具卡出现

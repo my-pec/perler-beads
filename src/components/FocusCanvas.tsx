@@ -356,7 +356,7 @@ const FocusCanvas: React.FC<FocusCanvasProps> = ({
   return (
     <div 
       ref={containerRef}
-      className="w-full h-full flex items-center justify-center overflow-hidden bg-gray-100"
+      className="w-full h-full flex items-center justify-center overflow-hidden bg-gray-100 dark:bg-gray-900"
       style={{ touchAction: 'none' }}
     >
       <div
@@ -367,7 +367,7 @@ const FocusCanvas: React.FC<FocusCanvasProps> = ({
       >
         <canvas
           ref={canvasRef}
-          className="cursor-crosshair border border-gray-300"
+          className="cursor-crosshair border border-gray-300 dark:border-gray-600"
           onClick={handleClick}
           onWheel={handleWheel}
           onTouchStart={handleTouchStart}

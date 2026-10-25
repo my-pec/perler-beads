@@ -411,13 +411,13 @@ const CompletionCard: React.FC<CompletionCardProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg max-w-md w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-white dark:bg-gray-900 dark:text-gray-100 rounded-lg max-w-md w-full max-h-[90dvh] overflow-y-auto overscroll-contain">
         <div className="p-6">
           <div className="text-center mb-6">
-            <h2 className="text-2xl font-bold text-gray-800 mb-2">
+            <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-100 mb-2">
               🎉 作品完成 🎉
             </h2>
-            <div className="text-gray-600 space-y-1">
+            <div className="text-gray-600 dark:text-gray-300 space-y-1">
               <p>总用时：{formatTime(totalElapsedTime)}</p>
               <p>共完成：{totalBeads} 颗豆子</p>
             </div>
@@ -427,12 +427,12 @@ const CompletionCard: React.FC<CompletionCardProps> = ({
             <div className="text-center">
               {!isCapturing ? (
                 <div>
-                  <p className="text-gray-600 mb-4">
+                  <p className="text-gray-600 dark:text-gray-300 mb-4">
                     拍一张照片生成专属打卡图吧！
                   </p>
                   {cameraError && (
-                    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
-                      <p className="text-yellow-800 text-sm">
+                    <div className="bg-yellow-50 dark:bg-yellow-900/30 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3 mb-4">
+                      <p className="text-yellow-800 dark:text-yellow-200 text-sm">
                         📱 无法访问相机，可能是权限限制或设备不支持。<br/>
                         你可以选择使用作品图生成打卡图。
                       </p>
@@ -505,10 +505,10 @@ const CompletionCard: React.FC<CompletionCardProps> = ({
             </div>
           )}
 
-          <div className="mt-6 pt-4 border-t border-gray-200">
+          <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
             <button
               onClick={onClose}
-              className="w-full bg-gray-100 text-gray-600 py-2 rounded-lg hover:bg-gray-200 transition-colors"
+              className="w-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-200 py-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
             >
               稍后再说
             </button>

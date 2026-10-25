@@ -161,7 +161,7 @@ export default function ShareModal({
             aria-label="关闭"
             onClick={onClose}
             disabled={busy}
-            className="rounded-full p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+            className="grid h-9 w-9 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 dark:hover:bg-gray-700 dark:hover:text-gray-200"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
               <path
@@ -273,7 +273,7 @@ export default function ShareModal({
                   {result.passwordRequired ? '完整分享码（含密码）' : '分享码'}
                 </p>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-center text-lg font-semibold tracking-[0.25em] text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">
+                  <code className="min-w-0 flex-1 break-all rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-center text-base font-semibold tracking-[0.18em] text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">
                     {result.passwordRequired ? result.fullShareCode : result.shareCode}
                   </code>
                   <button

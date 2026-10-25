@@ -105,7 +105,7 @@ export default function ShareImportModal({ isOpen, onClose, onImported }: Props)
             aria-label="关闭"
             onClick={onClose}
             disabled={busy}
-            className="rounded-full p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+            className="grid h-9 w-9 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 dark:hover:bg-gray-700 dark:hover:text-gray-200"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
               <path
@@ -122,7 +122,6 @@ export default function ShareImportModal({ isOpen, onClose, onImported }: Props)
             输入别人分享的 8 位码，或直接粘贴分享链接；私密作品请输入带密码段的完整码。
           </p>
           <input
-            autoFocus
             value={code}
             onChange={(e) => setCode(e.target.value)}
             onKeyDown={(e) => {

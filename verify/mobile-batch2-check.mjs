@@ -38,10 +38,12 @@ const check = (name, pass, detail) => {
   console.log(`${pass ? ' ok ' : 'FAIL'}  ${name}${detail ? '  → ' + detail : ''}`);
 };
 
+// Chrome 的临时 profile 用完要删：每个约 50MB，跑几十个验收脚本就把系统盘塞满了。
+const USER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'doge-b2-'));
 const child = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--hide-scrollbars',
   `--remote-debugging-port=${PORT}`,
-  `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'doge-b2-'))}`,
+  `--user-data-dir=${USER_DATA_DIR}`,
   '--proxy-server=http://127.0.0.1:59656',
   '--proxy-bypass-list=127.0.0.1;localhost',
   `--window-size=${W},${H}`, 'about:blank',

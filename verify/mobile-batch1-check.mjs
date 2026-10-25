@@ -37,10 +37,12 @@ const check = (name, pass, detail) => {
   console.log(`${pass ? ' ok ' : 'FAIL'}  ${name}${detail ? '  → ' + detail : ''}`);
 };
 
+// Chrome 的临时 profile 用完要删：每个约 50MB，跑几十个验收脚本就把系统盘塞满了。
+const USER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'doge-b1-'));
 const child = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--hide-scrollbars',
   `--remote-debugging-port=${PORT}`,
-  `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'doge-b1-'))}`,
+  `--user-data-dir=${USER_DATA_DIR}`,
   '--proxy-server=http://127.0.0.1:59656',
   '--proxy-bypass-list=127.0.0.1;localhost',
   `--window-size=${W},${H}`, 'about:blank',
@@ -117,9 +119,7 @@ const clickTitle = async (prefix) =>
 const clickAria = async (label) =>
   ev(`(()=>{const b=document.querySelector('button[aria-label=${JSON.stringify(label)}]');if(b){b.click();return true}return false})()`);
 const clickContains = async (text) =>
-  ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes(${JSON.stringify(
-    text
-  )}));if(b){b.click();return true}return false})()`);
+  ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes(${JSON.stringify(text)})));if(b){b.click();return true}return false})()`);
 const setFileOn = async (selector, file) => {
   const doc = await send('DOM.getDocument', { depth: -1 });
   const picked = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector });
@@ -208,6 +208,9 @@ await waitText('横轴切割数量');
 await sleep(800);
 
 // 1.3 框选裁剪：画布尺寸 → 框选裁剪
+// 「画布尺寸…」按钮要等量化出 mappedPixelData 才挂上（ColorCard 里 !isManualColoringMode && mappedPixelData 才渲染）。
+// 不等它就点，clickText 会静默返回 false，后面的断言就会莫名其妙全灭。
+await waitFor("[...document.querySelectorAll('button')].some(b=>b.textContent.includes('画布尺寸'))");
 await clickText('画布尺寸…');
 await sleep(600);
 await clickText('框选裁剪画布（只保留选中的区域）');
@@ -395,4 +398,7 @@ console.log(`\n合计 ${results.length} 项，通过 ${results.length - failed.l
 if (failed.length) for (const f of failed) console.log(`  FAIL ${f.name} → ${f.detail || ''}`);
 sock.close();
 child.kill();
+// 清掉临时 profile
+await sleep(300);
+try { fs.rmSync(USER_DATA_DIR, { recursive: true, force: true }); } catch {}
 process.exit(failed.length ? 1 : 0);

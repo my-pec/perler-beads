@@ -133,7 +133,7 @@ const CustomPaletteEditor: React.FC<CustomPaletteEditorProps> = ({
   };
   
   return (
-    <div className="flex flex-col h-full max-h-[calc(90vh-80px)]">
+    <div className="flex flex-col h-full max-h-[calc(90dvh-80px)]">
       {/* 头部 */}
       <div className="flex justify-between items-center border-b dark:border-gray-700 pb-3 mb-3">
         <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 flex items-center">
@@ -142,9 +142,10 @@ const CustomPaletteEditor: React.FC<CustomPaletteEditorProps> = ({
           </svg>
           色板管理中心 <span className="ml-2 text-sm text-blue-500 dark:text-blue-400">({selectedCount} 色)</span>
         </h2>
-        <button 
+        <button
           onClick={onClose}
-          className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+          aria-label="关闭"
+          className="grid h-9 w-9 place-items-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200"
         >
           <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -184,13 +185,13 @@ const CustomPaletteEditor: React.FC<CustomPaletteEditorProps> = ({
       <div className="flex flex-wrap gap-2 mb-4 items-center">
         <button
           onClick={() => toggleAllColors(true)}
-          className="px-3 py-1.5 text-xs bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 rounded-md hover:bg-green-200 dark:hover:bg-green-900/50"
+          className="inline-flex min-h-[32px] items-center px-3 py-1.5 text-xs bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 rounded-md hover:bg-green-200 dark:hover:bg-green-900/50"
         >
           全选
         </button>
         <button
           onClick={() => toggleAllColors(false)}
-          className="px-3 py-1.5 text-xs bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 rounded-md hover:bg-red-200 dark:hover:bg-red-900/50"
+          className="inline-flex min-h-[32px] items-center px-3 py-1.5 text-xs bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 rounded-md hover:bg-red-200 dark:hover:bg-red-900/50"
         >
           全不选
         </button>
@@ -215,12 +216,12 @@ const CustomPaletteEditor: React.FC<CustomPaletteEditorProps> = ({
       </div>
       
       {/* 颜色列表 */}
-      <div className="flex-1 overflow-y-auto pr-1">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
         {Object.keys(colorGroups).sort().map(prefix => (
           <div key={prefix} className="mb-3 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
             {/* 组标题 */}
             <div 
-              className="flex justify-between items-center px-3 py-2 bg-gray-50 dark:bg-gray-800 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-750"
+              className="flex justify-between items-center px-3 py-2 bg-gray-50 dark:bg-gray-800 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700"
               onClick={() => toggleGroup(prefix)}
             >
               <div className="flex items-center">
@@ -237,7 +238,7 @@ const CustomPaletteEditor: React.FC<CustomPaletteEditorProps> = ({
                     e.stopPropagation();
                     toggleGroupColors(prefix, true);
                   }}
-                  className="text-xs text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-300 mr-2"
+                  className="inline-flex min-h-[32px] items-center text-xs text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-300 mr-2"
                 >
                   全选
                 </button>
@@ -246,7 +247,7 @@ const CustomPaletteEditor: React.FC<CustomPaletteEditorProps> = ({
                     e.stopPropagation();
                     toggleGroupColors(prefix, false);
                   }}
-                  className="text-xs text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 mr-2"
+                  className="inline-flex min-h-[32px] items-center text-xs text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 mr-2"
                 >
                   全不选
                 </button>
@@ -270,7 +271,7 @@ const CustomPaletteEditor: React.FC<CustomPaletteEditorProps> = ({
                 {colorGroups[prefix].map(color => (
                   <label 
                     key={color.key} 
-                    className="flex items-center space-x-2 p-1.5 hover:bg-gray-50 dark:hover:bg-gray-750 rounded cursor-pointer"
+                    className="flex items-center space-x-2 p-1.5 hover:bg-gray-50 dark:hover:bg-gray-700 rounded cursor-pointer"
                   >
                     <input
                       type="checkbox"

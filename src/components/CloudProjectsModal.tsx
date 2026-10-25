@@ -199,7 +199,7 @@ export default function CloudProjectsModal({
       }}
     >
       <div
-        className="flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-gray-800"
+        className="flex max-h-[86dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-gray-800"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 标题栏 */}
@@ -219,7 +219,7 @@ export default function CloudProjectsModal({
             onClick={onClose}
             disabled={saving}
             aria-label="关闭"
-            className="rounded-full p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+            className="grid h-9 w-9 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 dark:hover:bg-gray-700 dark:hover:text-gray-200"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
               <path
@@ -274,7 +274,7 @@ export default function CloudProjectsModal({
               ))}
             </div>
 
-            <div className="overflow-y-auto px-5 py-4">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
               {error && (
                 <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-950/40 dark:text-red-400">
                   {error}
@@ -373,14 +373,14 @@ export default function CloudProjectsModal({
                             <button
                               onClick={() => handleLoad(p.id)}
                               disabled={busyId === p.id}
-                              className="flex-1 rounded-md bg-gray-100 py-1 text-[11px] text-gray-700 transition hover:bg-pink-500 hover:text-white disabled:opacity-50 dark:bg-gray-700 dark:text-gray-200"
+                              className="flex-1 rounded-md bg-gray-100 py-1.5 text-[11px] text-gray-700 transition hover:bg-pink-500 hover:text-white disabled:opacity-50 dark:bg-gray-700 dark:text-gray-200"
                             >
                               {busyId === p.id ? '…' : '载入'}
                             </button>
                             <button
                               onClick={() => handleDelete(p)}
                               disabled={busyId === p.id}
-                              className="rounded-md bg-gray-100 px-2 py-1 text-[11px] text-gray-500 transition hover:bg-red-500 hover:text-white disabled:opacity-50 dark:bg-gray-700 dark:text-gray-300"
+                              className="rounded-md bg-gray-100 px-2 py-1.5 text-[11px] text-gray-500 transition hover:bg-red-500 hover:text-white disabled:opacity-50 dark:bg-gray-700 dark:text-gray-300"
                             >
                               删除
                             </button>

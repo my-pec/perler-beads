@@ -623,7 +623,7 @@ export default function ImageEditModal({
                 </button>
               )}
             </div>
-            <p className="text-xs text-white/40">拖动取景框选位置 · 拖动空白平移 · 滚轮缩放</p>
+            <p className="text-xs text-white/40">拖动取景框选位置 · 拖动空白平移 · 双指或 ＋/－ 缩放</p>
           </div>
         )}
       </div>

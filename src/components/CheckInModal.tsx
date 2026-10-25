@@ -151,7 +151,7 @@ export default function CheckInModal({
       }}
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-gray-900"
+        className="flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-gray-900"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-700">
@@ -166,7 +166,7 @@ export default function CheckInModal({
             aria-label="关闭打卡图"
             onClick={onClose}
             disabled={busy}
-            className="rounded-full p-1.5 text-gray-400 transition hover:bg-gray-100 dark:hover:bg-gray-700"
+            className="grid h-9 w-9 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 dark:hover:bg-gray-700"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
               <path
@@ -178,7 +178,7 @@ export default function CheckInModal({
           </button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
           {/* 预览 */}
           <div className="flex min-h-[200px] items-center justify-center rounded-xl bg-gray-50 p-3 dark:bg-gray-800">
             {result ? (
@@ -206,7 +206,7 @@ export default function CheckInModal({
                     setResult(null);
                   }}
                   title={item.hint}
-                  className={`rounded-lg border px-3 py-1.5 text-xs transition ${
+                  className={`rounded-lg border px-3 py-2 text-xs transition ${
                     style === item.key
                       ? 'border-pink-400 bg-pink-50 text-pink-700 dark:border-pink-500/60 dark:bg-pink-950/30 dark:text-pink-300'
                       : 'border-gray-200 text-gray-600 hover:border-pink-300 dark:border-gray-700 dark:text-gray-300'
@@ -223,7 +223,7 @@ export default function CheckInModal({
             <p className="text-sm text-gray-700 dark:text-gray-200">照片（可选）</p>
             <p className="mt-1 text-[11px] text-gray-400">加一张自己拍的作品照，海报上半部分会放它。</p>
             <div className="mt-2 flex items-center gap-2">
-              <label className="inline-flex cursor-pointer rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300">
+              <label className="inline-flex cursor-pointer rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300">
                 {photo ? '更换照片' : '添加照片'}
                 <input
                   type="file"

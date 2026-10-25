@@ -40,15 +40,15 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     // 抽屉是 fixed inset-0 里的右侧面板，顶部与屏幕顶齐：手机上有刘海/状态栏时标题会落进去。
     // pt-[env(safe-area-inset-top)] 把内容整体压下来。
     <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-start justify-end">
-      <div className="w-80 max-w-[90vw] h-full bg-white shadow-lg flex flex-col pt-[env(safe-area-inset-top)]">
+      <div className="w-80 max-w-[90vw] h-full bg-white shadow-lg flex flex-col pt-[env(safe-area-inset-top)] dark:bg-gray-900 dark:border-gray-700">
         {/* 头部 */}
-        <div className="flex items-center justify-between p-4 border-b border-gray-200">
-          <h2 className="text-lg font-medium text-gray-800">设置</h2>
+        <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
+          <h2 className="text-lg font-medium text-gray-800 dark:text-gray-100">设置</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭"
-            className="grid h-9 w-9 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+            className="grid h-9 w-9 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -60,7 +60,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {/* 引导设置 */}
           <div>
-            <h3 className="text-base font-medium text-gray-800 mb-3">智能引导</h3>
+            <h3 className="text-base font-medium text-gray-800 mb-3 dark:text-gray-100">智能引导</h3>
             <div className="space-y-3">
               <label className="flex items-center">
                 <input
@@ -72,8 +72,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   className="mr-3 text-blue-600"
                 />
                 <div>
-                  <div className="text-sm font-medium text-gray-700">最近优先</div>
-                  <div className="text-xs text-gray-500">推荐距离最近的格子</div>
+                  <div className="text-sm font-medium text-gray-700 dark:text-gray-300">最近优先</div>
+                  <div className="text-xs text-gray-500 dark:text-gray-400">推荐距离最近的格子</div>
                 </div>
               </label>
 
@@ -87,8 +87,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   className="mr-3 text-blue-600"
                 />
                 <div>
-                  <div className="text-sm font-medium text-gray-700">大块优先</div>
-                  <div className="text-xs text-gray-500">优先推荐大色块区域</div>
+                  <div className="text-sm font-medium text-gray-700 dark:text-gray-300">大块优先</div>
+                  <div className="text-xs text-gray-500 dark:text-gray-400">优先推荐大色块区域</div>
                 </div>
               </label>
 
@@ -102,8 +102,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   className="mr-3 text-blue-600"
                 />
                 <div>
-                  <div className="text-sm font-medium text-gray-700">边缘优先</div>
-                  <div className="text-xs text-gray-500">先完成边缘，再填充内部</div>
+                  <div className="text-sm font-medium text-gray-700 dark:text-gray-300">边缘优先</div>
+                  <div className="text-xs text-gray-500 dark:text-gray-400">先完成边缘，再填充内部</div>
                 </div>
               </label>
             </div>
@@ -111,13 +111,13 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
           {/* 显示设置 */}
           <div>
-            <h3 className="text-base font-medium text-gray-800 mb-3">显示设置</h3>
+            <h3 className="text-base font-medium text-gray-800 mb-3 dark:text-gray-100">显示设置</h3>
             <div className="space-y-4">
               {/* 分割线开关 */}
               <label className="flex items-center justify-between">
                 <div>
-                  <div className="text-sm font-medium text-gray-700">显示分割线</div>
-                  <div className="text-xs text-gray-500">将画布分割成区块帮助定位</div>
+                  <div className="text-sm font-medium text-gray-700 dark:text-gray-300">显示分割线</div>
+                  <div className="text-xs text-gray-500 dark:text-gray-400">将画布分割成区块帮助定位</div>
                 </div>
                 <input
                   type="checkbox"
@@ -142,7 +142,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         max="20"
                         value={gridSectionInterval}
                         onChange={(e) => onGridSectionIntervalChange(parseInt(e.target.value))}
-                        className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                        className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700"
                       />
                       <span className="text-sm font-medium text-gray-700 min-w-[3rem]">
                         {gridSectionInterval} 格
@@ -160,10 +160,10 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         <button
                           key={colorOption.color}
                           onClick={() => onSectionLineColorChange(colorOption.color)}
-                          className={`w-6 h-6 rounded-full border-2 transition-all ${
+                          className={`h-8 w-8 rounded-full border-2 transition-all ${
                             sectionLineColor === colorOption.color
-                              ? 'border-gray-800 scale-110'
-                              : 'border-gray-300 hover:border-gray-500'
+                              ? 'border-gray-800 scale-110 dark:border-gray-300'
+                              : 'border-gray-300 hover:border-gray-500 dark:border-gray-600'
                           }`}
                           style={{ backgroundColor: colorOption.color }}
                           title={colorOption.name}
@@ -177,8 +177,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               {/* 庆祝动画开关 */}
               <label className="flex items-center justify-between">
                 <div>
-                  <div className="text-sm font-medium text-gray-700">庆祝动画</div>
-                  <div className="text-xs text-gray-500">完成颜色时显示撒花效果</div>
+                  <div className="text-sm font-medium text-gray-700 dark:text-gray-300">庆祝动画</div>
+                  <div className="text-xs text-gray-500 dark:text-gray-400">完成颜色时显示撒花效果</div>
                 </div>
                 <input
                   type="checkbox"
@@ -194,7 +194,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
           {/* 进度重置 */}
           <div>
-            <h3 className="text-base font-medium text-gray-800 mb-3">数据管理</h3>
+            <h3 className="text-base font-medium text-gray-800 mb-3 dark:text-gray-100">数据管理</h3>
             <div className="space-y-3">
               <button className="w-full py-2 px-4 bg-orange-100 text-orange-700 rounded-lg hover:bg-orange-200 transition-colors text-sm">
                 导出进度数据
@@ -208,8 +208,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
           {/* 关于信息 */}
           <div>
-            <h3 className="text-base font-medium text-gray-800 mb-3">关于</h3>
-            <div className="text-sm text-gray-600 space-y-2">
+            <h3 className="text-base font-medium text-gray-800 mb-3 dark:text-gray-100">关于</h3>
+            <div className="text-sm text-gray-600 space-y-2 dark:text-gray-300">
               <p>专心拼豆模式 v1.0</p>
               <p>专为手机设计的拼豆助手</p>
               <div className="pt-2 text-xs text-gray-500">
