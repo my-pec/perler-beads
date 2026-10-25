@@ -23,7 +23,7 @@
 | 社区画廊：全部/仅公开/私密、加载更多、一键导入 | ✅ | `src/app/gallery/page.tsx`、`worker/src/routes/gallery.ts` |
 | 留言板 | ✅（自有内容） | 首页右侧栏 |
 | 移动端工具条：工具/色板/图层/更多/下载 | ✅ | `page.tsx` 底部导航 + 「更多」面板 |
-| 账号 / 云端图纸 / PWA | ✅（自有增强） | `CloudProjectsModal.tsx`、`lib/api.ts`、`next-pwa` |
+| 账号 / 云端图纸 / PWA | ✅（自有增强） | `CloudProjectsModal.tsx`、`lib/api.ts`、`scripts/build-sw.cjs` |
 
 ### 有意保留的差异
 
@@ -40,7 +40,7 @@
 |---|---|---|
 | Next.js 15.3.6 + React 19 | 前端框架 | 现有底座；静态导出可上 Cloudflare Pages |
 | Tailwind CSS 4 | 样式 | 现有底座；无额外 UI 依赖 |
-| `next-pwa` | Service Worker / 安装 | 现有底座；已处理 `/api/` 不进缓存 |
+| 自研 `scripts/build-sw.cjs` | Service Worker / 安装 | 替代 `next-pwa`：后者 5.6 与 Next 15 `output:"export"` 冲突（`/_document` 报错），改为构建后扫描 `out/` 生成 SW，`/api/` 一律走网络 |
 | Hono 4 | Worker 路由 | 轻量、与 Cloudflare Workers 兼容好 |
 | Cloudflare D1 | 账号/项目/画廊存储 | 免费额度、与 Pages 同账号、无需自建数据库 |
 
@@ -48,6 +48,7 @@
 
 | 项目 | 为什么没有引入 |
 |---|---|
+| `next-pwa` | 与 Next 15 静态导出不兼容，构建阶段直接失败；已用约 80 行的自研 SW 替代，能力覆盖安装/离线/静态资源缓存 |
 | `react-konva` | 画布已有原生 Canvas 的缩放、拖拽、取色、小地图逻辑；引入会重写交互层，收益低于风险 |
 | `zustand` | 当前状态集中在 `page.tsx`，已有 `useAccount`/`useCallback` 分层；再引入状态库会造成双状态源 |
 | `lz-string` / 客户端压缩分享码 | 分享码改为服务端 8 位短码，链接短、可撤销、可统计，且避免把整张图纸塞进 URL |

@@ -19,6 +19,8 @@ const devApiProxy =
 
 const nextConfig: NextConfig = {
   ...devApiProxy,
+  // 可通过 NEXT_DIST_DIR 指定独立构建目录（默认 .next），便于并行验证时避开缓存清理
+  distDir: process.env.NEXT_DIST_DIR || ".next",
 };
 
 export default nextConfig;

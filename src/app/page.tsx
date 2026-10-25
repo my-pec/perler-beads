@@ -2,13 +2,14 @@
 
 import React, { useState, useRef, ChangeEvent, DragEvent, useEffect, useMemo, useCallback } from 'react';
 import InstallPWA from '../components/InstallPWA';
+import HomeLanding from '../components/home/HomeLanding';
 import AccountPanel from '../components/AccountPanel';
 import CloudProjectsModal, { type LoadedProject } from '../components/CloudProjectsModal';
 import ShareModal from '../components/ShareModal';
 import ShareImportModal from '../components/ShareImportModal';
 import { useAccount } from '../hooks/useAccount';
 import { serializeGrid, deserializeGrid, type SaveBundle } from '../lib/project';
-import { getSharedProject } from '../lib/api';
+import { ApiError, getSharedProject } from '../lib/api';
 
 // 导入像素化工具和类型
 import {
@@ -1445,7 +1446,9 @@ export default function Home() {
           });
           showToast('已导入分享图纸');
         })
-        .catch(() => showToast('分享码无效或已失效'));
+        .catch((e) => {
+          showToast(e instanceof ApiError ? e.message : '分享码无效或已失效');
+        });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -2385,16 +2388,6 @@ export default function Home() {
           >
             画廊
           </a>
-          {brand.sourceLinks[0] && (
-            <a
-              href={brand.sourceLinks[0].href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden h-8 items-center rounded-lg px-2.5 text-xs text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800 lg:inline-flex"
-            >
-              源码
-            </a>
-          )}
           <AccountPanel account={account} open={accountOpen} onOpenChange={setAccountOpen} />
         </div>
       </div>
@@ -2404,274 +2397,31 @@ export default function Home() {
     <div className="min-h-screen p-4 pb-24 sm:p-6 sm:pb-24 lg:pb-6 flex flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 font-[family-name:var(--font-geist-sans)] overflow-x-hidden">
 
       {/* Apply dark mode styles to the header */}
-      {!hasWork && (
-      <header className="w-full md:max-w-4xl text-center mt-4 mb-2 relative overflow-hidden">
-        {/* Adjust decorative background colors for dark mode */}
-        <div className="absolute top-0 left-0 w-48 h-48 bg-blue-100 dark:bg-blue-900 rounded-full opacity-30 dark:opacity-20 blur-3xl"></div>
-        <div className="absolute bottom-0 right-0 w-48 h-48 bg-pink-100 dark:bg-pink-900 rounded-full opacity-30 dark:opacity-20 blur-3xl"></div>
-
-        {/* Adjust decorative dots color */}
-        <div className="absolute top-0 right-0 grid grid-cols-5 gap-1 opacity-20 dark:opacity-10">
-          {[...Array(25)].map((_, i) => (
-            <div key={i} className="w-1.5 h-1.5 rounded-full bg-gray-400 dark:bg-gray-600"></div>
-          ))}
-        </div>
-        <div className="absolute bottom-0 left-0 grid grid-cols-5 gap-1 opacity-20 dark:opacity-10">
-          {[...Array(25)].map((_, i) => (
-            <div key={i} className="w-1.5 h-1.5 rounded-full bg-gray-400 dark:bg-gray-600"></div>
-          ))}
-        </div>
-
-        {/* Header content - Ultra fancy integrated logo and titles */}
-        <div className="relative z-10 py-8">
-          {/* Integrated super fancy logo and title container */}
-          <div className="relative flex flex-col items-center">
-            {/* Ultra cute hyper-detailed 16-bead icon */}
-            <div className="relative mb-6 animate-float">
-              <div className="relative grid grid-cols-4 gap-2 p-4 bg-white/95 dark:bg-gray-800/95 rounded-3xl shadow-2xl border-4 border-gradient-to-r from-pink-300 via-purple-300 to-blue-300 dark:border-gray-600">
-                {['bg-red-400', 'bg-blue-400', 'bg-yellow-400', 'bg-green-400',
-                  'bg-purple-400', 'bg-pink-400', 'bg-orange-400', 'bg-teal-400',
-                  'bg-indigo-400', 'bg-cyan-400', 'bg-lime-400', 'bg-amber-400',
-                  'bg-rose-400', 'bg-sky-400', 'bg-emerald-400', 'bg-violet-400'].map((color, i) => (
-                  <div key={i} className="relative">
-                    <div
-                      className={`w-5 h-5 rounded-full ${color} transition-all duration-500 hover:scale-150 shadow-xl hover:shadow-2xl relative z-10`}
-                      style={{
-                        animation: `float ${2 + (i % 3)}s ease-in-out infinite ${i * 0.1}s`,
-                        boxShadow: `0 0 20px ${color.includes('red') ? '#f87171' : color.includes('blue') ? '#60a5fa' : color.includes('yellow') ? '#fbbf24' : color.includes('green') ? '#4ade80' : color.includes('purple') ? '#a855f7' : color.includes('pink') ? '#f472b6' : color.includes('orange') ? '#fb923c' : color.includes('teal') ? '#2dd4bf' : color.includes('indigo') ? '#818cf8' : color.includes('cyan') ? '#22d3ee' : color.includes('lime') ? '#84cc16' : color.includes('amber') ? '#f59e0b' : color.includes('rose') ? '#fb7185' : color.includes('sky') ? '#0ea5e9' : color.includes('emerald') ? '#10b981' : '#8b5cf6'}70`
-                      }}
-                    ></div>
-                    {/* Mini decorations around each bead */}
-                    {i % 4 === 0 && <div className="absolute -top-0.5 -right-0.5 w-1 h-1 bg-yellow-300 rounded-full animate-ping"></div>}
-                    {i % 4 === 1 && <div className="absolute -bottom-0.5 -left-0.5 w-0.5 h-0.5 bg-pink-300 rounded-full animate-pulse"></div>}
-                    {i % 4 === 2 && <div className="absolute -top-0.5 -left-0.5 w-0.5 h-0.5 bg-blue-300 rounded-full animate-bounce"></div>}
-                    {i % 4 === 3 && <div className="absolute -bottom-0.5 -right-0.5 w-1 h-1 bg-purple-300 rounded-full animate-spin"></div>}
-                  </div>
-                ))}
-              </div>
-              
-              {/* Super cute decorations around the icon */}
-              <div className="absolute -top-3 -right-4 w-3 h-3 bg-gradient-to-br from-yellow-400 to-pink-500 rounded-full animate-ping transform rotate-12"></div>
-              <div className="absolute -top-1 -right-2 w-2 h-2 bg-gradient-to-br from-pink-400 to-purple-500 rotate-45 animate-spin"></div>
-              <div className="absolute -bottom-3 -left-4 w-2.5 h-2.5 bg-gradient-to-br from-blue-400 to-cyan-500 rounded-full animate-bounce"></div>
-              <div className="absolute -bottom-1 -left-2 w-1.5 h-1.5 bg-gradient-to-br from-green-400 to-teal-500 rotate-45 animate-pulse"></div>
-              <div className="absolute top-0 -right-1 w-1 h-1 bg-gradient-to-br from-purple-400 to-pink-500 rounded-full animate-pulse delay-100"></div>
-              <div className="absolute -top-2 left-2 w-1 h-1 bg-gradient-to-br from-orange-400 to-red-500 rounded-full animate-bounce delay-200"></div>
-              <div className="absolute bottom-1 -right-3 w-1.5 h-1.5 bg-gradient-to-br from-indigo-400 to-purple-500 rotate-45 animate-spin delay-300"></div>
-              <div className="absolute -bottom-2 right-1 w-0.5 h-0.5 bg-gradient-to-br from-cyan-400 to-blue-500 rounded-full animate-ping delay-400"></div>
-              
-              {/* Extra tiny sparkles */}
-              <div className="absolute -top-4 left-1 w-0.5 h-0.5 bg-yellow-300 rounded-full animate-pulse delay-500"></div>
-              <div className="absolute top-2 -left-4 w-0.5 h-0.5 bg-pink-300 rounded-full animate-bounce delay-600"></div>
-              <div className="absolute -bottom-4 right-2 w-0.5 h-0.5 bg-blue-300 rounded-full animate-ping delay-700"></div>
-              <div className="absolute bottom-2 -right-5 w-0.5 h-0.5 bg-purple-300 rounded-full animate-pulse delay-800"></div>
-            </div>
-
-            {/* Ultra fancy brand name and tool name with hyper cute decorations */}
-            <div className="relative flex flex-col items-center space-y-3">
-              {/* Brand name - 七卡瓦 with ultra fancy effects */}
-              <div className="relative">
-                <h1 className="relative text-4xl sm:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-purple-500 via-blue-500 to-cyan-400 tracking-wider drop-shadow-2xl transform hover:scale-105 transition-transform duration-300">
-                  {brand.name}
-                </h1>
-                
-                {/* Super fancy geometric decorations */}
-                <div className="absolute -top-4 -right-5 w-4 h-4 bg-gradient-to-br from-yellow-400 to-pink-500 rounded-full animate-spin transform rotate-12"></div>
-                <div className="absolute -top-2 -right-2 w-2.5 h-2.5 bg-gradient-to-br from-pink-400 to-purple-500 rounded-full animate-ping"></div>
-                <div className="absolute -top-1 -right-0.5 w-1.5 h-1.5 bg-gradient-to-br from-purple-400 to-blue-500 rotate-45 animate-pulse delay-100"></div>
-                <div className="absolute -bottom-3 -left-5 w-4 h-4 bg-gradient-to-br from-blue-400 to-purple-500 rotate-45 animate-bounce delay-200"></div>
-                <div className="absolute -bottom-1 -left-2 w-2 h-2 bg-gradient-to-br from-cyan-400 to-blue-500 rounded-full animate-spin delay-300"></div>
-                <div className="absolute top-0 left-1/2 w-1.5 h-1.5 bg-gradient-to-br from-purple-400 to-pink-500 rounded-full animate-pulse delay-400"></div>
-                <div className="absolute -bottom-4 -right-3 w-3 h-3 bg-gradient-to-br from-cyan-400 to-teal-500 rounded-full animate-bounce delay-500"></div>
-                <div className="absolute top-1 -left-4 w-2 h-2 bg-gradient-to-br from-pink-400 to-red-500 rotate-45 animate-ping delay-600"></div>
-                
-                {/* Extra tiny sparkles around brand name */}
-                <div className="absolute -top-3 left-0 w-1 h-1 bg-yellow-300 rounded-full animate-pulse delay-700"></div>
-                <div className="absolute -top-2 right-3 w-0.5 h-0.5 bg-pink-300 rounded-full animate-bounce delay-800"></div>
-                <div className="absolute bottom-0 -left-1 w-0.5 h-0.5 bg-blue-300 rounded-full animate-ping delay-900"></div>
-                <div className="absolute bottom-1 right-0 w-1 h-1 bg-purple-300 rounded-full animate-pulse delay-1000"></div>
-              </div>
-              
-              {/* Tool name - 拼豆底稿生成器 with hyper cute style */}
-              <div className="relative">
-                <h2 className="relative text-xl sm:text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-500 via-teal-500 via-green-500 to-emerald-400 tracking-widest transform hover:scale-102 transition-all duration-300">
-                  {brand.product}
-                  {brand.edition && <span className="text-xs font-normal text-gray-400 dark:text-gray-500 tracking-widest ml-1 align-middle">{brand.edition}</span>}
-                </h2>
-                
-                {/* Super cute geometric shapes */}
-                <div className="absolute -top-3 -left-6 w-3.5 h-3.5 bg-gradient-to-br from-blue-400 to-teal-500 rounded-full animate-bounce delay-75"></div>
-                <div className="absolute -top-1 -left-3 w-2 h-2 bg-gradient-to-br from-teal-400 to-green-500 rounded-full animate-ping delay-150"></div>
-                <div className="absolute -top-0.5 -left-1 w-1 h-1 bg-gradient-to-br from-green-400 to-emerald-500 rotate-45 animate-pulse delay-225"></div>
-                <div className="absolute -top-3 -right-6 w-3 h-3 bg-gradient-to-br from-green-400 to-emerald-500 rotate-45 animate-spin delay-300"></div>
-                <div className="absolute -top-1 -right-3 w-1.5 h-1.5 bg-gradient-to-br from-emerald-400 to-cyan-500 rounded-full animate-bounce delay-375"></div>
-                <div className="absolute -bottom-2 -right-3 w-2.5 h-2.5 bg-gradient-to-br from-emerald-400 to-teal-500 rounded-full animate-pulse delay-450"></div>
-                <div className="absolute -bottom-1 -left-1 w-2 h-2 bg-gradient-to-br from-teal-400 to-blue-500 rotate-45 animate-spin delay-525"></div>
-                
-                {/* Mini sparkles around tool name */}
-                <div className="absolute -top-2 left-2 w-0.5 h-0.5 bg-blue-300 rounded-full animate-ping delay-600"></div>
-                <div className="absolute -top-1 right-2 w-1 h-1 bg-teal-300 rounded-full animate-pulse delay-675"></div>
-                <div className="absolute bottom-0 left-4 w-0.5 h-0.5 bg-green-300 rounded-full animate-bounce delay-750"></div>
-                <div className="absolute bottom-1 right-4 w-0.5 h-0.5 bg-emerald-300 rounded-full animate-pulse delay-825"></div>
-                <div className="absolute top-2 -left-2 w-0.5 h-0.5 bg-cyan-300 rounded-full animate-ping delay-900"></div>
-                <div className="absolute top-2 -right-2 w-1 h-1 bg-teal-300 rounded-full animate-bounce delay-975"></div>
-              </div>
-            </div>
-            
-            {/* Ultra cute floating elements constellation around the entire group */}
-            <div className="absolute -top-10 -left-10 w-3 h-3 bg-gradient-to-br from-pink-400 to-purple-500 rounded-full animate-float"></div>
-            <div className="absolute -top-8 -left-6 w-1.5 h-1.5 bg-gradient-to-br from-purple-400 to-pink-500 rotate-45 animate-spin delay-100"></div>
-            <div className="absolute -top-6 -left-12 w-2 h-2 bg-gradient-to-br from-pink-400 to-red-500 rounded-full animate-bounce delay-200"></div>
-            
-            <div className="absolute -top-10 -right-10 w-2.5 h-2.5 bg-gradient-to-br from-blue-400 to-cyan-500 rounded-full animate-ping delay-300"></div>
-            <div className="absolute -top-6 -right-14 w-1 h-1 bg-gradient-to-br from-cyan-400 to-blue-500 rotate-45 animate-pulse delay-400"></div>
-            <div className="absolute -top-4 -right-8 w-3 h-3 bg-gradient-to-br from-blue-400 to-purple-500 rounded-full animate-bounce delay-500"></div>
-            
-            <div className="absolute -bottom-10 -left-10 w-2 h-2 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-full animate-pulse delay-600"></div>
-            <div className="absolute -bottom-8 -left-14 w-1.5 h-1.5 bg-gradient-to-br from-orange-400 to-red-500 rotate-45 animate-spin delay-700"></div>
-            <div className="absolute -bottom-6 -left-6 w-2.5 h-2.5 bg-gradient-to-br from-yellow-400 to-pink-500 rounded-full animate-float delay-800"></div>
-            
-            <div className="absolute -bottom-10 -right-10 w-3 h-3 bg-gradient-to-br from-green-400 to-teal-500 rotate-45 animate-bounce delay-900"></div>
-            <div className="absolute -bottom-8 -right-6 w-1 h-1 bg-gradient-to-br from-teal-400 to-cyan-500 rounded-full animate-ping delay-1000"></div>
-            <div className="absolute -bottom-6 -right-14 w-2 h-2 bg-gradient-to-br from-emerald-400 to-green-500 rounded-full animate-pulse delay-1100"></div>
-            
-            {/* Extra tiny magical sparkles */}
-            <div className="absolute -top-12 left-0 w-0.5 h-0.5 bg-yellow-300 rounded-full animate-ping delay-1200"></div>
-            <div className="absolute -top-2 -left-16 w-1 h-1 bg-pink-300 rounded-full animate-bounce delay-1300"></div>
-            <div className="absolute top-2 -right-18 w-0.5 h-0.5 bg-blue-300 rounded-full animate-pulse delay-1400"></div>
-            <div className="absolute -bottom-12 right-0 w-1 h-1 bg-purple-300 rounded-full animate-float delay-1500"></div>
-            <div className="absolute -bottom-2 -right-16 w-0.5 h-0.5 bg-green-300 rounded-full animate-ping delay-1600"></div>
-            <div className="absolute bottom-2 -left-18 w-1 h-1 bg-teal-300 rounded-full animate-bounce delay-1700"></div>
-          </div>
-          {/* Slogan */}
-          <p className="mt-3 text-sm sm:text-base font-light text-gray-500 dark:text-gray-400 text-center tracking-[0.15em]">
-            让像素创意属于每一个人
-          </p>
-
-          {/* 链接行：开源源码（AGPL-3.0 源码提供义务）+ 可配置外链 */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 text-xs">
-            {[...brand.sourceLinks, ...brand.extraLinks].map((link) => (
-              <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 font-medium transition-colors">
-                {link.label}
-              </a>
-            ))}
-          </div>
-          {/* 来源提示 */}
-          <p className="mt-2 text-[10px] text-gray-400 dark:text-gray-500">基于 AGPL-3.0 开源项目修改，导出图纸保留来源标识</p>
-        </div>
-      </header>
-      )}
 
       {/* Apply dark mode styles to the main section */}
       <main ref={mainRef} className="w-full flex flex-col items-center gap-4 relative overflow-hidden">
         {!hasWork && (
-          <section className="mx-auto grid w-full max-w-[1100px] grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-8">
-              <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 sm:text-xl">开始一张拼豆图纸</h2>
-              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">上传图片自动转成拼豆底稿，或从空白画布开始。</p>
-
-              {/* 拖放区 */}
-              <div
-                onDrop={handleDrop} onDragOver={handleDragOver} onDragEnter={handleDragOver}
-                onClick={isMounted ? triggerFileInput : undefined}
-                className={`mt-5 flex min-h-[220px] w-full flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-all duration-300 ${
-                  isMounted
-                    ? 'cursor-pointer border-gray-300 hover:border-pink-300 hover:bg-pink-50/40 dark:border-gray-600 dark:hover:border-pink-500/60 dark:hover:bg-gray-700/40'
-                    : 'cursor-wait border-gray-200 dark:border-gray-700'
-                }`}
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 text-gray-400 dark:text-gray-500 sm:h-12 sm:w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                </svg>
-                <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
-                  拖放图片到此处，或 <span className="font-medium text-pink-600 dark:text-pink-400">点击选择文件</span>
-                </p>
-                <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">支持 JPG / PNG / GIF，或 CSV 数据文件</p>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
-                  onClick={triggerFileInput}
-                  className="h-9 rounded-lg bg-pink-600 px-4 text-sm font-medium text-white transition-colors hover:bg-pink-700"
-                >
-                  上传图片 / 导入底稿
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowBlankRatios((prev) => !prev)}
-                  className="inline-flex h-9 items-center rounded-lg border border-gray-200 px-3 text-sm text-gray-600 transition-colors hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
-                >
-                  空白画布
-                </button>
-                <a
-                  href="/gallery"
-                  className="inline-flex h-9 items-center rounded-lg px-3 text-sm text-gray-600 transition-colors hover:border-pink-300 hover:text-pink-600 dark:text-gray-300 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
-                >
-                  社区画廊
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setIsShareImportOpen(true)}
-                  className="inline-flex h-9 items-center rounded-lg px-3 text-sm text-gray-600 transition-colors hover:border-pink-300 hover:text-pink-600 dark:text-gray-300 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
-                >
-                  分享码导入
-                </button>
-              </div>
-
-              {showBlankRatios && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-800/60">
-                  <span className="px-1 text-xs text-gray-500 dark:text-gray-400">选择画布比例</span>
-                  {aspectPresets().map((preset) => (
-                    <button
-                      key={preset.key}
-                      type="button"
-                      onClick={() => handleCreateBlankCanvas(preset.w, preset.h)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-700 transition-colors hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
-                    >
-                      <span className="font-medium">{preset.label}</span>
-                      <span className="text-[10px] text-gray-400 dark:text-gray-500">
-                        {preset.w}×{preset.h}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-5 rounded-lg border border-indigo-100 bg-indigo-50/70 p-3 dark:border-indigo-900/50 dark:bg-indigo-900/20">
-                <p className="text-xs text-indigo-700 dark:text-indigo-300">小贴士：用像素图转换前，让图片边缘贴合格子边界，切割效果会更准，成品也更好看。</p>
-              </div>
-            </div>
-
-            <aside className="w-full space-y-3">
-              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">云端图纸</h3>
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">登录后可以把图纸存到云端，换设备也能接着改。</p>
-                <div className="mt-3 flex gap-2">
-                  <button onClick={openCloudList} className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-200">我的图纸</button>
-                  <button onClick={() => setAccountOpen(true)} className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:text-gray-200">{account.user ? '账号' : '登录 / 注册'}</button>
-                </div>
-              </div>
-              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">素材隐私</h3>
-                <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">图片的读取、取色、生成和导出全部在你的浏览器里完成，不会上传服务器。只有你主动点「保存到云端」时，图纸的网格数据才会存进自己的账号。</p>
-              </div>
-              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">留言板</h3>
-                <ul className="mt-2 space-y-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                  <li>欢迎使用。上传图片、空白画布、画布尺寸、图层和分享码都可以直接在当前页面完成。</li>
-                  <li>图片处理全程在浏览器里进行；只有你主动保存到云端时，网格数据才会上传。</li>
-                  <li>遇到问题可以先看「关于与许可」里的来源说明，再回来反馈。</li>
-                </ul>
-              </div>
-              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">来源与许可</h3>
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{licenseNotice}</p>
-                {brand.sourceLinks[0] && (
-                  <a href={brand.sourceLinks[0].href} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs text-pink-600 hover:underline dark:text-pink-400">查看上游项目</a>
-                )}
-              </div>
-            </aside>
-          </section>
+          <HomeLanding
+            brandName={brand.name}
+            brandProduct={brand.product}
+            brandEdition={brand.edition}
+            tagline={brand.tagline}
+            licenseNotice={licenseNotice}
+            sourceLink={brand.sourceLinks[0]}
+            mardCount={Object.keys(mardToHexMapping).length}
+            isMounted={isMounted}
+            onPickFile={triggerFileInput}
+            onDrop={handleDrop}
+            onDragOver={handleDragOver}
+            showBlankRatios={showBlankRatios}
+            onToggleBlankRatios={() => setShowBlankRatios((prev) => !prev)}
+            presets={aspectPresets()}
+            onCreateBlank={handleCreateBlankCanvas}
+            onOpenShareImport={() => setIsShareImportOpen(true)}
+            onOpenCloudList={openCloudList}
+            onOpenAccount={() => setAccountOpen(true)}
+            hasAccount={!!account.user}
+          />
         )}
 
                       <input type="file" accept="image/jpeg, image/png, image/gif, .csv, text/csv, application/csv, text/plain" onChange={handleFileChange} ref={fileInputRef} className="hidden" />
@@ -3123,7 +2873,7 @@ export default function Home() {
 
         {/* Copyright text color */}
         <p className="font-medium text-gray-600 dark:text-gray-300">
-          {brand.name} {brand.product} &copy; {new Date().getFullYear()} &middot; {licenseNotice}
+          {brand.name} {brand.product} &copy; {new Date().getFullYear()}
         </p>
       </footer>
 
@@ -3204,8 +2954,15 @@ export default function Home() {
         }}
         onPublished={(result) => {
           setCurrentCloudProjectId(result.projectId);
-          setShareCode(result.shareCode);
-          showToast(result.isPublic ? '已发布到公开画廊' : '已生成私密分享码');
+          // 私密带密码的作品，下载设置里展示完整分享码，复制出来就能直接发给朋友
+          setShareCode(result.fullShareCode || result.shareCode);
+          showToast(
+            result.isPublic
+              ? '已发布到公开画廊'
+              : result.passwordRequired
+                ? '已生成带密码的私密分享码'
+                : '已生成私密分享码'
+          );
         }}
       />
 

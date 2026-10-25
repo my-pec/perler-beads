@@ -20,7 +20,7 @@ export const brand = {
   tagline: '让像素创意属于每一个人',
 
   /** 导出图纸底部来源说明（留空则不绘制） */
-  sourceNote: '基于七卡瓦拼豆底稿生成器 (AGPL-3.0) 修改',
+  sourceNote: '拼豆图纸生成器 · pindou.showai.online',
 
   /** 导出图纸中是否绘制二维码（默认关闭，避免误用作者/第三方二维码） */
   showQrInExport: false,
