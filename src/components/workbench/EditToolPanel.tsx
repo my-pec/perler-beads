@@ -76,6 +76,12 @@ interface EditToolPanelProps {
   onRedo: () => void;
   /** 选中了贴纸层时要停用的工具 */
   disabledTools?: EditTool[];
+  /** 调色盘 / 放大镜 / 退出编辑：原右下角 FloatingToolbar 的三个按钮并入本卡顶部 */
+  isPaletteOpen: boolean;
+  onTogglePalette: () => void;
+  isMagnifierActive: boolean;
+  onToggleMagnifier: () => void;
+  onExitManualMode: () => void;
 }
 
 const toolButtonClass = (active: boolean) =>
@@ -118,6 +124,11 @@ export default function EditToolPanel({
   canRedo,
   onRedo,
   disabledTools = [],
+  isPaletteOpen,
+  onTogglePalette,
+  isMagnifierActive,
+  onToggleMagnifier,
+  onExitManualMode,
 }: EditToolPanelProps) {
   const active = EDIT_TOOLS.find((t) => t.key === tool);
   const showShapeOptions = tool === 'line' || tool === 'rect';
@@ -146,6 +157,56 @@ export default function EditToolPanel({
             重做
           </button>
         </div>
+      </div>
+
+      {/* 调色盘 / 放大镜 / 退出编辑：原来浮在画布右下角。放进卡片给固定 44px，
+          手机上不再有第二层浮动按钮挡画布。桌面底栏是 lg:hidden，这三个按钮是桌面唯一入口，不能省。 */}
+      <div className="mb-3 grid grid-cols-3 gap-1.5">
+        <button
+          type="button"
+          onClick={onTogglePalette}
+          aria-pressed={isPaletteOpen}
+          aria-label={isPaletteOpen ? '关闭调色盘' : '打开调色盘'}
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors ${
+            isPaletteOpen
+              ? 'border-blue-500 bg-blue-500 text-white'
+              : 'border-gray-200 text-gray-600 hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-blue-500/60'
+          }`}
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+            <path fillRule="evenodd" d="M4 2a2 2 0 00-2 2v11a3 3 0 106 0V4a2 2 0 00-2-2H4zm1 14a1 1 0 100-2 1 1 0 000 2zm5-1.757l4.9-4.9a2 2 0 000-2.828L13.485 5.1a2 2 0 00-2.828 0L10 5.757v8.486zM16 18H9.071l6-6H16a2 2 0 012 2v2a2 2 0 01-2 2z" clipRule="evenodd" />
+          </svg>
+          调色盘
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleMagnifier}
+          aria-pressed={isMagnifierActive}
+          aria-label={isMagnifierActive ? '关闭放大镜' : '打开放大镜'}
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors ${
+            isMagnifierActive
+              ? 'border-green-500 bg-green-500 text-white'
+              : 'border-gray-200 text-gray-600 hover:border-green-300 hover:text-green-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-green-500/60'
+          }`}
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          放大镜
+        </button>
+
+        <button
+          type="button"
+          onClick={onExitManualMode}
+          aria-label="退出编辑模式"
+          className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-red-200 text-xs font-medium text-red-600 transition-colors hover:border-red-300 hover:bg-red-50 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-500/10"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+          退出编辑
+        </button>
       </div>
 
       {/* 工具网格 */}

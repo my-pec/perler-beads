@@ -108,7 +108,6 @@ import PixelatedPreviewCanvas from '../components/PixelatedPreviewCanvas';
 import GridTooltip from '../components/GridTooltip';
 import CustomPaletteEditor from '../components/CustomPaletteEditor';
 import FloatingColorPalette from '../components/FloatingColorPalette';
-import FloatingToolbar from '../components/FloatingToolbar';
 import MagnifierTool from '../components/MagnifierTool';
 import MagnifierSelectionOverlay from '../components/MagnifierSelectionOverlay';
 import { loadPaletteSelections, savePaletteSelections, presetToSelections, PaletteSelections } from '../utils/localStorageUtils';
@@ -281,9 +280,11 @@ export default function Home() {
     // 「关于」「下载」是动作不是位置，不参与高亮
     const anchors: Array<[string, string]> = [
       [isManualColoringMode ? 'edit-tool-card' : 'adjust-card', '工具'],
-      ['color-card', '色板'],
       ['layers-card', '图层'],
     ];
+    // 编辑态的「色板」是抽屉开关（开/关），不是位置锚点；否则抽屉开着又滚到色板卡，高亮会打架。
+    // color-card 的可达性没丢：顶栏「更多 → 色板设置」就是同一个滚动入口。
+    if (!isManualColoringMode) anchors.push(['color-card', '色板']);
     let raf = 0;
     const sync = () => {
       raf = 0;
@@ -665,6 +666,21 @@ export default function Home() {
     setUndoStack([]);
     setRedoStack([]);
   }, []);
+
+  // 退出编辑模式：逻辑逐条照搬原 FloatingToolbar 的红色按钮，唯一差别是把清空编辑历史也搬过来，
+  // 行为与改动前完全一致。不要改用 enterWorkspaceMode('optimize')——那里不清撤销栈。
+  // 位置不能提前：useCallback 的依赖数组在 render 期求值，放到 clearEditHistory 之前会踩 TDZ。
+  const handleExitManualMode = useCallback(() => {
+    setIsManualColoringMode(false);
+    setSelectedColor(null);
+    setTooltipData(null);
+    setIsEraseMode(false);
+    setColorReplaceState({ isActive: false, step: 'select-source' });
+    setHighlightColorKey(null);
+    setIsMagnifierActive(false);
+    setMagnifierSelectionArea(null);
+    clearEditHistory();
+  }, [clearEditHistory]);
 
   // 颜色恢复后的异步重映射完成 → 记成一条可撤销操作（连同色板排除集一起还原）
   useEffect(() => {
@@ -4106,6 +4122,11 @@ export default function Home() {
                     disabledTools={
                       stickerLayerSelected ? STICKER_SELECTED_BLOCKED_TOOLS : []
                     }
+                    isPaletteOpen={isFloatingPaletteOpen}
+                    onTogglePalette={() => setIsFloatingPaletteOpen((prev) => !prev)}
+                    isMagnifierActive={isMagnifierActive}
+                    onToggleMagnifier={handleToggleMagnifier}
+                    onExitManualMode={handleExitManualMode}
                   />
                 </div>
               )}
@@ -4307,7 +4328,14 @@ export default function Home() {
               {
                 label: '色板',
                 icon: 'M4 6h16M4 12h16M4 18h10',
-                action: () => document.getElementById('color-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+                // 编辑态 = 调色盘抽屉开关（上色的真正入口）；非编辑态没有抽屉，退回滚动锚点
+                action: () => {
+                  if (isManualColoringMode) {
+                    setIsFloatingPaletteOpen((prev) => !prev);
+                    return;
+                  }
+                  document.getElementById('color-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                },
               },
               {
                 label: '图层',
@@ -4323,13 +4351,16 @@ export default function Home() {
                 },
               },
             ].map((item) => {
-              const isActive = activeBarTab === item.label;
+              // 编辑态的「色板」是开关：亮 = 抽屉开着；其余 tab 仍是滚动锚点
+              const isPaletteToggle = item.label === '色板' && isManualColoringMode;
+              const isActive = isPaletteToggle ? isFloatingPaletteOpen : activeBarTab === item.label;
               return (
                 <button
                   key={item.label}
                   type="button"
                   onClick={item.action}
-                  aria-current={isActive ? 'true' : undefined}
+                  aria-expanded={isPaletteToggle ? isFloatingPaletteOpen : undefined}
+                  aria-current={isActive && !isPaletteToggle ? 'true' : undefined}
                   className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors active:bg-gray-900/5 dark:active:bg-white/10 ${
                     isActive
                       ? 'text-pink-600 dark:text-pink-400'
@@ -4439,28 +4470,8 @@ export default function Home() {
         </div>
       )}
 
-      {/* 悬浮工具栏 */}
-      <FloatingToolbar
-        isManualColoringMode={isManualColoringMode}
-        isPaletteOpen={isFloatingPaletteOpen}
-        onTogglePalette={() => setIsFloatingPaletteOpen(!isFloatingPaletteOpen)}
-        onExitManualMode={() => {
-          setIsManualColoringMode(false);
-          setSelectedColor(null);
-          setTooltipData(null);
-          setIsEraseMode(false);
-          setColorReplaceState({
-            isActive: false,
-            step: 'select-source'
-          });
-          setHighlightColorKey(null);
-          setIsMagnifierActive(false);
-          setMagnifierSelectionArea(null);
-          clearEditHistory();
-        }}
-        onToggleMagnifier={handleToggleMagnifier}
-        isMagnifierActive={isMagnifierActive}
-      />
+      {/* 原悬浮工具栏（调色盘 / 放大镜 / 退出编辑）已并入 EditToolPanel 顶部；
+          窄屏另由底栏「色板」tab 开关调色盘抽屉——不要再往画布右下角加浮动按钮列。 */}
 
       {/* 悬浮调色盘 */}
       {isManualColoringMode && (

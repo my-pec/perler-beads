@@ -196,7 +196,7 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
           ? // 手机上 280px 宽的面板会压住 358px 的画布（实测覆盖 20..300 × 100..470，
             // 画布是 16..374 × 143..501），选完色根本看不到自己在画什么。
             // 窄屏改成贴底的整宽抽屉：左右各留 8px，浮在底部导航条之上。
-            { left: 8, right: 8, top: 'auto', bottom: 'calc(70px + env(safe-area-inset-bottom))', maxHeight: 'min(48dvh, 420px)' }
+            { left: 8, right: 8, top: 'auto', bottom: 'calc(80px + env(safe-area-inset-bottom))', maxHeight: 'min(48dvh, 420px)' }
           : { left: position.x, top: position.y, width: '280px', maxHeight: '400px' }
       }
       onClick={onActivate}
