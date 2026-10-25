@@ -4,9 +4,9 @@
   "description": "上传图片一键生成拼豆像素画图纸",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#E8F4FD",
-  "theme_color": "#5CA4F5",
-  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "orientation": "any",
   "icons": [
     {
       "src": "/icon-192x192.png",

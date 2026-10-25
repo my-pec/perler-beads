@@ -22,5 +22,9 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  /* 与目标站一致走系统字体栈：iOS 用 SF Pro + 苹方，Windows 用 Segoe UI + 微软雅黑 */
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  /* iOS 上禁用横向橡皮筋，避免画布页左右拖动时整页跟着晃 */
+  overscroll-behavior-x: none;
 }

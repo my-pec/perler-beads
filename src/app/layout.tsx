@@ -36,11 +36,17 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#000000",
+  // 与页面实际底色一致：浅色纯白、深色 #0a0a0a（globals.css 的 body 背景）
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+  ],
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  // 让 env(safe-area-inset-*) 在 iOS 上真正生效，底栏与安装按钮才不会被 Home 指示条压住
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
