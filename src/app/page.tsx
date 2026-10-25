@@ -24,15 +24,18 @@ import {
 } from '../utils/pixelation';
 
 // 导入新的类型和组件
-import { DownloadAction, GridDownloadOptions } from '../types/downloadTypes';
+import { DownloadAction, GridDownloadOptions, WatermarkConfig } from '../types/downloadTypes';
 import DownloadSettingsModal, { gridLineColorOptions } from '../components/DownloadSettingsModal';
+import CheckInModal from '../components/CheckInModal';
 import { brand, licenseNotice } from '../config/brand';
 import { downloadImage, importCsvData } from '../utils/imageDownloader';
 
 import { 
   colorSystemOptions, 
   convertPaletteToColorSystem, 
+  countColorsInSystem,
   getColorKeyByHex,
+  getDisplayColorKey,
   getMardToHexMapping,
   sortColorsByHue,
   ColorSystem 
@@ -101,10 +104,46 @@ import MagnifierSelectionOverlay from '../components/MagnifierSelectionOverlay';
 import { loadPaletteSelections, savePaletteSelections, presetToSelections, PaletteSelections } from '../utils/localStorageUtils';
 import { TRANSPARENT_KEY, transparentColorData, recalculateColorStats } from '../utils/pixelEditingUtils';
 import AdjustCard from '../components/workbench/AdjustCard';
+import ImageEditModal, { type GridAlignment, type ImageEditResult } from '../components/workbench/ImageEditModal';
+import InventoryCheckModal from '../components/InventoryCheckModal';
+import InventoryPanel from '../components/InventoryPanel';
+import ConfirmDialog from '../components/ConfirmDialog';
+import {
+  type Inventory,
+  type InventoryCheckResult,
+  checkInventory,
+  deductInventory,
+  inventoryTotal,
+  loadInventory,
+  saveInventory,
+} from '../utils/inventory';
 import ColorCard from '../components/workbench/ColorCard';
 import LayersCard, { type ReferenceLayer } from '../components/workbench/LayersCard';
 import CanvasSizeDialog from '../components/workbench/CanvasSizeDialog';
+import CanvasCropOverlay, { type CanvasCropRect } from '../components/workbench/CanvasCropOverlay';
+import PreviewSettingsCard from '../components/workbench/PreviewSettingsCard';
+import {
+  DEFAULT_BEAD_PROJECTION,
+  type BeadMaterial,
+  type BeadProjection,
+  type PreviewBackdrop,
+} from '../utils/beadRender';
+import { cellKey, computeBeadStats, pickNextColor, sortBeadStats, type BeadGuidanceMode } from '../utils/beadProgress';
+import BeadProgressCard from '../components/workbench/BeadProgressCard';
 import Minimap from '../components/workbench/Minimap';
+import EditToolPanel, { type EditTool } from '../components/workbench/EditToolPanel';
+import {
+  brushCells,
+  floodFillCells,
+  lineCells,
+  rectCells,
+  regionCells,
+  selectionSize,
+  stickerCells,
+  type CellCoord,
+  type StickerShape,
+  type StickerStyle,
+} from '../utils/gridShapes';
 import {
   applyCanvasPixelSize,
   aspectPresets,
@@ -151,20 +190,48 @@ export default function Home() {
   const [currentCloudProjectId, setCurrentCloudProjectId] = useState<string | null>(null);
   const [shareCode, setShareCode] = useState<string | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isCheckInOpen, setIsCheckInOpen] = useState(false);
   const [isShareImportOpen, setIsShareImportOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // 顶栏「更多操作」下拉（对齐参考站：色板设置 / 导入 / 下载 / 分享到画廊 / 社区画廊）
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [showMinimap, setShowMinimap] = useState(true);
   const didHandleUrlRef = useRef(false);
   const [colorCounts, setColorCounts] = useState<{ [key: string]: { count: number; color: string } } | null>(null);
   const [totalBeadCount, setTotalBeadCount] = useState<number>(0);
   const [tooltipData, setTooltipData] = useState<{ x: number, y: number, key: string, color: string } | null>(null);
   const [remapTrigger, setRemapTrigger] = useState<number>(0);
+  // 「编辑图片」弹窗：裁剪 / 格子对齐。格子对齐会算出照片相对豆子网格的整格偏移。
+  const [isImageEditOpen, setIsImageEditOpen] = useState(false);
+  const [gridAlignment, setGridAlignment] = useState<GridAlignment | null>(null);
+  // 豆库（库存）：登记每个色号还剩多少颗，进入拼豆模式前先做库存预检
+  const [inventory, setInventory] = useState<Inventory>({});
+  const [inventoryCheck, setInventoryCheck] = useState<InventoryCheckResult | null>(null);
+  const [isInventoryPanelOpen, setIsInventoryPanelOpen] = useState(false);
+  // 「回到首页」确认框：有作品时点顶栏首页按钮会先问一句，确认才清空
+  const [isHomeConfirmOpen, setIsHomeConfirmOpen] = useState(false);
+  // 手上有没有作品（有原图或已有网格）：决定顶栏显示哪些内容
+  const hasWork = Boolean(originalImageSrc || mappedPixelData);
   // 从云端载入图纸时，不要用合成的原图重新像素化一遍：
   // 否则颜色会被当前色卡再量化一次（换过色卡就会串色），背景也会变成实心白豆。
   const skipNextRemapRef = useRef(false);
   const [isManualColoringMode, setIsManualColoringMode] = useState<boolean>(false);
   // 工作台视图：优化（出图参数）/ 预览（无网格）/ 拼豆（圆珠示意）。编辑模式由 isManualColoringMode 表示。
   const [displayMode, setDisplayMode] = useState<'optimize' | 'preview' | 'beads'>('optimize');
+  // 预览模式的呈现设置（材质 / 阴影 / 背景），对齐参考站预览面板
+  const [previewMaterial, setPreviewMaterial] = useState<BeadMaterial>('matte');
+  const [previewProjection, setPreviewProjection] = useState<BeadProjection>(DEFAULT_BEAD_PROJECTION);
+  const [previewBackdrop, setPreviewBackdrop] = useState<PreviewBackdrop>('light');
+  // 拼豆施工：已摆放的格子、当前该摆的颜色、计时器、引导与分割线
+  const [beadPlaced, setBeadPlaced] = useState<Set<string>>(() => new Set());
+  const [beadCurrentKey, setBeadCurrentKey] = useState<string | null>(null);
+  const [beadElapsed, setBeadElapsed] = useState(0);
+  const [beadTimerRunning, setBeadTimerRunning] = useState(false);
+  const [beadGuidance, setBeadGuidance] = useState(true);
+  const [beadSectionLines, setBeadSectionLines] = useState(false);
+  // 引导模式（最近 / 大块 / 边缘优先）与上次摆放的位置
+  const [beadGuidanceMode, setBeadGuidanceMode] = useState<BeadGuidanceMode>('largest');
+  const [beadLastPlaced, setBeadLastPlaced] = useState<{ i: number; j: number } | null>(null);
   const [selectedColor, setSelectedColor] = useState<MappedPixel | null>(null);
   // 新增：一键擦除模式状态
   const [isEraseMode, setIsEraseMode] = useState<boolean>(false);
@@ -176,6 +243,12 @@ export default function Home() {
   
   // ++ 新增：下载设置相关状态 ++
   const [isDownloadSettingsOpen, setIsDownloadSettingsOpen] = useState<boolean>(false);
+  // 图纸水印（平铺 / 浮雕 + 自定义文字）：记住上次的选择
+  const [watermarkConfig, setWatermarkConfig] = useState<WatermarkConfig>({
+    enabled: true,
+    type: 'tile',
+    text: brand.sourceNote,
+  });
   const [downloadOptions, setDownloadOptions] = useState<GridDownloadOptions>({
     showGrid: true,
     gridInterval: 10,
@@ -186,11 +259,53 @@ export default function Home() {
     exportCsv: false, // 默认不导出CSV
     authorName: '',
     mirrorHorizontal: false,
-    showWatermark: true
+    showWatermark: true,
+    watermark: {
+      enabled: true,
+      type: 'tile',
+      text: brand.sourceNote,
+    },
   });
+
+  // 水印设置：从本地读回上次的选择（对齐参考站的 perler-watermark-config）
+  const watermarkLoadedRef = useRef(false);
+  useEffect(() => {
+    if (watermarkLoadedRef.current) return;
+    watermarkLoadedRef.current = true;
+    try {
+      const raw = localStorage.getItem('perler-watermark-config');
+      if (!raw) return;
+      const cfg = JSON.parse(raw);
+      if (
+        cfg &&
+        typeof cfg.enabled === 'boolean' &&
+        (cfg.type === 'tile' || cfg.type === 'emboss') &&
+        typeof cfg.text === 'string'
+      ) {
+        const next: WatermarkConfig = { enabled: cfg.enabled, type: cfg.type, text: cfg.text };
+        setWatermarkConfig(next);
+        setDownloadOptions((prev) => ({ ...prev, watermark: next }));
+      }
+    } catch {
+      /* 解析失败就用默认值 */
+    }
+  }, []);
+
+  // 水印设置改动后写回本地
+  useEffect(() => {
+    if (!watermarkLoadedRef.current) return;
+    try {
+      localStorage.setItem('perler-watermark-config', JSON.stringify(watermarkConfig));
+      setDownloadOptions((prev) => ({ ...prev, watermark: watermarkConfig }));
+    } catch {
+      /* 隐私模式下写不进去，忽略 */
+    }
+  }, [watermarkConfig]);
 
   // 画布尺寸 / 空白画布 / 参考图层（参考图只存在当前会话）
   const [isCanvasSizeOpen, setIsCanvasSizeOpen] = useState<boolean>(false);
+  // 框选裁剪画布：保留框内区域，框外丢弃
+  const [isCanvasCropMode, setIsCanvasCropMode] = useState<boolean>(false);
   const [showBlankRatios, setShowBlankRatios] = useState<boolean>(false);
   const [referenceLayers, setReferenceLayers] = useState<ReferenceLayer[]>([]);
   const [isMainVisible, setIsMainVisible] = useState<boolean>(true);
@@ -212,6 +327,37 @@ export default function Home() {
     isActive: false,
     step: 'select-source'
   });
+
+  // ---- 编辑工具（对齐参考站 2.0：画笔 / 橡皮 / 取色 / 填充 / 直线 / 矩形 / 选区） ----
+  const [editTool, setEditTool] = useState<EditTool>('brush');
+  const [brushSize, setBrushSize] = useState(1);
+  const [rectFilled, setRectFilled] = useState(true);
+  const [mirrorX, setMirrorX] = useState(false);
+  const [mirrorY, setMirrorY] = useState(false);
+  const [selection, setSelection] = useState<{
+    startI: number;
+    startJ: number;
+    endI: number;
+    endJ: number;
+  } | null>(null);
+  // 形状盖章（爱心 / 星星 / 圆形 / 菱形 + 纯色 / 镂空 / 条纹）
+  const [stickerShape, setStickerShape] = useState<StickerShape>('heart');
+  const [stickerStyle, setStickerStyle] = useState<StickerStyle>('plain');
+  const [stickerSize, setStickerSize] = useState(15);
+  const [clipboard, setClipboard] = useState<MappedPixel[][] | null>(null);
+  const [isPasteMode, setIsPasteMode] = useState(false);
+  // 拖拽期间的起点 / 拖拽前的数据快照（形状预览与单步撤销都用它）
+  const dragStartRef = useRef<{ i: number; j: number } | null>(null);
+  const dragBaseRef = useRef<MappedPixel[][] | null>(null);
+  const dragBaseStatsRef = useRef<{
+    colorCounts: { [key: string]: { count: number; color: string } };
+    totalBeadCount: number;
+  } | null>(null);
+  // 最新的网格数据（拖拽时避免用到过期的 state）
+  const dataRef = useRef<MappedPixel[][] | null>(null);
+  useEffect(() => {
+    dataRef.current = mappedPixelData;
+  }, [mappedPixelData]);
 
   // 新增：组件挂载状态
   const [isMounted, setIsMounted] = useState<boolean>(false);
@@ -388,6 +534,81 @@ export default function Home() {
     [activeBeadPalette, applyGridState, showToast]
   );
 
+  /**
+   * 「回到首页」：对齐参考站顶栏左上角那个四色圆点按钮。
+   * 参考站的语义是「清掉当前作品、回到首页」——有作品时先弹一次危险确认，
+   * 确认后才真的清空（未导出的修改会丢，所以必须先问一句）。
+   */
+  const handleGoHome = useCallback(() => {
+    if (!hasWork) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setIsHomeConfirmOpen(true);
+  }, [hasWork]);
+
+  const handleConfirmGoHome = useCallback(() => {
+    // 图纸本体
+    setOriginalImageSrc(null);
+    setMappedPixelData(null);
+    setGridDimensions(null);
+    setColorCounts(null);
+    setTotalBeadCount(0);
+    setInitialGridColorKeys(new Set());
+    setGridAlignment(null);
+    setGranularity(100);
+    setGranularityInput('100');
+    // 编辑态
+    setExcludedColorKeys(new Set());
+    setShowExcludedColors(false);
+    setIsManualColoringMode(false);
+    setSelectedColor(null);
+    setIsEraseMode(false);
+    setHighlightColorKey(null);
+    setTooltipData(null);
+    setSelection(null);
+    setClipboard(null);
+    setIsPasteMode(false);
+    setColorReplaceState({ isActive: false, step: 'select-source' });
+    setEditHistory([]);
+    setBgRemovalSnapshot(null);
+    // 拼豆（施工）状态
+    setBeadPlaced(new Set());
+    setBeadCurrentKey(null);
+    setBeadTimerRunning(false);
+    setBeadElapsed(0);
+    setBeadLastPlaced(null);
+    // 参考图 / 分享 / 云端关联
+    setReferenceLayers([]);
+    setIsMainVisible(true);
+    setIsMainLocked(false);
+    setShowBlankRatios(false);
+    setCurrentCloudProjectId(null);
+    setShareCode(null);
+    setDisplayMode('optimize');
+    // 画布位图也要擦干净，避免下次进来看到上一张的残影
+    const pixelated = pixelatedCanvasRef.current;
+    if (pixelated) {
+      pixelated.getContext('2d')?.clearRect(0, 0, pixelated.width, pixelated.height);
+    }
+    const original = originalCanvasRef.current;
+    if (original) {
+      original.getContext('2d')?.clearRect(0, 0, original.width, original.height);
+    }
+    // 专心拼豆的本地快照也别留
+    try {
+      window.localStorage.removeItem('focusMode_pixelData');
+      window.localStorage.removeItem('focusMode_gridDimensions');
+      window.localStorage.removeItem('focusMode_colorCounts');
+      window.localStorage.removeItem('focusMode_selectedColorSystem');
+    } catch {
+      // localStorage 不可用时忽略
+    }
+    setIsHomeConfirmOpen(false);
+    showToast('已回到首页，当前作品已清除');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [showToast]);
+
   const handleApplyCanvasSize = useCallback(
     (width: number, height: number, anchor: number) => {
       if (!mappedPixelData) return;
@@ -410,6 +631,29 @@ export default function Home() {
       showToast(`画布已调整为 ${w}×${h}`);
     },
     [activeBeadPalette, applyGridState, isBlankCanvas, mappedPixelData, showToast]
+  );
+
+  // 框选裁剪画布：保留框内区域，框外丢弃（不可撤销）
+  const startCanvasCrop = useCallback(() => {
+    setIsCanvasSizeOpen(false);
+    setIsCanvasCropMode(true);
+    setIsManualColoringMode(false);
+    setSelectedColor(null);
+    setTooltipData(null);
+  }, []);
+
+  const applyCanvasCrop = useCallback(
+    (rect: CanvasCropRect) => {
+      if (!mappedPixelData) return;
+      const rows = mappedPixelData.slice(rect.j0, rect.j1 + 1).map((row) => row.slice(rect.i0, rect.i1 + 1));
+      if (rows.length === 0) return;
+      const width = rect.i1 - rect.i0 + 1;
+      const height = rect.j1 - rect.j0 + 1;
+      applyGridState(rows, width, height);
+      setIsCanvasCropMode(false);
+      showToast(`已保留 ${width}×${height} 格`);
+    },
+    [applyGridState, mappedPixelData, showToast]
   );
 
   // --- 参考图层（只存在当前会话，不参与云端保存） ---
@@ -466,6 +710,20 @@ export default function Home() {
 
   const handleRemoveReference = useCallback((id: string) => {
     setReferenceLayers((prev) => prev.filter((layer) => layer.id !== id));
+  }, []);
+
+  // 图层上移 / 下移（参考站图层面板每层都有这两个按钮）
+  const handleMoveReference = useCallback((id: string, direction: 'up' | 'down') => {
+    setReferenceLayers((prev) => {
+      const index = prev.findIndex((layer) => layer.id === id);
+      if (index < 0) return prev;
+      const target = direction === 'up' ? index - 1 : index + 1;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
   }, []);
 
 
@@ -885,6 +1143,9 @@ export default function Home() {
         });
     } else {
       // 处理图片文件
+      // 先给一句「正在读取图片…」，大图解码时用户不至于以为没点上
+      showToast('正在读取图片…');
+
       const applyImageSrc = (result: string) => {
         setOriginalImageSrc(result);
         setMappedPixelData(null);
@@ -973,6 +1234,21 @@ export default function Home() {
   // ++ 添加：处理相似度输入框变化的函数 ++
   const handleSimilarityThresholdInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     setSimilarityThresholdInput(event.target.value);
+  };
+
+  // 「编辑图片」确认：裁剪/旋转/翻转后的图替换原图；格子对齐顺带给出横向格数与整格偏移
+  const handleImageEditConfirm = (result: ImageEditResult) => {
+    setOriginalImageSrc(result.imageSrc);
+    setGridAlignment(result.gridAlignment ?? null);
+    if (result.gridCount && result.gridCount > 0) {
+      const count = Math.min(300, Math.max(10, result.gridCount));
+      setGranularity(count);
+      setGranularityInput(String(count));
+    }
+    setRemapTrigger((prev) => prev + 1);
+    setIsImageEditOpen(false);
+    setIsManualColoringMode(false);
+    setSelectedColor(null);
   };
 
   // ++ 修改：处理确认按钮点击的函数，同时处理两个参数 ++
@@ -1112,7 +1388,23 @@ export default function Home() {
       pixelatedCanvas.width = outputWidth; pixelatedCanvas.height = outputHeight;
       console.log(`Canvas dimensions: Original ${img.width}x${img.height} (sampled ${sampleWidth}x${sampleHeight}), Output ${outputWidth}x${outputHeight}`);
 
-      originalCtx.drawImage(img, 0, 0, sampleWidth, sampleHeight);
+      // 格子对齐：把照片按整格偏移画进采样画布，露出来的部分补白
+      const align = gridAlignment;
+      if (align && (align.offsetCols !== 0 || align.offsetRows !== 0)) {
+        const cellW = sampleWidth / N;
+        const cellH = sampleHeight / M;
+        originalCtx.fillStyle = '#FFFFFF';
+        originalCtx.fillRect(0, 0, sampleWidth, sampleHeight);
+        originalCtx.drawImage(
+          img,
+          align.offsetCols * cellW,
+          align.offsetRows * cellH,
+          sampleWidth,
+          sampleHeight
+        );
+      } else {
+        originalCtx.drawImage(img, 0, 0, sampleWidth, sampleHeight);
+      }
       console.log("Original image drawn.");
 
       // 1. 使用calculatePixelGrid进行初始颜色映射
@@ -1307,7 +1599,7 @@ export default function Home() {
         // setTotalBeadCount(0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [originalImageSrc, granularity, similarityThreshold, customPaletteSelections, pixelationMode, remapTrigger]);
+  }, [originalImageSrc, granularity, similarityThreshold, customPaletteSelections, pixelationMode, remapTrigger, gridAlignment]);
 
   // 确保文件输入框引用在组件挂载后正确设置
   useEffect(() => {
@@ -1824,6 +2116,92 @@ export default function Home() {
     if (i >= 0 && i < N && j >= 0 && j < M) {
       const cellData = mappedPixelData[j][i];
 
+      // 拼豆施工模式：点格子标记为「已摆放 / 取消摆放」
+      if (isClick && displayMode === 'beads' && !isManualColoringMode && cellData && !cellData.isExternal) {
+        const key = cellKey(i, j);
+        setBeadLastPlaced({ i, j });
+        setBeadPlaced((prev) => {
+          const next = new Set(prev);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
+        });
+        return;
+      }
+
+      // 编辑工具：粘贴模式 → 点画布即贴上剪贴板
+      if (isClick && isManualColoringMode && isPasteMode) {
+        handlePasteAt(i, j);
+        return;
+      }
+
+      // 编辑工具：取色 → 拾取该格颜色作为当前色
+      if (isClick && isManualColoringMode && editTool === 'picker' && cellData && !cellData.isExternal) {
+        setSelectedColor({ key: cellData.key, color: cellData.color });
+        setHighlightColorKey(cellData.key);
+        setIsEraseMode(false);
+        setColorReplaceState({ isActive: false, step: 'select-source' });
+        showToast(`已拾取颜色 ${cellData.key}`);
+        return;
+      }
+
+      // 编辑工具：填充 → 用当前色替换连通同色区域
+      if (isClick && isManualColoringMode && editTool === 'fill' && selectedColor && cellData) {
+        const cells = floodFillCells(mappedPixelData, i, j, gridDimensions);
+        pushUndoSnapshot({
+          mappedPixelData,
+          colorCounts: colorCounts ?? {},
+          totalBeadCount,
+        });
+        if (paintCells(cells, selectedColor)) {
+          showToast(`已填充 ${cells.length} 格`);
+        }
+        return;
+      }
+
+      // 编辑工具：直线 / 矩形（没有拖动时按当前点画一个最小形状）
+      if (
+        isClick &&
+        isManualColoringMode &&
+        (editTool === 'line' || editTool === 'rect') &&
+        selectedColor
+      ) {
+        const cells =
+          editTool === 'line'
+            ? lineCells(i, j, i, j)
+            : rectCells(i, j, i, j, rectFilled, gridDimensions, mirrorX, mirrorY);
+        pushUndoSnapshot({
+          mappedPixelData,
+          colorCounts: colorCounts ?? {},
+          totalBeadCount,
+        });
+        paintCells(cells, selectedColor);
+        return;
+      }
+
+      // 编辑工具：形状盖章
+      if (isClick && isManualColoringMode && editTool === 'shape' && selectedColor) {
+        pushUndoSnapshot({
+          mappedPixelData,
+          colorCounts: colorCounts ?? {},
+          totalBeadCount,
+        });
+        const cells = stickerCells(stickerShape, stickerStyle, stickerSize, i, j, gridDimensions);
+        paintCells(cells, selectedColor);
+        return;
+      }
+
+      // 编辑工具：橡皮（点一下擦一格）
+      if (isClick && isManualColoringMode && editTool === 'eraser') {
+        pushUndoSnapshot({
+          mappedPixelData,
+          colorCounts: colorCounts ?? {},
+          totalBeadCount,
+        });
+        paintCells(brushCells(i, j, brushSize, gridDimensions), transparentColorData);
+        return;
+      }
+
       // 颜色替换模式逻辑 - 选择源颜色
       if (isClick && colorReplaceState.isActive && colorReplaceState.step === 'select-source') {
         if (cellData && !cellData.isExternal && cellData.key && cellData.key !== TRANSPARENT_KEY) {
@@ -1975,6 +2353,244 @@ export default function Home() {
       // 如果点击/悬停在画布外部，隐藏提示
       setTooltipData(null);
     }
+  };
+
+  // ---- 编辑工具的实现（画笔 / 橡皮 / 取色 / 填充 / 直线 / 矩形 / 选区） ----
+
+  /** 屏幕坐标 → 格子坐标 */
+  const cellFromClient = (clientX: number, clientY: number): { i: number; j: number } | null => {
+    const canvas = pixelatedCanvasRef.current;
+    if (!canvas || !gridDimensions) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const canvasX = (clientX - rect.left) * scaleX;
+    const canvasY = (clientY - rect.top) * scaleY;
+    const { N, M } = gridDimensions;
+    const i = Math.floor(canvasX / (canvas.width / N));
+    const j = Math.floor(canvasY / (canvas.height / M));
+    if (i < 0 || j < 0 || i >= N || j >= M) return null;
+    return { i, j };
+  };
+
+  /** 把一批格子刷成指定颜色；返回是否真的改了内容 */
+  const paintCells = (cells: CellCoord[], paint: MappedPixel): boolean => {
+    const data = dataRef.current;
+    if (!data || cells.length === 0) return false;
+    const next = data.map((row) => row.map((cell) => ({ ...cell })));
+    const target =
+      paint.key === TRANSPARENT_KEY ? { ...transparentColorData } : { ...paint, isExternal: false };
+    let changed = false;
+    for (const [i, j] of cells) {
+      const cur = next[j]?.[i];
+      if (!cur) continue;
+      if (cur.key === target.key && cur.isExternal === target.isExternal) continue;
+      next[j][i] = target;
+      changed = true;
+    }
+    if (!changed) return false;
+    dataRef.current = next;
+    setMappedPixelData(next);
+    const stats = recalculateColorStats(next);
+    setColorCounts(stats.colorCounts);
+    setTotalBeadCount(stats.totalCount);
+    return true;
+  };
+
+  /** 形状工具（直线 / 矩形）按拖拽起点重新画一遍；每次都从拖拽前的快照重画 */
+  const applyShapePreview = (start: { i: number; j: number }, end: { i: number; j: number }) => {
+    const base = dragBaseRef.current;
+    if (!base || !gridDimensions) return;
+    const next = base.map((row) => row.map((cell) => ({ ...cell })));
+    const cells =
+      editTool === 'line'
+        ? lineCells(start.i, start.j, end.i, end.j)
+        : rectCells(start.i, start.j, end.i, end.j, rectFilled, gridDimensions, mirrorX, mirrorY);
+    const paint: MappedPixel =
+      editTool === 'eraser'
+        ? transparentColorData
+        : selectedColor ?? transparentColorData;
+    for (const [i, j] of cells) {
+      const cur = next[j]?.[i];
+      if (!cur) continue;
+      next[j][i] =
+        paint.key === TRANSPARENT_KEY ? { ...transparentColorData } : { ...paint, isExternal: false };
+    }
+    dataRef.current = next;
+    setMappedPixelData(next);
+    const stats = recalculateColorStats(next);
+    setColorCounts(stats.colorCounts);
+    setTotalBeadCount(stats.totalCount);
+  };
+
+  /** 把拖拽前的状态压进撤回栈（一次拖拽 = 一步） */
+  const pushUndoSnapshot = (
+    snapshot: { mappedPixelData: MappedPixel[][]; colorCounts: { [k: string]: { count: number; color: string } }; totalBeadCount: number }
+  ) => {
+    setEditHistory((prev) => [...prev.slice(-49), snapshot]);
+  };
+
+  /** 画布拖拽事件（直线 / 矩形 / 选区 / 连续画笔） */
+  const handleCanvasDragEvent = (
+    phase: 'start' | 'move' | 'end',
+    clientX: number,
+    clientY: number
+  ) => {
+    if (!isManualColoringMode || !gridDimensions) return;
+    const cell = cellFromClient(clientX, clientY);
+    if (!cell) return;
+
+    if (phase === 'start') {
+      dragStartRef.current = cell;
+      const base = dataRef.current;
+      if (base) {
+        dragBaseRef.current = base.map((row) => row.map((c) => ({ ...c })));
+        const stats = recalculateColorStats(base);
+        dragBaseStatsRef.current = {
+          colorCounts: stats.colorCounts,
+          totalBeadCount: stats.totalCount,
+        };
+      }
+      if (editTool === 'select') {
+        setSelection({ startI: cell.i, startJ: cell.j, endI: cell.i, endJ: cell.j });
+      }
+      return;
+    }
+
+    const start = dragStartRef.current;
+    if (!start) return;
+
+    if (editTool === 'brush' || editTool === 'eraser') {
+      const paint: MappedPixel =
+        editTool === 'eraser'
+          ? transparentColorData
+          : selectedColor ?? transparentColorData;
+      if (paint.key === TRANSPARENT_KEY && editTool === 'brush') return;
+      paintCells(brushCells(cell.i, cell.j, brushSize, gridDimensions), paint);
+      return;
+    }
+
+    if (editTool === 'shape') {
+      // 拖动时连续盖章
+      if (selectedColor) {
+        paintCells(
+          stickerCells(stickerShape, stickerStyle, stickerSize, cell.i, cell.j, gridDimensions),
+          selectedColor
+        );
+      }
+      return;
+    }
+
+    if (editTool === 'line' || editTool === 'rect') {
+      applyShapePreview(start, cell);
+      return;
+    }
+
+    if (editTool === 'select') {
+      setSelection((prev) =>
+        prev
+          ? { ...prev, endI: cell.i, endJ: cell.j }
+          : { startI: cell.i, startJ: cell.j, endI: cell.i, endJ: cell.j }
+      );
+    }
+
+    if (phase === 'end') {
+      handleCanvasDragEnd();
+    }
+  };
+
+  /** 拖拽结束：形状类工具记一步撤回 */
+  const handleCanvasDragEnd = () => {
+    if (editTool === 'line' || editTool === 'rect') {
+      const base = dragBaseRef.current;
+      const stats = dragBaseStatsRef.current;
+      if (base && stats) {
+        pushUndoSnapshot({
+          mappedPixelData: base,
+          colorCounts: stats.colorCounts,
+          totalBeadCount: stats.totalBeadCount,
+        });
+      }
+    }
+    dragStartRef.current = null;
+    dragBaseRef.current = null;
+    dragBaseStatsRef.current = null;
+  };
+
+  /** 选区相关操作 */
+  const handleCopySelection = (cut: boolean) => {
+    if (!selection || !dataRef.current) return;
+    const rows: MappedPixel[][] = [];
+    const top = Math.min(selection.startJ, selection.endJ);
+    const bottom = Math.max(selection.startJ, selection.endJ);
+    const left = Math.min(selection.startI, selection.endI);
+    const right = Math.max(selection.startI, selection.endI);
+    for (let j = top; j <= bottom; j++) {
+      const row: MappedPixel[] = [];
+      for (let i = left; i <= right; i++) {
+        row.push({ ...(dataRef.current[j]?.[i] ?? transparentColorData) });
+      }
+      rows.push(row);
+    }
+    setClipboard(rows);
+    if (cut) {
+      handleDeleteSelection();
+    }
+    showToast(cut ? '已剪切，可点「粘贴」放到别处' : '已复制选区');
+  };
+
+  const handleDeleteSelection = () => {
+    if (!selection || !dataRef.current) return;
+    const data = dataRef.current;
+    const next = data.map((row) => row.map((cell) => ({ ...cell })));
+    for (const [i, j] of regionCells(selection)) {
+      if (next[j]?.[i]) next[j][i] = { ...transparentColorData };
+    }
+    pushUndoSnapshot({
+      mappedPixelData: data,
+      colorCounts: colorCounts ?? {},
+      totalBeadCount,
+    });
+    dataRef.current = next;
+    setMappedPixelData(next);
+    const stats = recalculateColorStats(next);
+    setColorCounts(stats.colorCounts);
+    setTotalBeadCount(stats.totalCount);
+  };
+
+  const handlePasteClipboard = () => {
+    if (!clipboard) return;
+    setIsPasteMode(true);
+    setEditTool('select');
+    showToast('点画布放置粘贴内容');
+  };
+
+  /** 粘贴模式：点画布即把剪贴板贴上去 */
+  const handlePasteAt = (i: number, j: number) => {
+    if (!clipboard || !dataRef.current || !gridDimensions) return;
+    const data = dataRef.current;
+    const next = data.map((row) => row.map((cell) => ({ ...cell })));
+    for (let r = 0; r < clipboard.length; r++) {
+      for (let c = 0; c < clipboard[r].length; c++) {
+        const x = i + c;
+        const y = j + r;
+        if (x < 0 || y < 0 || x >= gridDimensions.N || y >= gridDimensions.M) continue;
+        next[y][x] = { ...clipboard[r][c] };
+      }
+    }
+    pushUndoSnapshot({
+      mappedPixelData: data,
+      colorCounts: colorCounts ?? {},
+      totalBeadCount,
+    });
+    dataRef.current = next;
+    setMappedPixelData(next);
+    const stats = recalculateColorStats(next);
+    setColorCounts(stats.colorCounts);
+    setTotalBeadCount(stats.totalCount);
+    setIsPasteMode(false);
+    showToast('已粘贴');
   };
 
   // 处理自定义色板中单个颜色的选择变化
@@ -2263,31 +2879,126 @@ export default function Home() {
     return sortColorsByHue(selectedColors);
   }, [customPaletteSelections, selectedColorSystem]);
 
-  const hasWork = Boolean(originalImageSrc || mappedPixelData);
   const shareBundle = useMemo(() => serializeGrid(mappedPixelData), [mappedPixelData]);
 
-  // 顶栏四个视图互斥切换：编辑态沿用原有的手动上色模式
+  // 拼豆施工：按颜色统计进度，当前该摆的颜色由「引导模式」决定（最近 / 大块 / 边缘优先）
+  const beadStats = useMemo(
+    () => computeBeadStats(mappedPixelData, gridDimensions, beadPlaced),
+    [mappedPixelData, gridDimensions, beadPlaced]
+  );
+  const beadGuidanceContext = useMemo(
+    () => ({
+      lastPlaced: beadLastPlaced,
+      dims: gridDimensions ?? { N: 0, M: 0 },
+    }),
+    [beadLastPlaced, gridDimensions]
+  );
+  const beadSortedStats = useMemo(
+    () => sortBeadStats(beadStats, beadGuidanceMode, beadGuidanceContext),
+    [beadStats, beadGuidanceMode, beadGuidanceContext]
+  );
+  const beadCurrent = useMemo(() => {
+    if (beadCurrentKey) {
+      const picked = beadStats.find((s) => s.key === beadCurrentKey);
+      if (picked) return picked;
+    }
+    return pickNextColor(beadStats, beadGuidanceMode, beadGuidanceContext);
+  }, [beadStats, beadCurrentKey, beadGuidanceMode, beadGuidanceContext]);
+  const beadPlacedTotal = useMemo(
+    () => beadStats.reduce((sum, s) => sum + s.placed, 0),
+    [beadStats]
+  );
+  const beadTotalCells = useMemo(
+    () => beadStats.reduce((sum, s) => sum + s.total, 0),
+    [beadStats]
+  );
+
+  // 计时器：只在拼豆模式里跑
+  useEffect(() => {
+    if (!beadTimerRunning || displayMode !== 'beads') return;
+    const timer = window.setInterval(() => setBeadElapsed((v) => v + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [beadTimerRunning, displayMode]);
+
+  // 顶栏四个视图互斥切换：编辑态沿用原有的手动上色模式。
+  // 用 useCallback 固化引用——库存预检的确认/跳过回调依赖它，引用不稳定会
+  // 把旧的 isManualColoringMode 关进闭包（曾导致确认后仍处于编辑态、点画布误触画笔/填充）。
+  const enterWorkspaceMode = useCallback(
+    (mode: 'optimize' | 'edit' | 'preview' | 'beads') => {
+      if (mode === 'edit') {
+        setDisplayMode('optimize');
+        setIsManualColoringMode(true);
+        setSelectedColor(null);
+        setTooltipData(null);
+        return;
+      }
+      if (isManualColoringMode) {
+        setIsManualColoringMode(false);
+        setSelectedColor(null);
+        setTooltipData(null);
+        setIsEraseMode(false);
+        setColorReplaceState({ isActive: false, step: 'select-source' });
+        setHighlightColorKey(null);
+        setIsMagnifierActive(false);
+        setMagnifierSelectionArea(null);
+        clearEditHistory();
+      }
+      setDisplayMode(mode === 'optimize' ? 'optimize' : mode);
+      // 进入拼豆模式就开始计时（施工用的秒表）
+      if (mode === 'beads') setBeadTimerRunning(true);
+    },
+    [isManualColoringMode, clearEditHistory]
+  );
+
+  // 豆库：读取本地库存
+  useEffect(() => {
+    setInventory(loadInventory());
+  }, []);
+
+  const handleInventoryChange = useCallback((next: Inventory) => {
+    setInventory(next);
+    saveInventory(next);
+  }, []);
+
+  // 本作品各色号需要多少颗（colorCounts 的 key 就是 hex）
+  const buildRequiredCounts = useCallback(() => {
+    const required: Record<string, number> = {};
+    if (!colorCounts) return required;
+    for (const [hex, info] of Object.entries(colorCounts)) {
+      const key = hex.toUpperCase();
+      required[key] = (required[key] || 0) + (info?.count || 0);
+    }
+    return required;
+  }, [colorCounts]);
+
+  // 进入拼豆模式前先做库存预检：登记过豆库才提示，没登记就直接进
   const switchWorkspaceMode = (mode: 'optimize' | 'edit' | 'preview' | 'beads') => {
-    if (mode === 'edit') {
-      setDisplayMode('optimize');
-      setIsManualColoringMode(true);
-      setSelectedColor(null);
-      setTooltipData(null);
-      return;
+    if (mode === 'beads' && colorCounts && Object.keys(inventory).length > 0) {
+      const result = checkInventory(
+        buildRequiredCounts(),
+        inventory,
+        (hex) => getDisplayColorKey(hex, selectedColorSystem)
+      );
+      if (result.items.length > 0) {
+        setInventoryCheck(result);
+        return;
+      }
     }
-    if (isManualColoringMode) {
-      setIsManualColoringMode(false);
-      setSelectedColor(null);
-      setTooltipData(null);
-      setIsEraseMode(false);
-      setColorReplaceState({ isActive: false, step: 'select-source' });
-      setHighlightColorKey(null);
-      setIsMagnifierActive(false);
-      setMagnifierSelectionArea(null);
-      clearEditHistory();
-    }
-    setDisplayMode(mode === 'optimize' ? 'optimize' : mode);
+    enterWorkspaceMode(mode);
   };
+
+  const handleInventoryConfirm = useCallback(() => {
+    const next = deductInventory(inventory, buildRequiredCounts());
+    setInventory(next);
+    saveInventory(next);
+    setInventoryCheck(null);
+    enterWorkspaceMode('beads');
+  }, [inventory, buildRequiredCounts, enterWorkspaceMode]);
+
+  const handleInventorySkip = useCallback(() => {
+    setInventoryCheck(null);
+    enterWorkspaceMode('beads');
+  }, [enterWorkspaceMode]);
 
   return (
     <>
@@ -2301,10 +3012,13 @@ export default function Home() {
     {/* 顶部工具栏：品牌 / 视图切换 / 色板 / 导入下载 / 账号 */}
     <header className="sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/85 backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/85">
       <div className="mx-auto flex min-h-14 w-full max-w-[1400px] flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:px-5">
+        {/* 顶栏左上角：四色圆点 = 「回到首页」（有作品时先确认再清空，对齐参考站） */}
         <button
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          type="button"
+          onClick={handleGoHome}
           className="order-1 flex shrink-0 items-center gap-2"
-          aria-label={brand.name}
+          aria-label="回到首页"
+          title="回到首页"
         >
           <span className="grid grid-cols-2 gap-[3px]">
             <span className="h-2 w-2 rounded-full bg-pink-400" />
@@ -2321,7 +3035,7 @@ export default function Home() {
         </button>
 
         {hasWork && (
-          <nav className="order-3 flex w-full items-center gap-0.5 overflow-x-auto rounded-full bg-gray-100 p-0.5 dark:bg-gray-800 md:order-2 md:mx-auto md:w-auto">
+          <nav className="order-2 flex items-center gap-0.5 overflow-x-auto rounded-full bg-gray-100 p-0.5 dark:bg-gray-800 md:mx-auto">
             {(
               [
                 ['optimize', '优化'],
@@ -2348,7 +3062,7 @@ export default function Home() {
           </nav>
         )}
 
-        <div className="order-2 ml-auto flex shrink-0 items-center gap-1.5 md:order-3">
+        <div className="order-3 ml-auto flex shrink-0 items-center gap-1.5">
           <select
             aria-label="色号系统"
             value={selectedColorSystem}
@@ -2363,14 +3077,14 @@ export default function Home() {
           </select>
           <button
             onClick={triggerFileInput}
-            className="h-8 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+            className="hidden h-8 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 md:inline-flex"
           >
             导入
           </button>
           <button
             onClick={() => setIsDownloadSettingsOpen(true)}
             disabled={!mappedPixelData}
-            className="h-8 whitespace-nowrap rounded-lg bg-gray-900 px-3 text-xs font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+            className="hidden h-8 whitespace-nowrap rounded-lg bg-gray-900 px-3 text-xs font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200 md:inline-flex"
           >
             下载
           </button>
@@ -2389,6 +3103,108 @@ export default function Home() {
             画廊
           </a>
           <AccountPanel account={account} open={accountOpen} onOpenChange={setAccountOpen} />
+
+          {/* 「更多操作」下拉：色板设置 / 导入 / 下载 / 分享 / 画廊（对齐参考站顶栏） */}
+          <div className="relative">
+            <button
+              type="button"
+              aria-label="更多操作"
+              aria-expanded={isMoreMenuOpen}
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                setIsMoreMenuOpen((v) => !v);
+              }}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+
+            {isMoreMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setIsMoreMenuOpen(false)}
+                  aria-hidden
+                />
+                <div className="absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      document.getElementById('color-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
+                  >
+                    <span className="truncate">色板设置 {selectedColorSystem}</span>
+                    <span className="shrink-0 text-[11px] text-gray-400">
+                      {countColorsInSystem(selectedColorSystem)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      triggerFileInput();
+                    }}
+                    className="flex w-full items-center px-3.5 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
+                  >
+                    导入图片 / 底稿
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!mappedPixelData}
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      setIsDownloadSettingsOpen(true);
+                    }}
+                    className="flex w-full items-center px-3.5 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-gray-200 dark:hover:bg-gray-800"
+                  >
+                    下载图纸
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!mappedPixelData}
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      openShare();
+                    }}
+                    className="flex w-full items-center px-3.5 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-gray-200 dark:hover:bg-gray-800"
+                  >
+                    分享到画廊
+                  </button>
+                  <a
+                    href="/gallery"
+                    onClick={() => setIsMoreMenuOpen(false)}
+                    className="flex w-full items-center px-3.5 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
+                  >
+                    社区画廊
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      setIsShareImportOpen(true);
+                    }}
+                    className="flex w-full items-center px-3.5 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
+                  >
+                    分享码导入
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      openCloudList();
+                    }}
+                    className="flex w-full items-center px-3.5 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
+                  >
+                    我的图纸
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </header>
@@ -2469,8 +3285,27 @@ export default function Home() {
                         highlightColorKey={highlightColorKey}
                         onHighlightComplete={handleHighlightComplete}
                         renderMode={displayMode === 'preview' ? 'preview' : displayMode === 'beads' ? 'beads' : 'grid'}
+                        material={previewMaterial}
+                        projection={previewProjection}
+                        backdrop={previewBackdrop}
+                        placedCells={displayMode === 'beads' ? beadPlaced : undefined}
+                        guideColorKey={displayMode === 'beads' && beadGuidance ? beadCurrent?.key ?? null : null}
+                        showSectionLines={displayMode === 'beads' && beadSectionLines}
+                        onDragEvent={isManualColoringMode ? handleCanvasDragEvent : undefined}
                         className={isMainVisible ? '' : 'opacity-0'}
                       />
+                      {/* 选区高亮（编辑工具的「选区」） */}
+                      {isManualColoringMode && selection && (
+                        <div
+                          className="pointer-events-none absolute border-2 border-blue-500 bg-blue-500/10"
+                          style={{
+                            left: `${(Math.min(selection.startI, selection.endI) / (gridDimensions?.N || 1)) * 100}%`,
+                            top: `${(Math.min(selection.startJ, selection.endJ) / (gridDimensions?.M || 1)) * 100}%`,
+                            width: `${((Math.abs(selection.endI - selection.startI) + 1) / (gridDimensions?.N || 1)) * 100}%`,
+                            height: `${((Math.abs(selection.endJ - selection.startJ) + 1) / (gridDimensions?.M || 1)) * 100}%`,
+                          }}
+                        />
+                      )}
                       {referenceLayers
                         .filter((layer) => layer.visible)
                         .map((layer, index) => (
@@ -2484,6 +3319,15 @@ export default function Home() {
                             style={{ opacity: layer.opacity, zIndex: 10 + index }}
                           />
                         ))}
+                      {/* 框选裁剪画布 */}
+                      {isCanvasCropMode && gridDimensions && (
+                        <CanvasCropOverlay
+                          gridDimensions={gridDimensions}
+                          canvasEl={pixelatedCanvasRef.current}
+                          onApply={applyCanvasCrop}
+                          onCancel={() => setIsCanvasCropMode(false)}
+                        />
+                      )}
                     </div>
                   </div>
 
@@ -2526,6 +3370,89 @@ export default function Home() {
             </section>
 
             <aside className="order-2 w-full space-y-3 lg:sticky lg:top-16 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:pr-1">
+              {/* 拼豆施工面板（对应参考站「拼豆」模式的 引导 / 显示） */}
+              {!isManualColoringMode && displayMode === 'beads' && (
+                <BeadProgressCard
+                  stats={beadSortedStats}
+                  current={beadCurrent}
+                  onPickColor={setBeadCurrentKey}
+                  placedTotal={beadPlacedTotal}
+                  beadTotal={beadTotalCells}
+                  elapsedSeconds={beadElapsed}
+                  timerRunning={beadTimerRunning}
+                  onToggleTimer={() => setBeadTimerRunning((v) => !v)}
+                  onResetTimer={() => setBeadElapsed(0)}
+                  guidance={beadGuidance}
+                  onGuidanceChange={setBeadGuidance}
+                  guidanceMode={beadGuidanceMode}
+                  onGuidanceModeChange={setBeadGuidanceMode}
+                  sectionLines={beadSectionLines}
+                  onSectionLinesChange={setBeadSectionLines}
+                />
+              )}
+
+              {/* 预览模式专属设置（对齐参考站的「预览」面板：材质 / 阴影 / 画面） */}
+              {!isManualColoringMode && displayMode === 'preview' && (
+                <PreviewSettingsCard
+                  material={previewMaterial}
+                  projection={previewProjection}
+                  backdrop={previewBackdrop}
+                  onMaterialChange={setPreviewMaterial}
+                  onProjectionChange={setPreviewProjection}
+                  onBackdropChange={setPreviewBackdrop}
+                />
+              )}
+
+              {isManualColoringMode && (
+                <div id="edit-tool-card" className="scroll-mt-20">
+                  <EditToolPanel
+                    tool={editTool}
+                    onToolChange={(tool) => {
+                      setEditTool(tool);
+                      if (tool !== 'select') {
+                        setIsPasteMode(false);
+                      }
+                      if (tool === 'brush' || tool === 'fill' || tool === 'line' || tool === 'rect') {
+                        setIsEraseMode(false);
+                      }
+                    }}
+                    brushSize={brushSize}
+                    onBrushSizeChange={setBrushSize}
+                    rectFilled={rectFilled}
+                    onRectFilledChange={setRectFilled}
+                    mirrorX={mirrorX}
+                    onMirrorXChange={setMirrorX}
+                    mirrorY={mirrorY}
+                    onMirrorYChange={setMirrorY}
+                    currentColorLabel={
+                      selectedColor
+                        ? `${selectedColor.key} · ${selectedColor.color.toUpperCase()}`
+                        : isEraseMode
+                          ? '透明（橡皮）'
+                          : '未选择颜色'
+                    }
+                    currentColorHex={selectedColor ? selectedColor.color : null}
+                    selectionText={selectionSize(selection)}
+                    canCopy={Boolean(selection) && Boolean(dataRef.current)}
+                    canPaste={Boolean(clipboard)}
+                    isPasteMode={isPasteMode}
+                    onCopy={() => handleCopySelection(false)}
+                    onCut={() => handleCopySelection(true)}
+                    onPaste={handlePasteClipboard}
+                    onDeleteSelection={handleDeleteSelection}
+                    onClearSelection={() => setSelection(null)}
+                    stickerShape={stickerShape}
+                    onStickerShapeChange={setStickerShape}
+                    stickerStyle={stickerStyle}
+                    onStickerStyleChange={setStickerStyle}
+                    stickerSize={stickerSize}
+                    onStickerSizeChange={setStickerSize}
+                    canUndo={editHistory.length > 0}
+                    onUndo={handleUndoEdit}
+                  />
+                </div>
+              )}
+
               {!isManualColoringMode && (
                 <div id="adjust-card" className="scroll-mt-20">
                 <AdjustCard
@@ -2545,6 +3472,8 @@ export default function Home() {
                   onUndoBgRemoval={handleUndoBgRemoval}
                   canUndoBg={Boolean(bgRemovalSnapshot)}
                   canRemoveBackground={Boolean(mappedPixelData) && Boolean(gridDimensions) && !isBlankCanvas}
+                  onOpenImageEdit={() => setIsImageEditOpen(true)}
+                  canEditImage={Boolean(originalImageSrc) && !isBlankCanvas}
                   hint={isBlankCanvas ? '空白画布没有原始图片，改尺寸请用下方「画布尺寸…」。' : undefined}
                 />
                 </div>
@@ -2577,6 +3506,8 @@ export default function Home() {
                 }}
                 onColorSystemChange={(system) => setSelectedColorSystem(system)}
                 onManagePalette={() => setIsCustomPaletteEditorOpen(true)}
+                onOpenInventory={() => setIsInventoryPanelOpen(true)}
+                inventoryCount={inventoryTotal(inventory)}
                 customColorCount={Object.values(customPaletteSelections).filter(Boolean).length}
                 isCustomPalette={isCustomPalette}
                 sortColorKeys={sortColorKeys}
@@ -2621,6 +3552,7 @@ export default function Home() {
                 }
                 onDuplicateReference={handleDuplicateReference}
                 onRemoveReference={handleRemoveReference}
+                onMoveReference={handleMoveReference}
                 onReferenceOpacityChange={(id, opacity) => updateReferenceLayer(id, { opacity })}
               />
               </div>
@@ -2678,7 +3610,10 @@ export default function Home() {
               {
                 label: '工具',
                 icon: 'M12 6V4m0 16v-2m6-6h2M4 12H2m15.07-5.07l1.42-1.42M5.51 18.49l1.42-1.42m9.14 0l1.42 1.42M5.51 5.51l1.42 1.42',
-                action: () => document.getElementById('adjust-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+                action: () =>
+                  document
+                    .getElementById(isManualColoringMode ? 'edit-tool-card' : 'adjust-card')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
               },
               {
                 label: '色板',
@@ -2691,9 +3626,12 @@ export default function Home() {
                 action: () => document.getElementById('layers-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
               },
               {
-                label: '更多',
-                icon: 'M12 5h.01M12 12h.01M12 19h.01',
-                action: () => setIsMobileMenuOpen(true),
+                label: '关于',
+                icon: 'M12 8h.01M11 12h1v4h1',
+                action: () => {
+                  setIsMoreMenuOpen(false);
+                  setIsMobileMenuOpen(true);
+                },
               },
               {
                 label: '下载',
@@ -2717,64 +3655,81 @@ export default function Home() {
         </nav>
       )}
 
-      {/* 移动端「更多」：分享 / 画廊 / 分享码 / 关于 */}
+      {/* 移动端「关于」面板：素材隐私声明 + 社区与支持 */}
       {isMobileMenuOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
           onClick={() => setIsMobileMenuOpen(false)}
         >
           <div
-            className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-white px-4 pb-6 pt-4 shadow-2xl dark:bg-gray-900"
+            className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-2xl bg-white px-4 pb-6 pt-4 shadow-2xl dark:bg-gray-900"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-gray-200 dark:bg-gray-700" />
-            <p className="mb-2 text-xs font-medium text-gray-500 dark:text-gray-400">更多操作</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  openShare();
-                }}
-                className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
-              >
-                分享到画廊
-                <span className="mt-0.5 block text-[11px] text-gray-400">公开或私密分享</span>
-              </button>
-              <a
-                href="/gallery"
-                className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
-              >
-                社区画廊
-                <span className="mt-0.5 block text-[11px] text-gray-400">看别人的作品</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  setIsShareImportOpen(true);
-                }}
-                className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
-              >
-                分享码导入
-                <span className="mt-0.5 block text-[11px] text-gray-400">输入 8 位码</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  document.getElementById('about')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-                className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
-              >
-                关于与许可
-                <span className="mt-0.5 block text-[11px] text-gray-400">来源与协议</span>
-              </button>
+            <p className="mb-3 text-sm font-semibold text-gray-800 dark:text-gray-100">关于</p>
+
+            {/* 素材隐私声明 */}
+            <div>
+              <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">素材隐私声明</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                <span className="font-medium text-gray-700 dark:text-gray-200">你的所有素材</span>
+                只在你的设备上处理，不会上传云端。
+                图片读取、取色、底稿生成、图纸导出全部在浏览器里完成，不经过任何第三方；
+                只有你主动点「保存到云端」时，网格数据才会写进自己的账号。
+              </p>
             </div>
+
+            {/* 社区与支持 */}
+            <div className="mt-4">
+              <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">社区与支持</h3>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <a
+                  href="/gallery"
+                  className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+                >
+                  社区画廊
+                  <span className="mt-0.5 block text-[11px] text-gray-400">看别人的作品</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setIsShareImportOpen(true);
+                  }}
+                  className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+                >
+                  分享码导入
+                  <span className="mt-0.5 block text-[11px] text-gray-400">输入 8 位码</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    openShare();
+                  }}
+                  className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+                >
+                  分享到画廊
+                  <span className="mt-0.5 block text-[11px] text-gray-400">公开或私密分享</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setAccountOpen(true);
+                  }}
+                  className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+                >
+                  {account.user ? '我的账号' : '登录 / 注册'}
+                  <span className="mt-0.5 block text-[11px] text-gray-400">云端图纸同步</span>
+                </button>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="mt-3 w-full rounded-lg bg-gray-100 py-2.5 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+              className="mt-4 w-full rounded-lg bg-gray-100 py-2.5 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300"
             >
               关闭
             </button>
@@ -2913,6 +3868,48 @@ export default function Home() {
         current={gridDimensions}
         onClose={() => setIsCanvasSizeOpen(false)}
         onApply={handleApplyCanvasSize}
+        onStartCrop={startCanvasCrop}
+      />
+
+      {/* 编辑图片：裁剪 / 格子对齐 */}
+      {isImageEditOpen && originalImageSrc && (
+        <ImageEditModal
+          imageSrc={originalImageSrc}
+          enableGridAlign
+          onConfirm={handleImageEditConfirm}
+          onCancel={() => setIsImageEditOpen(false)}
+        />
+      )}
+
+      {/* 豆库：登记每个色号的库存 */}
+      <InventoryPanel
+        isOpen={isInventoryPanelOpen}
+        allColors={fullBeadPalette}
+        inventory={inventory}
+        onChange={handleInventoryChange}
+        onClose={() => setIsInventoryPanelOpen(false)}
+        selectedColorSystem={selectedColorSystem}
+      />
+
+      {/* 库存预检：进入拼豆（施工）前对一遍豆库 */}
+      <InventoryCheckModal
+        isOpen={inventoryCheck !== null}
+        result={inventoryCheck}
+        onConfirm={handleInventoryConfirm}
+        onSkip={handleInventorySkip}
+        onCancel={() => setInventoryCheck(null)}
+      />
+
+      {/* 「回到首页」：清掉当前作品前先确认一次（对齐参考站的危险操作确认框） */}
+      <ConfirmDialog
+        isOpen={isHomeConfirmOpen}
+        title="回到首页"
+        message="当前作品将被清除，未导出的修改将丢失。"
+        confirmLabel="回到首页"
+        cancelLabel="取消"
+        danger
+        onConfirm={handleConfirmGoHome}
+        onCancel={() => setIsHomeConfirmOpen(false)}
       />
 
       {/* 云端图纸：保存 / 我的图纸 */}
@@ -2978,13 +3975,31 @@ export default function Home() {
       />
 
       {/* 使用导入的下载设置弹窗组件 */}
-      <DownloadSettingsModal 
+      <DownloadSettingsModal
         isOpen={isDownloadSettingsOpen}
         onClose={() => setIsDownloadSettingsOpen(false)}
         options={downloadOptions}
         onOptionsChange={setDownloadOptions}
         onDownload={handleDownloadRequest}
         shareCode={shareCode}
+        patternData={mappedPixelData}
+        patternDims={gridDimensions}
+        watermark={watermarkConfig}
+        onWatermarkChange={setWatermarkConfig}
+        onOpenCheckIn={() => {
+          setIsDownloadSettingsOpen(false);
+          setIsCheckInOpen(true);
+        }}
+      />
+
+      {/* 作品打卡：把图纸做成可分享的竖版海报 */}
+      <CheckInModal
+        isOpen={isCheckInOpen}
+        onClose={() => setIsCheckInOpen(false)}
+        mappedPixelData={mappedPixelData}
+        gridDimensions={gridDimensions}
+        title=""
+        totalBeadCount={totalBeadCount}
       />
 
       {/* 专心拼豆模式进入前下载提醒弹窗 */}

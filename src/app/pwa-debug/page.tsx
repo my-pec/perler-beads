@@ -1,140 +1,330 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+/**
+ * 浏览器兼容与缓存诊断页。
+ *
+ * 用途：页面出现「白屏但没报错」时（多半是 Service Worker 缓存了坏文件），
+ * 让用户能自己看清楚当前环境缺什么，并一键清掉旧缓存重新加载。
+ * 诊断页本身不依赖任何接口，断网也能用。
+ */
+import { useCallback, useEffect, useState } from 'react';
+
+/** 关键 CSS 能力：缺任何一项都会让界面明显跑偏 */
+const CSS_FEATURES: { label: string; query: string }[] = [
+  { label: '自定义属性 var()', query: '(color: var(--x, #fff))' },
+  { label: 'Flex 布局', query: 'display: flex' },
+  { label: 'Grid 布局', query: 'display: grid' },
+  { label: 'backdrop-filter 毛玻璃', query: '(backdrop-filter: blur(2px))' },
+  { label: 'aspect-ratio', query: '(aspect-ratio: 1 / 1)' },
+  { label: 'position: sticky', query: '(position: sticky)' },
+  { label: 'clamp() 流体尺寸', query: '(width: clamp(1px, 2vw, 3px))' },
+  { label: ':has() 选择器', query: 'selector(:has(*))' },
+  { label: 'CSS 嵌套', query: 'selector(&)' },
+  { label: 'color-mix()', query: '(color: color-mix(in srgb, red, blue))' },
+  { label: 'oklch() 颜色', query: '(color: oklch(0.5 0.1 20))' },
+  { label: 'text-wrap: balance', query: '(text-wrap: balance)' },
+];
+
+interface DiagState {
+  swSupported: boolean;
+  swControlled: boolean;
+  cacheCount: number;
+  cacheEntries: number;
+  cssCount: number;
+  jsCount: number;
+  cssMissing: string[];
+  jsMissing: string[];
+  cssSupport: Record<string, boolean>;
+  https: boolean;
+  standalone: boolean;
+  userAgent: string;
+}
+
+const EMPTY: DiagState = {
+  swSupported: false,
+  swControlled: false,
+  cacheCount: 0,
+  cacheEntries: 0,
+  cssCount: 0,
+  jsCount: 0,
+  cssMissing: [],
+  jsMissing: [],
+  cssSupport: {},
+  https: false,
+  standalone: false,
+  userAgent: '',
+};
 
 export default function PWADebug() {
-  const [debugInfo, setDebugInfo] = useState<{
-    manifest: object | null | { error: string };
-    serviceWorker: object | null;
-    https: boolean;
-    standalone: boolean;
-    installable: boolean;
-    installPromptSupported?: boolean;
-  }>({
-    manifest: null,
-    serviceWorker: null,
-    https: false,
-    standalone: false,
-    installable: false,
-  });
+  const [state, setState] = useState<DiagState>(EMPTY);
+  const [checking, setChecking] = useState(true);
+  const [cleaning, setCleaning] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    const checkPWA = async () => {
-      const info: {
-        manifest?: object | null | { error: string };
-        serviceWorker?: object | null;
-        https?: boolean;
-        standalone?: boolean;
-        installable?: boolean;
-        installPromptSupported?: boolean;
-      } = {};
+  const collect = useCallback(async () => {
+    setChecking(true);
+    setMessage(null);
 
-      // 检查 HTTPS
-      info.https = window.location.protocol === 'https:' || window.location.hostname === 'localhost';
+    const next: DiagState = { ...EMPTY, userAgent: navigator.userAgent };
 
-      // 检查 Service Worker
-      if ('serviceWorker' in navigator) {
-        try {
-          const registrations = await navigator.serviceWorker.getRegistrations();
-          info.serviceWorker = {
-            supported: true,
-            registrations: registrations.length,
-            active: registrations.some(reg => reg.active),
-          };
-        } catch (e) {
-          info.serviceWorker = { error: e instanceof Error ? e.message : 'Unknown error' };
-        }
-      } else {
-        info.serviceWorker = { supported: false };
+    // CSS 能力检测
+    const support: Record<string, boolean> = {};
+    for (const feature of CSS_FEATURES) {
+      try {
+        support[feature.label] =
+          typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+            ? CSS.supports(feature.query)
+            : false;
+      } catch {
+        support[feature.label] = false;
       }
+    }
+    next.cssSupport = support;
 
-      // 检查 manifest
-      const manifestLink = document.querySelector('link[rel="manifest"]');
-      if (manifestLink) {
-        try {
-          const response = await fetch(manifestLink.getAttribute('href') || '');
-          const manifest = await response.json();
-          info.manifest = manifest;
-        } catch (e) {
-          info.manifest = { error: e instanceof Error ? e.message : 'Unknown error' };
-        }
-      } else {
-        info.manifest = { error: 'No manifest link found' };
+    // Service Worker
+    if ('serviceWorker' in navigator) {
+      next.swSupported = true;
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        next.swControlled = regs.some((r) => r.active) || !!navigator.serviceWorker.controller;
+      } catch {
+        next.swControlled = false;
       }
+    }
 
-      // 检查是否独立模式
-      info.standalone = window.matchMedia('(display-mode: standalone)').matches;
+    // 缓存
+    if ('caches' in window) {
+      try {
+        const keys = await caches.keys();
+        next.cacheCount = keys.length;
+        let entries = 0;
+        for (const key of keys) {
+          const cache = await caches.open(key);
+          const reqs = await cache.keys();
+          entries += reqs.length;
+        }
+        next.cacheEntries = entries;
+      } catch {
+        next.cacheCount = 0;
+      }
+    }
 
-      // 检查 beforeinstallprompt
-      info.installPromptSupported = 'onbeforeinstallprompt' in window;
+    // 页面里引用的静态资源，检查是否真的加载成功
+    const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+    const statics = resources.filter((r) => r.name.includes('/_next/static/'));
+    next.cssCount = statics.filter((r) => r.name.includes('.css')).length;
+    next.jsCount = statics.filter((r) => r.name.includes('.js')).length;
 
-      setDebugInfo({
-        manifest: info.manifest || null,
-        serviceWorker: info.serviceWorker || null,
-        https: info.https || false,
-        standalone: info.standalone || false,
-        installable: info.installable || false,
-        installPromptSupported: info.installPromptSupported,
-      });
-    };
+    const failed = new Set<string>();
+    document.querySelectorAll('link[rel="stylesheet"], script[src]').forEach((el) => {
+      // noModule 的脚本在现代浏览器里本来就不执行，没有资源计时记录，不能算失败
+      if (el instanceof HTMLScriptElement && el.noModule) return;
+      const href = (el as HTMLLinkElement).href || (el as HTMLScriptElement).src;
+      if (!href || !href.includes('/_next/static/')) return;
+      const matched = statics.find((r) => r.name === href);
+      if (!matched || (matched.transferSize === 0 && matched.decodedBodySize === 0)) {
+        failed.add(href.split('/_next/static/')[1]?.split('/').pop() || href);
+      }
+    });
+    const failedList = [...failed];
+    next.cssMissing = failedList.filter((f) => f.endsWith('.css'));
+    next.jsMissing = failedList.filter((f) => f.endsWith('.js'));
 
-    checkPWA();
+    next.https = location.protocol === 'https:' || location.hostname === 'localhost';
+    next.standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as unknown as { standalone?: boolean }).standalone === true;
+
+    setState(next);
+    setChecking(false);
   }, []);
 
+  useEffect(() => {
+    void collect();
+  }, [collect]);
+
+  const copyJson = async () => {
+    const payload = JSON.stringify({ ...state, checkedAt: new Date().toISOString() }, null, 2);
+    try {
+      await navigator.clipboard.writeText(payload);
+      setMessage('诊断信息已复制');
+    } catch {
+      setMessage('浏览器拒绝复制，请手动选中下方内容');
+    }
+  };
+
+  /** 清掉旧缓存并注销 Service Worker，然后重新加载 */
+  const clearCache = async () => {
+    setCleaning(true);
+    setMessage('正在清理旧缓存并注销 Service Worker…');
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      setMessage('清理完成，正在重新加载…');
+      window.location.reload();
+    } catch (e) {
+      setCleaning(false);
+      setConfirming(false);
+      setMessage(`清理失败：${e instanceof Error ? e.message : '未知错误'}`);
+    }
+  };
+
+  const unsupported = Object.entries(state.cssSupport).filter(([, ok]) => !ok).map(([label]) => label);
+
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-8">
-      <div className="max-w-4xl mx-auto">
-        <h1 className="text-3xl font-bold mb-8">PWA 调试信息</h1>
-        
-        <div className="space-y-6">
-          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 shadow">
-            <h2 className="text-xl font-semibold mb-4">基本检查</h2>
-            <ul className="space-y-2">
-              <li className="flex items-center gap-2">
-                <span className={`w-4 h-4 rounded-full ${debugInfo.https ? 'bg-green-500' : 'bg-red-500'}`}></span>
-                HTTPS: {debugInfo.https ? '是' : '否'} ({typeof window !== 'undefined' ? window.location.protocol : 'N/A'})
-              </li>
-              <li className="flex items-center gap-2">
-                <span className={`w-4 h-4 rounded-full ${debugInfo.serviceWorker ? 'bg-green-500' : 'bg-red-500'}`}></span>
-                Service Worker: {JSON.stringify(debugInfo.serviceWorker, null, 2)}
-              </li>
-              <li className="flex items-center gap-2">
-                <span className={`w-4 h-4 rounded-full ${debugInfo.standalone ? 'bg-green-500' : 'bg-gray-400'}`}></span>
-                独立模式: {debugInfo.standalone ? '是' : '否'}
-              </li>
-              <li className="flex items-center gap-2">
-                <span className={`w-4 h-4 rounded-full ${debugInfo.installPromptSupported ? 'bg-green-500' : 'bg-red-500'}`}></span>
-                安装提示支持: {debugInfo.installPromptSupported ? '支持' : '不支持'}
-              </li>
-            </ul>
-          </div>
+    <div className="min-h-screen bg-gray-50 px-4 py-6 text-gray-900 dark:bg-gray-950 dark:text-gray-100 sm:px-6">
+      <div className="mx-auto w-full max-w-3xl space-y-4">
+        <header className="flex flex-wrap items-center gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
+          <h1 className="text-xl font-semibold">浏览器兼容与缓存诊断</h1>
+          <button
+            type="button"
+            onClick={() => void collect()}
+            disabled={checking}
+            className="ml-auto rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 transition hover:border-pink-300 hover:text-pink-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
+          >
+            {checking ? '正在收集…' : '刷新诊断'}
+          </button>
+        </header>
 
-          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 shadow">
-            <h2 className="text-xl font-semibold mb-4">Manifest 信息</h2>
-            <pre className="bg-gray-100 dark:bg-gray-900 p-4 rounded overflow-auto">
-              {JSON.stringify(debugInfo.manifest, null, 2)}
-            </pre>
-          </div>
+        {/* 关键 CSS 能力 */}
+        <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          <h2 className="text-sm font-semibold">关键 CSS 能力</h2>
+          {checking ? (
+            <p className="mt-2 text-xs text-gray-500">检查中…</p>
+          ) : unsupported.length === 0 ? (
+            <p className="mt-2 text-xs text-green-600 dark:text-green-400">全部支持</p>
+          ) : (
+            <>
+              <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">存在不支持项</p>
+              <ul className="mt-1 space-y-0.5 text-[11px] text-gray-500">
+                {unsupported.map((label) => (
+                  <li key={label}>· {label}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
 
-          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 shadow">
-            <h2 className="text-xl font-semibold mb-4">手动安装方法</h2>
-            <div className="space-y-2 text-gray-600 dark:text-gray-300">
-              <p><strong>iOS Safari:</strong></p>
-              <ol className="list-decimal list-inside ml-4">
-                <li>点击分享按钮（方框带向上箭头）</li>
-                <li>选择&ldquo;添加到主屏幕&rdquo;</li>
-                <li>点击&ldquo;添加&rdquo;</li>
-              </ol>
-              
-              <p className="mt-4"><strong>Android Chrome/Edge:</strong></p>
-              <ol className="list-decimal list-inside ml-4">
-                <li>点击菜单（三个点）</li>
-                <li>选择&ldquo;添加到主屏幕&rdquo;或&ldquo;安装应用&rdquo;</li>
-                <li>点击&ldquo;添加&rdquo;或&ldquo;安装&rdquo;</li>
-              </ol>
+        {/* 环境状态 */}
+        <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          <h2 className="text-sm font-semibold">当前环境</h2>
+          <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
+            <div className="flex justify-between gap-3">
+              <dt className="text-gray-500">Service Worker 支持：</dt>
+              <dd className="font-medium">{state.swSupported ? '是' : '否'}</dd>
             </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-gray-500">当前页面受 SW 控制：</dt>
+              <dd className="font-medium">{state.swControlled ? '是' : '否'}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-gray-500">缓存数量：</dt>
+              <dd className="font-medium">
+                {state.cacheCount} 个缓存 / {state.cacheEntries} 条资源
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-gray-500">CSS / JS 资源数量：</dt>
+              <dd className="font-medium">
+                {state.cssCount} / {state.jsCount}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-gray-500">HTTPS：</dt>
+              <dd className="font-medium">{state.https ? '是' : '否'}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-gray-500">独立窗口运行：</dt>
+              <dd className="font-medium">{state.standalone ? '是' : '否'}</dd>
+            </div>
+          </dl>
+
+          {(state.cssMissing.length > 0 || state.jsMissing.length > 0) && (
+            <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[11px] text-red-600 dark:bg-red-950/40 dark:text-red-400">
+              有资源没加载成功：{[...state.cssMissing, ...state.jsMissing].join('、')}
+              ，建议清理旧缓存后刷新。
+            </p>
+          )}
+        </section>
+
+        {/* 操作 */}
+        <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          <h2 className="text-sm font-semibold">操作</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void collect()}
+              disabled={checking}
+              className="rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 transition hover:border-pink-300 hover:text-pink-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-200"
+            >
+              {checking ? '处理中…' : '刷新诊断'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyJson()}
+              className="rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+            >
+              一键复制诊断 JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              disabled={cleaning}
+              className="rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white transition hover:bg-gray-700 disabled:opacity-50 dark:bg-white dark:text-gray-900"
+            >
+              清除站点旧缓存并刷新
+            </button>
           </div>
-        </div>
+
+          {confirming && (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+              <p>
+                将注销本站的 Service Worker 并清空它的缓存，然后重新加载页面。
+                你的本地作品（未导出的图纸）不会被删除。
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void clearCache()}
+                  className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white"
+                >
+                  确认清理并刷新
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirming(false)}
+                  className="rounded-lg border border-amber-300 px-3 py-1.5 text-xs"
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          )}
+
+          {message && (
+            <p className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+              {message}
+            </p>
+          )}
+        </section>
+
+        <details className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          <summary className="cursor-pointer text-sm font-semibold">诊断 JSON</summary>
+          <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-gray-50 p-3 text-[11px] leading-relaxed text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+            {JSON.stringify({ ...state, checkedAt: new Date().toISOString() }, null, 2)}
+          </pre>
+        </details>
+
+        <p className="pb-6 text-[11px] text-gray-400">
+          如果清理缓存后仍然异常，请把上面的诊断 JSON 发给我们，能省很多来回。
+        </p>
       </div>
     </div>
   );

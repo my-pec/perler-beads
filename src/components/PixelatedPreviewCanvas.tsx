@@ -3,6 +3,16 @@
 import React, { useRef, useEffect, TouchEvent, MouseEvent, useState } from 'react';
 import { MappedPixel } from '../utils/pixelation';
 import { computeCanvasPixelSize } from '../utils/canvasOps';
+import {
+  backdropFill,
+  drawMaterial,
+  drawProjection,
+  drawShadow,
+  MIN_DETAIL_SIZE,
+  type BeadMaterial,
+  type BeadProjection,
+  type PreviewBackdrop,
+} from '../utils/beadRender';
 
 interface PixelatedPreviewCanvasProps {
   mappedPixelData: MappedPixel[][] | null;
@@ -23,6 +33,21 @@ interface PixelatedPreviewCanvasProps {
   renderMode?: 'grid' | 'preview' | 'beads';
   /** 额外样式，例如主体图层隐藏时的透明度 */
   className?: string;
+  /** 预览模式的豆子材质（只对 preview 生效） */
+  material?: BeadMaterial;
+  /** 预览模式的投影（方向 + 距离，只对 preview 生效） */
+  projection?: BeadProjection;
+  /** 预览背景 */
+  backdrop?: PreviewBackdrop;
+  /** 拼豆模式：已摆放的格子（键为 "i,j"） */
+  placedCells?: Set<string>;
+  /** 拼豆模式：引导要高亮的色号 */
+  guideColorKey?: string | null;
+  /** 拼豆模式：每 N 格画一条分割线 */
+  showSectionLines?: boolean;
+  sectionInterval?: number;
+  /** 编辑工具的拖拽事件（画笔连续上色 / 直线 / 矩形 / 选区） */
+  onDragEvent?: (phase: 'start' | 'move' | 'end', clientX: number, clientY: number) => void;
 }
 
 // 绘制像素化画布的函数
@@ -32,7 +57,14 @@ const drawPixelatedCanvas = (
   dims: { N: number; M: number } | null,
   highlightColorKey?: string | null,
   isHighlighting?: boolean,
-  renderMode: 'grid' | 'preview' | 'beads' = 'grid'
+  renderMode: 'grid' | 'preview' | 'beads' = 'grid',
+  material: BeadMaterial = 'matte',
+  projection?: BeadProjection,
+  backdrop: PreviewBackdrop = 'light',
+  placedCells?: Set<string>,
+  guideColorKey?: string | null,
+  showSectionLines: boolean = false,
+  sectionInterval: number = 10
 ) => {
   if (!canvas || !dims || !dataToDraw) {
     console.warn("drawPixelatedCanvas: Missing required parameters");
@@ -61,6 +93,25 @@ const drawPixelatedCanvas = (
   pixelatedCtx.clearRect(0, 0, outputWidth, outputHeight);
   pixelatedCtx.lineWidth = 0.5; // Keep line width thin
 
+  // 预览模式：先铺背景（棋盘格要画格线）
+  if (renderMode === 'preview') {
+    pixelatedCtx.fillStyle = backdropFill(backdrop, isDarkMode);
+    pixelatedCtx.fillRect(0, 0, outputWidth, outputHeight);
+    if (backdrop === 'checker') {
+      const size = Math.max(8, Math.min(outputWidth, outputHeight) / 24);
+      pixelatedCtx.fillStyle = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+      for (let y = 0; y < outputHeight; y += size) {
+        for (let x = 0; x < outputWidth; x += size) {
+          if (((x / size) | 0) % 2 === ((y / size) | 0) % 2) continue;
+          pixelatedCtx.fillRect(x, y, size, size);
+        }
+      }
+    }
+  }
+
+  // 材质/阴影只在格子够大时绘制，否则性能吃不消
+  const detailLevel = Math.min(cellWidthOutput, cellHeightOutput) >= MIN_DETAIL_SIZE;
+
   for (let j = 0; j < M; j++) {
     for (let i = 0; i < N; i++) {
       const cellData = dataToDraw[j]?.[i];
@@ -71,30 +122,66 @@ const drawPixelatedCanvas = (
 
       // Fill cell color using mode-specific background for external cells
       if (cellData.isExternal) {
-        pixelatedCtx.fillStyle = externalBackgroundColor;
-        // 预览模式没有网格线遮挡，多填 0.6px 避免小数坐标留下横向缝隙
-        pixelatedCtx.fillRect(drawX, drawY, cellWidthOutput + (renderMode === 'preview' ? 0.6 : 0), cellHeightOutput + (renderMode === 'preview' ? 0.6 : 0));
+        if (renderMode !== 'preview') {
+          pixelatedCtx.fillStyle = externalBackgroundColor;
+          pixelatedCtx.fillRect(drawX, drawY, cellWidthOutput, cellHeightOutput);
+        }
+        // 预览模式：图片以外的区域留出背景（白底/深底/棋盘格），别用灰色盖住
       } else if (renderMode === 'beads') {
         // 圆珠示意：留出珠间距，画带高光的圆
         const cx = drawX + cellWidthOutput / 2;
         const cy = drawY + cellHeightOutput / 2;
         const radius = Math.min(cellWidthOutput, cellHeightOutput) * 0.34;
+        const isPlaced = placedCells?.has(`${i},${j}`) ?? false;
+        const isGuide = !!guideColorKey && cellData.key === guideColorKey && !isPlaced;
+
         pixelatedCtx.beginPath();
         pixelatedCtx.arc(cx, cy, radius, 0, Math.PI * 2);
-        pixelatedCtx.fillStyle = cellData.color;
-        pixelatedCtx.fill();
-        pixelatedCtx.lineWidth = Math.max(0.4, radius * 0.12);
-        pixelatedCtx.strokeStyle = 'rgba(0,0,0,0.18)';
-        pixelatedCtx.stroke();
-        if (radius > 2.5) {
-          pixelatedCtx.beginPath();
-          pixelatedCtx.arc(cx - radius * 0.28, cy - radius * 0.3, radius * 0.3, 0, Math.PI * 2);
-          pixelatedCtx.fillStyle = 'rgba(255,255,255,0.35)';
+        if (isPlaced) {
+          // 已摆放：淡一点 + 打勾
+          pixelatedCtx.globalAlpha = 0.35;
+          pixelatedCtx.fillStyle = cellData.color;
           pixelatedCtx.fill();
+          pixelatedCtx.globalAlpha = 1;
+          if (radius > 3) {
+            pixelatedCtx.strokeStyle = 'rgba(20,20,20,0.75)';
+            pixelatedCtx.lineWidth = Math.max(0.8, radius * 0.22);
+            pixelatedCtx.beginPath();
+            pixelatedCtx.moveTo(cx - radius * 0.42, cy);
+            pixelatedCtx.lineTo(cx - radius * 0.08, cy + radius * 0.34);
+            pixelatedCtx.lineTo(cx + radius * 0.45, cy - radius * 0.36);
+            pixelatedCtx.stroke();
+          }
+        } else {
+          pixelatedCtx.fillStyle = cellData.color;
+          pixelatedCtx.fill();
+          if (isGuide) {
+            // 引导：当前该摆的颜色加一圈白环
+            pixelatedCtx.lineWidth = Math.max(1, radius * 0.24);
+            pixelatedCtx.strokeStyle = 'rgba(255,255,255,0.95)';
+            pixelatedCtx.stroke();
+          } else {
+            pixelatedCtx.lineWidth = Math.max(0.4, radius * 0.12);
+            pixelatedCtx.strokeStyle = 'rgba(0,0,0,0.18)';
+            pixelatedCtx.stroke();
+            if (radius > 2.5) {
+              pixelatedCtx.beginPath();
+              pixelatedCtx.arc(cx - radius * 0.28, cy - radius * 0.3, radius * 0.3, 0, Math.PI * 2);
+              pixelatedCtx.fillStyle = 'rgba(255,255,255,0.35)';
+              pixelatedCtx.fill();
+            }
+          }
         }
       } else {
+        // 预览模式：画珠子和立体感/材质（投影已在整块图案下面画好）
         pixelatedCtx.fillStyle = cellData.color;
         pixelatedCtx.fillRect(drawX, drawY, cellWidthOutput + (renderMode === 'preview' ? 0.6 : 0), cellHeightOutput + (renderMode === 'preview' ? 0.6 : 0));
+        if (renderMode === 'preview' && detailLevel) {
+          drawShadow(pixelatedCtx, 'emboss', drawX, drawY, cellWidthOutput, cellHeightOutput);
+          drawMaterial(pixelatedCtx, material, drawX, drawY, cellWidthOutput, cellHeightOutput, i, j);
+          // 方向投影叠在珠子上，做出迎光/背光的立体感
+          drawProjection(pixelatedCtx, projection, drawX, drawY, cellWidthOutput, cellHeightOutput);
+        }
       }
 
       // 如果正在高亮且当前单元格不是目标颜色，添加半透明黑色蒙版
@@ -123,6 +210,28 @@ const drawPixelatedCanvas = (
       }
     }
   }
+
+  // 拼豆模式：每 N 格画一条明显的分割线，方便按块施工
+  if (renderMode === 'beads' && showSectionLines && sectionInterval > 0) {
+    pixelatedCtx.save();
+    pixelatedCtx.strokeStyle = isDarkMode ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.25)';
+    pixelatedCtx.lineWidth = 1;
+    for (let i = sectionInterval; i < N; i += sectionInterval) {
+      const x = i * cellWidthOutput;
+      pixelatedCtx.beginPath();
+      pixelatedCtx.moveTo(x, 0);
+      pixelatedCtx.lineTo(x, outputHeight);
+      pixelatedCtx.stroke();
+    }
+    for (let j = sectionInterval; j < M; j += sectionInterval) {
+      const y = j * cellHeightOutput;
+      pixelatedCtx.beginPath();
+      pixelatedCtx.moveTo(0, y);
+      pixelatedCtx.lineTo(outputWidth, y);
+      pixelatedCtx.stroke();
+    }
+    pixelatedCtx.restore();
+  }
 };
 
 const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
@@ -135,6 +244,14 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
   onHighlightComplete,
   renderMode = 'grid',
   className = '',
+  material = 'matte',
+  projection,
+  backdrop = 'light',
+  placedCells,
+  guideColorKey = null,
+  showSectionLines = false,
+  sectionInterval = 10,
+  onDragEvent,
 }) => {
   const [darkModeState, setDarkModeState] = useState<boolean | null>(null);
   const touchStartPosRef = useRef<{ x: number; y: number; pageX: number; pageY: number } | null>(null);
@@ -183,9 +300,9 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
     // Ensure darkModeState is not null before drawing
     if (mappedPixelData && gridDimensions && canvasRef.current && darkModeState !== null) {
       console.log(`Redrawing canvas, dark mode: ${darkModeState}`); // Log redraw trigger
-      drawPixelatedCanvas(mappedPixelData, canvasRef.current, gridDimensions, highlightColorKey, isHighlighting, renderMode);
+      drawPixelatedCanvas(mappedPixelData, canvasRef.current, gridDimensions, highlightColorKey, isHighlighting, renderMode, material, projection, backdrop, placedCells, guideColorKey, showSectionLines, sectionInterval);
     }
-  }, [mappedPixelData, gridDimensions, canvasRef, darkModeState, highlightColorKey, isHighlighting, renderMode]); // Add darkModeState dependency
+  }, [mappedPixelData, gridDimensions, canvasRef, darkModeState, highlightColorKey, isHighlighting, renderMode, material, projection, backdrop, placedCells, guideColorKey, showSectionLines, sectionInterval]); // Add darkModeState dependency
 
   // 处理高亮效果
   useEffect(() => {
@@ -202,9 +319,29 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
   }, [highlightColorKey, mappedPixelData, gridDimensions, onHighlightComplete]);
 
   // --- 鼠标事件处理 ---
-  
+
+  // 拖拽（编辑工具用）：按下 → 移动 → 抬起
+  const isMouseDownRef = useRef(false);
+
+  const handleMouseDown = (event: MouseEvent<HTMLCanvasElement>) => {
+    if (!onDragEvent) return;
+    isMouseDownRef.current = true;
+    onDragEvent('start', event.clientX, event.clientY);
+  };
+
+  const handleMouseUp = (event: MouseEvent<HTMLCanvasElement>) => {
+    if (!onDragEvent || !isMouseDownRef.current) return;
+    isMouseDownRef.current = false;
+    onDragEvent('end', event.clientX, event.clientY);
+  };
+
   // 鼠标移动时显示提示
   const handleMouseMove = (event: MouseEvent<HTMLCanvasElement>) => {
+    // 拖拽中：交给编辑工具处理（连续上色 / 画形状 / 框选）
+    if (isMouseDownRef.current && onDragEvent) {
+      onDragEvent('move', event.clientX, event.clientY);
+      return;
+    }
     // 只有在非手动模式下才通过mousemove显示tooltip，避免干扰手动上色
     if (!isManualColoringMode) {
         onInteraction(event.clientX, event.clientY, event.pageX, event.pageY, false);
@@ -212,17 +349,22 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
   };
 
   // 鼠标离开时隐藏提示
-  const handleMouseLeave = () => {
+  const handleMouseLeave = (event: MouseEvent<HTMLCanvasElement>) => {
+    if (isMouseDownRef.current && onDragEvent) {
+      isMouseDownRef.current = false;
+      onDragEvent('end', event.clientX, event.clientY);
+    }
     // 鼠标离开时总是隐藏tooltip
     onInteraction(0, 0, 0, 0, false, true);
   };
 
-  // 鼠标点击处理（用于手动上色模式）
+  // 鼠标点击处理（手动上色模式上色 / 拼豆模式标记摆放）
   const handleClick = (event: MouseEvent<HTMLCanvasElement>) => {
-    // 鼠标点击行为保持不变：
     // 手动模式下：上色
-    // 非手动模式下：切换tooltip
-    onInteraction(event.clientX, event.clientY, event.pageX, event.pageY, isManualColoringMode);
+    // 拼豆模式下：标记「已摆放 / 取消摆放」
+    // 其余模式：切换tooltip
+    const isActionClick = isManualColoringMode || renderMode === 'beads';
+    onInteraction(event.clientX, event.clientY, event.pageX, event.pageY, isActionClick);
   };
 
   // --- 触摸事件处理 ---
@@ -240,21 +382,26 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
     };
     touchMovedRef.current = false;
 
+    // 触摸也走同一套拖拽事件（移动端主要用这个）
+    if (onDragEvent) {
+      onDragEvent('start', touch.clientX, touch.clientY);
+    }
+
     // 在非手动模式下，触摸开始时仍然可以立即显示/切换tooltip，提供即时反馈
     if (!isManualColoringMode) {
         onInteraction(touch.clientX, touch.clientY, touch.pageX, touch.pageY, false);
     }
     // 注意：此处不再触发手动上色 (isClick: true)
   };
-  
+
   // 触摸移动时检测是否需要隐藏提示
   const handleTouchMove = (event: TouchEvent<HTMLCanvasElement>) => {
     const touch = event.touches[0];
     if (!touch || !touchStartPosRef.current) return;
-    
+
     const dx = Math.abs(touch.clientX - touchStartPosRef.current.x);
     const dy = Math.abs(touch.clientY - touchStartPosRef.current.y);
-    
+
     // 如果移动超过阈值，则标记为已移动，并隐藏tooltip
     // 增加一个稍大的阈值，以更好地区分点击和微小的手指抖动/滑动意图
     if (!touchMovedRef.current && (dx > 10 || dy > 10)) {
@@ -262,13 +409,21 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
       // 一旦确定是移动，就隐藏tooltip
       onInteraction(0, 0, 0, 0, false, true);
     }
+
+    if (onDragEvent) {
+      onDragEvent('move', touch.clientX, touch.clientY);
+    }
   };
-  
+
   // 触摸结束时不再自动隐藏提示框
-  const handleTouchEnd = () => {
-    // 检查是否是手动模式，并且触摸没有移动（判定为点击）
-    if (isManualColoringMode && !touchMovedRef.current && touchStartPosRef.current) {
-      // 使用触摸开始时的坐标来执行上色操作
+  const handleTouchEnd = (event: TouchEvent<HTMLCanvasElement>) => {
+    const touch = event.changedTouches?.[0];
+    if (onDragEvent && touch) {
+      onDragEvent('end', touch.clientX, touch.clientY);
+    }
+    // 检查是否是手动模式或拼豆模式，并且触摸没有移动（判定为点击）
+    if ((isManualColoringMode || renderMode === 'beads') && !touchMovedRef.current && touchStartPosRef.current) {
+      // 使用触摸开始时的坐标来执行上色 / 标记摆放操作
       const { x, y, pageX, pageY } = touchStartPosRef.current;
       onInteraction(x, y, pageX, pageY, true); // isClick: true 表示执行上色
     }
@@ -283,7 +438,9 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
   return (
     <canvas
       ref={canvasRef}
+      onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
       onMouseLeave={handleMouseLeave}
       onClick={handleClick}
       onTouchStart={handleTouchStart}

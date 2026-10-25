@@ -23,6 +23,8 @@ interface LayersCardProps {
   onToggleReferenceLocked: (id: string) => void;
   onDuplicateReference: (id: string) => void;
   onRemoveReference: (id: string) => void;
+  /** 图层上移 / 下移 */
+  onMoveReference: (id: string, direction: 'up' | 'down') => void;
   onReferenceOpacityChange: (id: string, opacity: number) => void;
 }
 
@@ -95,6 +97,18 @@ const PlusIcon = () => (
   </svg>
 );
 
+const ArrowUpIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M12 19V5M5 12l7-7 7 7" />
+  </svg>
+);
+
+const ArrowDownIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M19 12l-7 7-7-7" />
+  </svg>
+);
+
 export default function LayersCard({
   mainSize,
   mainVisible,
@@ -107,6 +121,7 @@ export default function LayersCard({
   onToggleReferenceLocked,
   onDuplicateReference,
   onRemoveReference,
+  onMoveReference,
   onReferenceOpacityChange,
 }: LayersCardProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -174,6 +189,20 @@ export default function LayersCard({
               </IconButton>
               <IconButton label="复制参考图" onClick={() => onDuplicateReference(layer.id)}>
                 <CopyIcon />
+              </IconButton>
+              <IconButton
+                label="上移参考图"
+                onClick={() => onMoveReference(layer.id, 'up')}
+                disabled={referenceLayers.indexOf(layer) === referenceLayers.length - 1}
+              >
+                <ArrowUpIcon />
+              </IconButton>
+              <IconButton
+                label="下移参考图"
+                onClick={() => onMoveReference(layer.id, 'down')}
+                disabled={referenceLayers.indexOf(layer) === 0}
+              >
+                <ArrowDownIcon />
               </IconButton>
               <IconButton
                 label="删除参考图"

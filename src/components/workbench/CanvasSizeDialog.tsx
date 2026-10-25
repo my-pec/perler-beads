@@ -8,6 +8,8 @@ interface CanvasSizeDialogProps {
   current: { N: number; M: number } | null;
   onClose: () => void;
   onApply: (width: number, height: number, anchor: number) => void;
+  /** 框选裁剪画布（保留框内区域） */
+  onStartCrop?: () => void;
 }
 
 const ANCHOR_LABELS = [
@@ -27,6 +29,7 @@ export default function CanvasSizeDialog({
   current,
   onClose,
   onApply,
+  onStartCrop,
 }: CanvasSizeDialogProps) {
   const [widthInput, setWidthInput] = useState('29');
   const [heightInput, setHeightInput] = useState('29');
@@ -159,6 +162,16 @@ export default function CanvasSizeDialog({
             <p className="text-[11px] text-red-500">
               宽高需为 {MIN_CANVAS_SIDE}–{MAX_CANVAS_SIDE} 之间的整数
             </p>
+          )}
+
+          {onStartCrop && (
+            <button
+              type="button"
+              onClick={onStartCrop}
+              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
+            >
+              框选裁剪画布（只保留选中的区域）
+            </button>
           )}
         </div>
 

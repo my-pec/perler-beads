@@ -20,6 +20,12 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'private', label: '私密' },
 ];
 
+/** 作品编号：项目 id 形如 prj_xxx，取后 6 位当展示编号 */
+function workNumber(id: string): string {
+  const tail = (id.split('_').pop() || id).replace(/[^0-9a-zA-Z]/g, '');
+  return tail.slice(-6).toUpperCase();
+}
+
 export default function GalleryPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [items, setItems] = useState<GalleryItem[]>([]);
@@ -158,9 +164,10 @@ export default function GalleryPage() {
           <>
             <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {items.map((item) => (
-                <article
+                <Link
                   key={item.id}
-                  className="group overflow-hidden rounded-xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:border-pink-200 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900/60 dark:hover:border-pink-500/40"
+                  href={`/gallery/detail?id=${encodeURIComponent(item.id)}`}
+                  className="group block overflow-hidden rounded-xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:border-pink-200 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900/60 dark:hover:border-pink-500/40"
                 >
                   <div className="flex h-40 items-center justify-center bg-gray-50 p-2 dark:bg-gray-900">
                     <ProjectPreview preview={item.preview} className="h-full w-full object-contain" />
@@ -170,30 +177,18 @@ export default function GalleryPage() {
                       <p className="truncate text-xs font-medium" title={item.name}>
                         {item.name}
                       </p>
-                      <span
-                        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] ${
-                          item.isPublic
-                            ? 'bg-green-50 text-green-600 dark:bg-green-950/30 dark:text-green-400'
-                            : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
-                        }`}
-                      >
-                        {item.isPublic ? '公开' : '私密'}
-                      </span>
+                      {!item.isPublic && (
+                        <span className="shrink-0 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                          私密
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-[11px] text-gray-400 dark:text-gray-500">
-                      #{item.shareCode || item.id.slice(-6).toUpperCase()} ·{' '}
+                      #{workNumber(item.id)} ·{' '}
                       {item.gridSize ? item.gridSize.replace('x', '×') : '—'} · {item.colorCount} 色
                     </p>
-                    <div className="mt-2 flex gap-1.5">
-                      <Link
-                        href={`/?code=${encodeURIComponent(item.shareCode || '')}`}
-                        className="flex-1 rounded-md bg-gray-100 py-1.5 text-center text-[11px] text-gray-700 transition hover:bg-pink-500 hover:text-white dark:bg-gray-800 dark:text-gray-200"
-                      >
-                        导入到画布
-                      </Link>
-                    </div>
                   </div>
-                </article>
+                </Link>
               ))}
             </div>
 

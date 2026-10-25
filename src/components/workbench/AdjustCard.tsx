@@ -15,6 +15,9 @@ interface AdjustCardProps {
   onUndoBgRemoval: () => void;
   canUndoBg: boolean;
   canRemoveBackground: boolean;
+  /** 打开「编辑图片」弹窗（裁剪 / 格子对齐） */
+  onOpenImageEdit?: () => void;
+  canEditImage?: boolean;
   hint?: string;
 }
 
@@ -33,6 +36,8 @@ export default function AdjustCard({
   onUndoBgRemoval,
   canUndoBg,
   canRemoveBackground,
+  onOpenImageEdit,
+  canEditImage,
   hint,
 }: AdjustCardProps) {
   return (
@@ -138,6 +143,17 @@ export default function AdjustCard({
             回撤上一步
           </button>
         </div>
+
+        {onOpenImageEdit && (
+          <button
+            type="button"
+            onClick={onOpenImageEdit}
+            disabled={!canEditImage}
+            className="h-9 w-full rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+          >
+            编辑图片（裁剪 / 格子对齐）
+          </button>
+        )}
 
         {hint && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-700 dark:bg-amber-900/20 dark:text-amber-200">

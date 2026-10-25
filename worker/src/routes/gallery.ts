@@ -130,8 +130,30 @@ galleryRoutes.get('/', async (c) => {
   return c.json({ items, hasMore, nextCursor, filter });
 });
 
-export const shareRoutes = new Hono<Bindings>();
+/**
+ * 作品详情：画廊卡片点进来看的那一页。
+ * 只公开「已发布且未被隐藏」的作品，私密作品不通过这个接口暴露。
+ */
+galleryRoutes.get('/:id', async (c) => {
+  const id = (c.req.param('id') || '').trim();
+  if (!id) return fail(c, 400, 'invalid_id', '缺少作品 id');
 
+  const row = await c.env.DB.prepare(
+    `SELECT p.id, p.name, p.grid_size, p.palette, p.preview, p.share_code, p.is_public, p.published_at, p.created_at, p.updated_at,
+            u.display_name AS author
+     FROM projects p
+     LEFT JOIN users u ON u.id = p.user_id
+     WHERE p.id = ?1 AND p.is_public = 1 AND p.is_hidden = 0`
+  )
+    .bind(id)
+    .first<GalleryRow & { author: string | null }>();
+
+  if (!row) return fail(c, 404, 'work_not_found', '作品不存在或已下架');
+
+  return c.json({ work: { ...toCard(row), author: row.author || null } });
+});
+
+export const shareRoutes = new Hono<Bindings>();
 shareRoutes.get('/:code', async (c) => {
   // 允许「基础码」与「基础码-口令段」两种形式
   const { code, password } = parseShareInput(c.req.param('code') || '');

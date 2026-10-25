@@ -6,7 +6,7 @@
  *
  * 流程：
  *   1. 备份 next.config.ts，临时开启 output:"export"（静态导出）
- *   2. npm run build  → 产物在 out/
+ *   2. npm run export  → 产物在 out/（静态导出 + 生成 sw.js）
  *   3. 本地起一个静态服务器自检 /、/focus、/sw.js、/manifest.json、/_headers
  *   4. npx wrangler pages deploy out --project-name=<name> --branch=<branch>
  *   5. 无论成功失败，都把 next.config.ts 原样还原
@@ -283,9 +283,12 @@ function printAuthHelp() {
   console.log('▶ 已临时开启 output:"export"');
 
   // 2. 构建
-  console.log('▶ 构建中 (npm run build) ...');
+  console.log('▶ 构建中 (npm run export) ...');
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
-  const build = spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit', shell: true });
+  // 连 .next 一起清掉：服务端模式与静态导出共用同一份 .next 时，
+  // Next 会拿旧 manifest 去解析 /_document，报 PageNotFoundError 直接构建失败。
+  fs.rmSync(path.join(ROOT, '.next'), { recursive: true, force: true });
+  const build = spawnSync('npm', ['run', 'export'], { cwd: ROOT, stdio: 'inherit', shell: true });
   if (build.status !== 0) {
     restoreConfig();
     console.error('✖ 构建失败，已还原 next.config.ts');

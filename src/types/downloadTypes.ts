@@ -1,6 +1,18 @@
 // 下载网格的选项类型定义
 export type DownloadAction = 'pattern' | 'data';
 
+/** 水印样式：平铺（斜向重复铺满）/ 浮雕（居中雕刻感） */
+export type WatermarkType = 'tile' | 'emboss';
+
+export type WatermarkConfig = {
+  /** 是否绘制水印 */
+  enabled: boolean;
+  /** 水印样式 */
+  type: WatermarkType;
+  /** 水印文字 */
+  text: string;
+};
+
 export type GridDownloadOptions = {
   showGrid: boolean;
   gridInterval: number;
@@ -15,4 +27,6 @@ export type GridDownloadOptions = {
   mirrorHorizontal?: boolean;
   /** 是否绘制来源水印；默认 true，兼容旧调用 */
   showWatermark?: boolean;
+  /** 图纸上的可视水印（平铺 / 浮雕 + 自定义文字） */
+  watermark?: WatermarkConfig;
 };

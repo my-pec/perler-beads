@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { DownloadAction, GridDownloadOptions } from '../types/downloadTypes';
+import { DownloadAction, GridDownloadOptions, WatermarkConfig } from '../types/downloadTypes';
+import { MappedPixel } from '../utils/pixelation';
+import {
+  DEFAULT_IRONED_PREVIEW_OPTIONS,
+  IRONED_PREVIEW_MATERIALS,
+  IronedPreviewOptions,
+  downloadIronedPreview,
+} from '../utils/ironedPreview';
 
 // 定义可选的网格线颜色
 const gridLineColorOptions = [
@@ -19,6 +26,15 @@ interface DownloadSettingsModalProps {
   onDownload: (opts?: GridDownloadOptions, action?: DownloadAction) => void;
   /** 已发布到画廊时显示分享码；未发布为 null */
   shareCode?: string | null;
+  /** 打开「作品打卡」弹窗 */
+  onOpenCheckIn: () => void;
+  /** 当前图纸数据（烫豆预览图需要） */
+  patternData?: MappedPixel[][] | null;
+  /** 当前图纸尺寸（烫豆预览图需要） */
+  patternDims?: { N: number; M: number } | null;
+  /** 图纸水印设置（由页面统一持有并记住） */
+  watermark: WatermarkConfig;
+  onWatermarkChange: React.Dispatch<React.SetStateAction<WatermarkConfig>>;
 }
 
 const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
@@ -28,10 +44,20 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
   onOptionsChange,
   onDownload,
   shareCode = null,
+  onOpenCheckIn,
+  patternData = null,
+  patternDims = null,
+  watermark: watermarkConfig,
+  onWatermarkChange: setWatermarkConfig,
 }) => {
   // 将useState移到顶层，不管isOpen是什么值
   const [tempOptions, setTempOptions] = useState<GridDownloadOptions>({...options});
   const [codeCopied, setCodeCopied] = useState(false);
+  // 烫豆预览图（成品图）设置
+  const [previewOptions, setPreviewOptions] = useState<IronedPreviewOptions>({
+    ...DEFAULT_IRONED_PREVIEW_OPTIONS,
+  });
+  const [previewPhase, setPreviewPhase] = useState<'idle' | 'generating' | 'ready' | 'error'>('idle');
 
   // 每次打开时同步最新的持久化选项，避免上次的临时修改残留
   useEffect(() => {
@@ -56,6 +82,7 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
     const nextOptions: GridDownloadOptions = {
       ...tempOptions,
       exportCsv: action === 'data',
+      watermark: watermarkConfig,
     };
     // 更新父组件中的设置状态（虽然下载时不依赖这个更新）
     onOptionsChange(nextOptions);
@@ -289,6 +316,228 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
                 <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
               </label>
             </div>
+
+            {/* 图纸水印：平铺 / 浮雕 + 自定义文字 */}
+            <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+              <div className="flex items-center justify-between">
+                <label className="flex items-center text-sm font-medium text-gray-700 dark:text-gray-300">
+                  添加水印
+                </label>
+                <label className="relative inline-flex cursor-pointer items-center">
+                  <input
+                    type="checkbox"
+                    className="peer sr-only"
+                    checked={watermarkConfig.enabled}
+                    onChange={(e) =>
+                      setWatermarkConfig((prev) => ({ ...prev, enabled: e.target.checked }))
+                    }
+                  />
+                  <span className="h-6 w-11 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white peer-checked:bg-blue-600 dark:bg-gray-700" />
+                </label>
+              </div>
+
+              {watermarkConfig.enabled && (
+                <div className="mt-3 space-y-2.5">
+                  <div>
+                    <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
+                      水印样式
+                    </label>
+                    <div className="mt-1.5 grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          { value: 'tile', label: '平铺', hint: '斜向重复铺满' },
+                          { value: 'emboss', label: '浮雕', hint: '居中雕刻感' },
+                        ] as const
+                      ).map((item) => (
+                        <button
+                          key={item.value}
+                          type="button"
+                          onClick={() => setWatermarkConfig((prev) => ({ ...prev, type: item.value }))}
+                          className={`rounded-lg border px-3 py-2 text-left transition-colors ${
+                            watermarkConfig.type === item.value
+                              ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-300'
+                              : 'border-gray-200 text-gray-700 hover:border-gray-300 dark:border-gray-600 dark:text-gray-200'
+                          }`}
+                        >
+                          <span className="block text-sm font-semibold">{item.label}</span>
+                          <span className="block text-[11px] opacity-70">{item.hint}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="watermarkText"
+                      className="text-xs font-medium text-gray-600 dark:text-gray-300"
+                    >
+                      水印文字
+                    </label>
+                    <input
+                      id="watermarkText"
+                      type="text"
+                      maxLength={40}
+                      value={watermarkConfig.text}
+                      onChange={(e) => setWatermarkConfig((prev) => ({ ...prev, text: e.target.value }))}
+                      placeholder="自定义水印内容，如 @你的昵称"
+                      className="mt-1 h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 烫豆预览图：渲染一张「熨烫成品」效果图 */}
+            <div className="rounded-lg border border-gray-200 dark:border-gray-700 p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  烫豆预览图
+                </label>
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  按材质渲染成品图
+                </span>
+              </div>
+
+              {/* 材质 */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-gray-600 dark:text-gray-300">材质</label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {IRONED_PREVIEW_MATERIALS.map((m) => (
+                    <button
+                      key={m.key}
+                      type="button"
+                      onClick={() => setPreviewOptions((prev) => ({ ...prev, material: m.key }))}
+                      className={`py-1.5 text-xs rounded-lg border transition-colors ${
+                        previewOptions.material === m.key
+                          ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-300'
+                          : 'border-gray-200 text-gray-600 hover:border-gray-300 dark:border-gray-600 dark:text-gray-300'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 熨烫圆边 */}
+              <div className="flex items-center justify-between">
+                <label className="flex items-center text-xs font-medium text-gray-700 dark:text-gray-300">
+                  熨烫圆边
+                </label>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="sr-only peer"
+                    checked={previewOptions.roundedEdge}
+                    onChange={(e) => setPreviewOptions((prev) => ({ ...prev, roundedEdge: e.target.checked }))}
+                  />
+                  <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
+              </div>
+
+              {previewOptions.roundedEdge && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-gray-600 dark:text-gray-300">弧度</label>
+                    <span className="text-xs tabular-nums text-gray-600 dark:text-gray-300">
+                      {Math.round(previewOptions.edgeRadius * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={10}
+                    max={80}
+                    step={5}
+                    value={Math.round(previewOptions.edgeRadius * 100)}
+                    onChange={(e) =>
+                      setPreviewOptions((prev) => ({ ...prev, edgeRadius: Number(e.target.value) / 100 }))
+                    }
+                    className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700"
+                  />
+                </div>
+              )}
+
+              {/* 投影 */}
+              <div className="flex items-center justify-between">
+                <label className="flex items-center text-xs font-medium text-gray-700 dark:text-gray-300">
+                  显示投影
+                </label>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="sr-only peer"
+                    checked={previewOptions.showShadow}
+                    onChange={(e) => setPreviewOptions((prev) => ({ ...prev, showShadow: e.target.checked }))}
+                  />
+                  <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
+              </div>
+
+              {previewOptions.showShadow && (
+                <div className="space-y-2 pl-2 border-l-2 border-gray-200 dark:border-gray-700 ml-1 pt-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-gray-600 dark:text-gray-300">角度</label>
+                      <span className="text-xs tabular-nums text-gray-600 dark:text-gray-300">
+                        {previewOptions.shadowAngle}°
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={360}
+                      step={15}
+                      value={previewOptions.shadowAngle}
+                      onChange={(e) =>
+                        setPreviewOptions((prev) => ({ ...prev, shadowAngle: Number(e.target.value) }))
+                      }
+                      className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-gray-600 dark:text-gray-300">距离</label>
+                      <span className="text-xs tabular-nums text-gray-600 dark:text-gray-300">
+                        {Math.round(previewOptions.shadowDistance * 100)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={2}
+                      max={20}
+                      step={1}
+                      value={Math.round(previewOptions.shadowDistance * 100)}
+                      onChange={(e) =>
+                        setPreviewOptions((prev) => ({ ...prev, shadowDistance: Number(e.target.value) / 100 }))
+                      }
+                      className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={previewPhase === 'generating'}
+                onClick={async () => {
+                  setPreviewPhase('generating');
+                  const result = await downloadIronedPreview(patternData, patternDims, previewOptions);
+                  setPreviewPhase(result === 'error' ? 'error' : 'ready');
+                }}
+                className="w-full py-2 rounded-lg border border-blue-300 text-xs text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-60 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-500/10"
+              >
+                {previewPhase === 'generating' ? '正在生成烫豆预览图…' : '生成并下载预览图'}
+              </button>
+              {previewPhase === 'ready' && (
+                <p className="text-xs text-green-600 dark:text-green-400">
+                  预览图已生成并已下载；没看到文件可再点一次「生成并下载预览图」。
+                </p>
+              )}
+              {previewPhase === 'error' && (
+                <p className="text-xs text-red-600 dark:text-red-400">
+                  烫豆预览图生成失败，请稍后重试。
+                </p>
+              )}
+            </div>
           </div>
           
           <div className="mt-6 flex flex-wrap justify-end gap-2">
@@ -303,6 +552,12 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
               className="px-4 py-2 bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg transition-colors"
             >
               导出源数据
+            </button>
+            <button
+              onClick={onOpenCheckIn}
+              className="px-4 py-2 bg-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg transition-colors"
+            >
+              作品打卡
             </button>
             <button
               onClick={() => handleSave('pattern')}

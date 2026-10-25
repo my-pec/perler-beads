@@ -61,6 +61,16 @@ export function convertPaletteToColorSystem(
 }
 
 // 获取指定色号系统的显示键 - 基于hex值的简化版本
+/** 统计某色号系统里有多少种颜色（按色号去重），用于菜单里显示「色板设置 MARD · 291」 */
+export function countColorsInSystem(colorSystem: ColorSystem): number {
+  const codes = new Set<string>();
+  for (const data of Object.values(typedColorSystemMapping)) {
+    const key = data[colorSystem];
+    if (key) codes.add(key);
+  }
+  return codes.size;
+}
+
 export function getDisplayColorKey(hexValue: string, colorSystem: ColorSystem): string {
   // 对于特殊键（如透明键），直接返回原键
   if (hexValue === 'ERASE' || hexValue.length === 0 || hexValue === '?') {

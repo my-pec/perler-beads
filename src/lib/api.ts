@@ -315,6 +315,15 @@ export function getSharedProject(code: string) {
   );
 }
 
+/** 画廊作品详情（只对公开作品开放） */
+export interface GalleryWork extends GalleryItem {
+  author: string | null;
+}
+
+export function getGalleryWork(id: string) {
+  return request<{ work: GalleryWork }>(`/api/gallery/${encodeURIComponent(id)}`, { auth: false });
+}
+
 export function fetchPlans() {
   return request<{ plans: (PlanLimits & { id: Plan })[] }>('/api/billing/plans', { auth: false });
 }

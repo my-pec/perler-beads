@@ -202,6 +202,71 @@ export function importCsvData(file: File): Promise<{
 }
 
 // 下载图片的主函数
+/**
+ * 在图纸的网格区域上画可视水印。
+ * - tile（平铺）：文字斜向重复铺满整块图纸
+ * - emboss（浮雕）：居中一行，带上亮下暗的雕刻感
+ */
+function drawWatermark(
+  ctx: CanvasRenderingContext2D,
+  watermark: { type: 'tile' | 'emboss'; text: string },
+  area: { x: number; y: number; width: number; height: number },
+  cellSize: number
+): void {
+  const text = (watermark.text || '').trim();
+  if (!text) return;
+
+  ctx.save();
+  // 只在网格区域内画
+  ctx.beginPath();
+  ctx.rect(area.x, area.y, area.width, area.height);
+  ctx.clip();
+
+  if (watermark.type === 'emboss') {
+    const fontSize = Math.max(18, Math.round(area.height * 0.09));
+    ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const cx = area.x + area.width / 2;
+    const cy = area.y + area.height / 2;
+    // 雕刻感：上亮下暗
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillText(text, cx, cy - 1.5);
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
+    ctx.fillText(text, cx, cy + 1.5);
+  } else {
+    const fontSize = Math.max(12, Math.round(cellSize * 0.8));
+    ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.translate(area.x + area.width / 2, area.y + area.height / 2);
+    ctx.rotate(-Math.PI / 6); // 斜向 30°
+    const metrics = ctx.measureText(text);
+    const stepX = Math.max(metrics.width + cellSize * 2, cellSize * 4);
+    const stepY = Math.max(fontSize * 3, cellSize * 3);
+    // 旋转 30° 后，图纸在旋转坐标系里的包围盒（只画这个范围，别画一大圈）
+    const cos = Math.cos(Math.PI / 6);
+    const sin = Math.sin(Math.PI / 6);
+    const boxW = area.width * cos + area.height * sin;
+    const boxH = area.width * sin + area.height * cos;
+    // 白影打底 + 黑色压面：浅色格子看得到黑字，深色格子看得到白影
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    for (let y = -boxH / 2; y <= boxH / 2; y += stepY) {
+      for (let x = -boxW / 2; x <= boxW / 2; x += stepX) {
+        ctx.fillText(text, x + 1.5, y + 1.5);
+      }
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
+    for (let y = -boxH / 2; y <= boxH / 2; y += stepY) {
+      for (let x = -boxW / 2; x <= boxW / 2; x += stepX) {
+        ctx.fillText(text, x, y);
+      }
+    }
+  }
+
+  ctx.restore();
+}
+
 export async function downloadImage({
   mappedPixelData,
   gridDimensions,
@@ -640,6 +705,22 @@ export async function downloadImage({
       N * downloadCellSize, 
       M * downloadCellSize
     );
+
+    // 可视水印：平铺（斜向重复铺满）/ 浮雕（居中雕刻感）
+    const watermarkConfig = options.watermark;
+    if (watermarkConfig && watermarkConfig.enabled !== false && watermarkConfig.text?.trim()) {
+      drawWatermark(
+        ctx,
+        { type: watermarkConfig.type === 'emboss' ? 'emboss' : 'tile', text: watermarkConfig.text },
+        {
+          x: extraLeftMargin + axisLabelSize,
+          y: titleBarHeight + extraTopMargin + axisLabelSize,
+          width: N * downloadCellSize,
+          height: M * downloadCellSize,
+        },
+        downloadCellSize
+      );
+    }
 
     // 副水印：放在网格左上角，简洁版本（可在下载设置里关掉）
     if (options.showWatermark !== false) {

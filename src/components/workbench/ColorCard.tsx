@@ -20,6 +20,10 @@ interface ColorCardProps {
   onRestoreAll: () => void;
   onColorSystemChange: (system: ColorSystem) => void;
   onManagePalette: () => void;
+  /** 打开豆库（库存登记） */
+  onOpenInventory?: () => void;
+  /** 豆库里登记的豆子总数 */
+  inventoryCount?: number;
   customColorCount: number;
   isCustomPalette: boolean;
   sortColorKeys: (a: string, b: string) => number;
@@ -37,6 +41,8 @@ export default function ColorCard({
   onRestoreAll,
   onColorSystemChange,
   onManagePalette,
+  onOpenInventory,
+  inventoryCount = 0,
   customColorCount,
   isCustomPalette,
   sortColorKeys,
@@ -189,6 +195,15 @@ export default function ColorCard({
         >
           管理色板（{customColorCount} 色）
         </button>
+        {onOpenInventory && (
+          <button
+            type="button"
+            onClick={onOpenInventory}
+            className="mt-2 w-full rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 transition-colors hover:border-amber-300 hover:text-amber-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-amber-500/60 dark:hover:text-amber-300"
+          >
+            豆库（{inventoryCount.toLocaleString()} 颗）
+          </button>
+        )}
         {isCustomPalette && (
           <p className="text-center text-[11px] text-blue-500 dark:text-blue-400">当前使用自定义色板</p>
         )}

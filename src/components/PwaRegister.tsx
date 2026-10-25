@@ -8,6 +8,9 @@ import { useEffect } from 'react';
  */
 export default function PwaRegister() {
   useEffect(() => {
+    // 标记「已 hydration」：资源守卫在 8 秒内看不到这个标记就会提示资源没加载完
+    document.documentElement.setAttribute('data-app-hydrated', 'true');
+
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
     if (process.env.NODE_ENV === 'development') return;
 
