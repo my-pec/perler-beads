@@ -43,7 +43,7 @@ export default function ConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-sm rounded-xl bg-white shadow-xl dark:bg-gray-800"
+        className="max-h-[90dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-xl bg-white shadow-xl dark:bg-gray-800"
       >
         <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{title}</h3>

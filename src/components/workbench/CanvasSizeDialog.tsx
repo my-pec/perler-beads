@@ -70,7 +70,7 @@ export default function CanvasSizeDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-xl bg-white shadow-xl dark:bg-gray-800">
+      <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-xl bg-white shadow-xl dark:bg-gray-800">
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">画布尺寸</h3>
           <button

@@ -99,8 +99,8 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
   
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden w-full max-w-md">
-        <div className="p-5">
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden w-full max-w-md max-h-[90dvh] flex flex-col">
+        <div className="p-5 overflow-y-auto overscroll-contain">
           <div className="flex justify-between items-center border-b dark:border-gray-700 pb-3 mb-4">
             <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">下载图纸设置</h3>
             <button 
