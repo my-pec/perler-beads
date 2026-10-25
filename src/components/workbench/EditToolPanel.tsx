@@ -143,7 +143,7 @@ export default function EditToolPanel({
             onClick={onUndo}
             disabled={!canUndo}
             title="撤销（Ctrl+Z）"
-            className="rounded-md border border-gray-200 px-2 py-1 text-[11px] text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300"
+            className="min-h-[32px] rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300"
           >
             撤销
           </button>
@@ -152,7 +152,7 @@ export default function EditToolPanel({
             onClick={onRedo}
             disabled={!canRedo}
             title="重做（Ctrl+Shift+Z）"
-            className="rounded-md border border-gray-200 px-2 py-1 text-[11px] text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300"
+            className="min-h-[32px] rounded-md border border-gray-200 px-2.5 py-1 text-xs text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300"
           >
             重做
           </button>
@@ -257,7 +257,7 @@ export default function EditToolPanel({
             step={1}
             value={brushSize}
             onChange={(e) => onBrushSizeChange(Number(e.target.value))}
-            className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-gray-200 dark:bg-gray-700"
+            className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-gray-200 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow dark:bg-gray-700"
           />
         </div>
       )}
@@ -371,7 +371,7 @@ export default function EditToolPanel({
               step={2}
               value={stickerSize}
               onChange={(e) => onStickerSizeChange(Number(e.target.value))}
-              className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-gray-200 dark:bg-gray-700"
+              className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-gray-200 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow dark:bg-gray-700"
             />
           </div>
         </div>
@@ -436,7 +436,7 @@ export default function EditToolPanel({
             <button
               type="button"
               onClick={onClearSelection}
-              className="w-full rounded-lg border border-gray-200 text-xs text-gray-500 transition-colors hover:border-gray-300 hover:text-gray-700 dark:border-gray-600 dark:text-gray-400"
+              className="min-h-[32px] w-full rounded-lg border border-gray-200 px-3 text-xs text-gray-500 transition-colors hover:border-gray-300 hover:text-gray-700 dark:border-gray-600 dark:text-gray-400"
             >
               取消选区
             </button>

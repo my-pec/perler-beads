@@ -160,12 +160,38 @@ const PROBE = `(() => {
   const offenders = sw > cw ? [...document.querySelectorAll('body *')]
     .filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.right > cw + 1 || b.left < -1); })
     .slice(0, 10).map((e) => e.tagName.toLowerCase() + '|' + String(e.className).slice(0, 70)) : [];
-  // 触控尺寸：只统计可见且未禁用的按钮，命中的把文案带出来
+  // 触控尺寸：只统计可见且未禁用的按钮，命中的把文案带出来。
+  // 命中区要算上 ::after 伪元素：有些按钮用 after:-inset-* 把可点区域撑大
+  // （「回到首页」四色圆点只有 19×19，但伪元素把命中区扩到 35×43），
+  // 只量 getBoundingClientRect 会把它误报成小按钮。
+  const hitBox = (b) => {
+    const r = b.getBoundingClientRect();
+    let h = r.height, w = r.width;
+    try {
+      const cs = getComputedStyle(b, '::after');
+      if (cs && cs.content && cs.content !== 'none' && cs.position === 'absolute') {
+        const t = parseFloat(cs.top), rt = parseFloat(cs.right);
+        const bt = parseFloat(cs.bottom), lf = parseFloat(cs.left);
+        const neg = [t, rt, bt, lf].filter((v) => !Number.isNaN(v) && v < 0);
+        if (neg.length) {
+          const growX = Math.max(0, -Math.min(...neg.filter((v) => v === lf || v === rt)), 0);
+          const growY = Math.max(0, -Math.min(...neg.filter((v) => v === t || v === bt)), 0);
+          w = r.width + growX * 2;
+          h = r.height + growY * 2;
+        }
+      }
+    } catch {}
+    return { w: Math.round(w), h: Math.round(h) };
+  };
   const small = [...document.querySelectorAll('button')]
     .filter((b) => !b.disabled && b.getBoundingClientRect().width > 0)
-    .map((b) => ({ h: Math.round(b.getBoundingClientRect().height), w: Math.round(b.getBoundingClientRect().width),
-                   t: (b.getAttribute('aria-label') || b.textContent || '').trim().slice(0, 14) }))
-    .filter((x) => x.h < 32 || x.w < 32);
+    .map((b) => {
+      const r = b.getBoundingClientRect();
+      const hit = hitBox(b);
+      return { h: Math.round(r.height), w: Math.round(r.width), hitH: hit.h, hitW: hit.w,
+               t: (b.getAttribute('aria-label') || b.textContent || '').trim().slice(0, 14) };
+    })
+    .filter((x) => x.hitH < 32 || x.hitW < 32);
   // 按所属卡片分组：总数会被「色号行」这类有意保留的组件淹没，分解后才看得出逐批下降
   const sectionOf = (b) => {
     let n = b;
@@ -180,7 +206,8 @@ const PROBE = `(() => {
     if (b.disabled) continue;
     const r = b.getBoundingClientRect();
     if (r.width <= 0) continue;
-    if (r.height >= 32 && r.width >= 32) continue;
+    const hit = hitBox(b);
+    if (hit.h >= 32 && hit.w >= 32) continue;
     const k = sectionOf(b);
     smallBySection[k] = (smallBySection[k] || 0) + 1;
   }
@@ -284,7 +311,10 @@ if (edit) {
   }
   console.log('\n[编辑态] 分组明细（非色号行部分）：');
   const noise = /^[A-Z]\d/;
-  for (const s of edit.small.filter((x) => !noise.test(x.t))) console.log(`  ${s.w}x${s.h}  ${s.t}`);
+  for (const s of edit.small.filter((x) => !noise.test(x.t))) {
+    const hit = s.hitW !== s.w || s.hitH !== s.h ? `（命中区 ${s.hitW}x${s.hitH}）` : '';
+    console.log(`  ${s.w}x${s.h}  ${s.t}${hit}`);
+  }
 }
 sock.close();
 child.kill();

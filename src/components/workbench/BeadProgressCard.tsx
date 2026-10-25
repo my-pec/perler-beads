@@ -79,14 +79,14 @@ export default function BeadProgressCard({
             <button
               type="button"
               onClick={onToggleTimer}
-              className="rounded-lg border border-gray-200 px-2.5 py-1 text-[11px] text-gray-600 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300"
+              className="min-h-[32px] rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300"
             >
               {timerRunning ? '暂停' : '继续'}
             </button>
             <button
               type="button"
               onClick={onResetTimer}
-              className="rounded-lg px-2 py-1 text-[11px] text-gray-500 transition hover:text-gray-800 dark:text-gray-400"
+              className="min-h-[32px] rounded-lg px-2.5 py-1.5 text-xs text-gray-500 transition hover:text-gray-800 dark:text-gray-400"
             >
               重置
             </button>
@@ -122,7 +122,7 @@ export default function BeadProgressCard({
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`h-7 rounded-md text-xs font-medium transition-colors ${
+            className={`h-9 rounded-md text-xs font-medium transition-colors ${
               tab === key
                 ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
                 : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'
@@ -145,7 +145,7 @@ export default function BeadProgressCard({
                   type="button"
                   title={m.hint}
                   onClick={() => onGuidanceModeChange(m.key)}
-                  className={`h-7 rounded-lg border text-[11px] transition-colors ${
+                  className={`h-9 rounded-lg border text-[11px] transition-colors ${
                     guidanceMode === m.key
                       ? 'border-pink-500 bg-pink-500/10 text-pink-600 dark:text-pink-300'
                       : 'border-gray-200 text-gray-600 hover:border-gray-300 dark:border-gray-600 dark:text-gray-300'
@@ -182,7 +182,7 @@ export default function BeadProgressCard({
                     type="button"
                     title={`${s.key} · 剩 ${s.remaining}`}
                     onClick={() => onPickColor(s.key)}
-                    className={`h-6 w-6 rounded-md border-2 transition ${
+                    className={`h-8 w-8 rounded-md border-2 transition ${
                       current?.key === s.key
                         ? 'border-pink-500 ring-1 ring-pink-300'
                         : 'border-gray-200 dark:border-gray-600'

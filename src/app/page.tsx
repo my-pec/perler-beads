@@ -3697,7 +3697,7 @@ export default function Home() {
                 <button
                   key={key}
                   onClick={() => switchWorkspaceMode(key)}
-                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-full px-3 py-2 text-xs font-medium transition-colors ${
                     active
                       ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
                       : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'

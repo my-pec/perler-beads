@@ -257,7 +257,7 @@ export default function LayersCard({
                     step="0.05"
                     value={layer.opacity}
                     onChange={(event) => onStickerOpacityChange(layer.id, Number(event.target.value))}
-                    className="h-1 flex-1 cursor-pointer appearance-none rounded bg-gray-200 dark:bg-gray-600"
+                    className="h-1 flex-1 cursor-pointer appearance-none rounded bg-gray-200 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow dark:bg-gray-600"
                     aria-label="贴纸透明度"
                   />
                   <span className="w-8 text-right text-[10px] tabular-nums text-gray-400 dark:text-gray-500">
@@ -280,7 +280,7 @@ export default function LayersCard({
                 key={s.key}
                 type="button"
                 onClick={() => onStickerShapeChange(selectedSticker.id, { shape: s.key as StickerShape })}
-                className={`rounded border py-1 text-center text-xs transition-colors ${
+                className={`min-h-[32px] rounded border py-1 text-center text-xs transition-colors ${
                   selectedSticker.shape === s.key
                     ? 'border-blue-500 bg-white text-blue-600 dark:bg-gray-800 dark:text-blue-300'
                     : 'border-gray-200 bg-white/70 text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300'
@@ -297,7 +297,7 @@ export default function LayersCard({
                 key={s.key}
                 type="button"
                 onClick={() => onStickerShapeChange(selectedSticker.id, { style: s.key as StickerStyle })}
-                className={`h-7 rounded border text-[10px] transition-colors ${
+                className={`h-8 rounded border text-[10px] transition-colors ${
                   selectedSticker.style === s.key
                     ? 'border-blue-500 bg-white text-blue-600 dark:bg-gray-800 dark:text-blue-300'
                     : 'border-gray-200 bg-white/70 text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300'
@@ -318,7 +318,7 @@ export default function LayersCard({
               onChange={(event) =>
                 onStickerShapeChange(selectedSticker.id, { size: Number(event.target.value) })
               }
-              className="h-1 flex-1 cursor-pointer appearance-none rounded bg-gray-200 dark:bg-gray-600"
+              className="h-1 flex-1 cursor-pointer appearance-none rounded bg-gray-200 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow dark:bg-gray-600"
               aria-label="贴纸大小"
             />
             <span className="w-8 text-right text-[10px] tabular-nums text-gray-500 dark:text-gray-400">
@@ -406,7 +406,7 @@ export default function LayersCard({
                 step="0.05"
                 value={layer.opacity}
                 onChange={(event) => onReferenceOpacityChange(layer.id, Number(event.target.value))}
-                className="h-1 flex-1 cursor-pointer appearance-none rounded bg-gray-200 dark:bg-gray-600"
+                className="h-1 flex-1 cursor-pointer appearance-none rounded bg-gray-200 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow dark:bg-gray-600"
                 aria-label="参考图透明度"
               />
               <span className="w-8 text-right text-[10px] tabular-nums text-gray-400 dark:text-gray-500">

@@ -28,10 +28,10 @@ const GROUP_CLASS =
   'flex flex-wrap gap-1.5';
 
 const ITEM_CLASS =
-  'rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11px] text-gray-600 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300';
+  'min-h-[32px] rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300';
 
 const ITEM_ACTIVE_CLASS =
-  'rounded-lg border border-pink-400 bg-pink-50 px-2.5 py-1.5 text-[11px] font-medium text-pink-700 transition dark:border-pink-500/60 dark:bg-pink-950/30 dark:text-pink-300';
+  'min-h-[32px] rounded-lg border border-pink-400 bg-pink-50 px-2.5 py-1.5 text-xs font-medium text-pink-700 transition dark:border-pink-500/60 dark:bg-pink-950/30 dark:text-pink-300';
 
 export default function PreviewSettingsCard({
   material,
@@ -71,9 +71,12 @@ export default function PreviewSettingsCard({
       </div>
 
       <div className="mt-3">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-medium text-gray-700 dark:text-gray-200">显示投影</p>
-          <label className="relative inline-flex cursor-pointer items-center">
+        {/* 整行都是开关的点击区：原来文字是 <p>，只有开关本体能点，
+            手机上「显示投影」这行文字点了没反应很费解。
+            内层用 <span> 而不是 <label>，避免 label 套 label。 */}
+        <label className="flex cursor-pointer items-center justify-between">
+          <span className="text-xs font-medium text-gray-700 dark:text-gray-200">显示投影</span>
+          <span className="relative inline-flex cursor-pointer items-center">
             <input
               type="checkbox"
               className="peer sr-only"
@@ -81,8 +84,8 @@ export default function PreviewSettingsCard({
               onChange={(e) => onProjectionChange({ ...projection, enabled: e.target.checked })}
             />
             <span className="h-6 w-11 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white peer-checked:bg-blue-600 dark:bg-gray-700" />
-          </label>
-        </div>
+          </span>
+        </label>
         {projection.enabled && (
           <div className="mt-2 space-y-2 pl-1">
             <div className="flex items-center gap-3">
@@ -94,7 +97,7 @@ export default function PreviewSettingsCard({
                 step={15}
                 value={projection.angle}
                 onChange={(e) => onProjectionChange({ ...projection, angle: Number(e.target.value) })}
-                className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-gray-200 accent-blue-600 dark:bg-gray-700"
+                className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-gray-200 accent-blue-600 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow dark:bg-gray-700"
               />
               <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
                 {projection.angle}°
@@ -109,7 +112,7 @@ export default function PreviewSettingsCard({
                 step={1}
                 value={projection.distance}
                 onChange={(e) => onProjectionChange({ ...projection, distance: Number(e.target.value) })}
-                className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-gray-200 accent-blue-600 dark:bg-gray-700"
+                className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-gray-200 accent-blue-600 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow dark:bg-gray-700"
               />
               <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
                 {projection.distance}

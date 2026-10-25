@@ -274,6 +274,10 @@ const locateCanvas = async () =>
   })()`);
 
 // 1.7 底色：上传的图片铺满格子，采到的都是画面本身 —— 用橡皮擦掉一格，透明格才露出底色
+// 进编辑态后调色盘抽屉默认展开（405px），会盖住画布下半部分。擦之前先把它关掉，
+// 否则点击落在抽屉上而不是画布上（这个坑让本脚本一度假失败）。
+await ev(`(()=>{const b=document.querySelector('button[aria-label="关闭调色盘"]');if(b){b.click();return true}return false})()`);
+await sleep(600);
 const beforeErase = await ev(`(() => {
   const cs = [...document.querySelectorAll('canvas')].map(c => ({ c, r: c.getBoundingClientRect() }))
     .filter(x => x.r.width > 0 && x.r.height > 0)
@@ -327,9 +331,14 @@ if (DARK) {
   );
 }
 
-// 1.5 贴纸形状按钮深色底：盖章需要先选中颜色
+// 1.5 贴纸形状按钮深色底：盖章需要先选中颜色。
+// 擦除那一步把抽屉关掉了，这里要重新打开才能选色；选完再关掉，免得盖住画布。
+await ev(`(()=>{const b=document.querySelector('button[aria-label="打开调色盘"]');if(b){b.click();return true}return false})()`);
+await sleep(700);
 await ev(`(()=>{const b=[...document.querySelectorAll('button[title]')].find(x=>/\\(#/.test(x.title));if(b)b.click();return !!b})()`);
 await sleep(500);
+await ev(`(()=>{const b=document.querySelector('button[aria-label="关闭调色盘"]');if(b)b.click();return false})()`);
+await sleep(600);
 await clickTitle('形状');
 await sleep(400);
 const stampAt = await locateCanvas();

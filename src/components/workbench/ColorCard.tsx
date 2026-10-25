@@ -65,7 +65,7 @@ export default function ColorCard({
           还没有颜色数据
         </p>
       ) : (
-        <ul className="max-h-64 space-y-1 overflow-y-auto pr-1 text-sm">
+        <ul className="max-h-64 space-y-1 overflow-y-auto overscroll-contain pr-1 text-sm">
           {keys.map((hexKey) => {
             const isExcluded = excludedColorKeys.has(hexKey);
             const count = colorCounts?.[hexKey]?.count ?? 0;
@@ -134,7 +134,7 @@ export default function ColorCard({
 
           {showExcludedColors && (
             <div className="mt-2 rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-900/40">
-              <ul className="max-h-40 space-y-1 overflow-y-auto">
+              <ul className="max-h-40 space-y-1 overflow-y-auto overscroll-contain">
                 {Array.from(excludedColorKeys)
                   .sort(sortColorKeys)
                   .map((hexKey) => (
@@ -151,7 +151,7 @@ export default function ColorCard({
                       <button
                         type="button"
                         onClick={() => onRestoreOne(hexKey)}
-                        className="rounded bg-blue-100 px-2 py-0.5 text-[11px] text-blue-700 hover:bg-blue-200 dark:bg-blue-900/40 dark:text-blue-200 dark:hover:bg-blue-900/60"
+                        className="min-h-[32px] rounded bg-blue-100 px-2.5 py-1 text-[11px] text-blue-700 hover:bg-blue-200 dark:bg-blue-900/40 dark:text-blue-200 dark:hover:bg-blue-900/60"
                       >
                         恢复
                       </button>
@@ -161,7 +161,7 @@ export default function ColorCard({
               <button
                 type="button"
                 onClick={onRestoreAll}
-                className="mt-2 w-full rounded bg-blue-500 py-1 text-[11px] text-white transition-colors hover:bg-blue-600"
+                className="mt-2 min-h-[32px] w-full rounded bg-blue-500 py-1.5 text-[11px] text-white transition-colors hover:bg-blue-600"
               >
                 一键恢复所有颜色
               </button>

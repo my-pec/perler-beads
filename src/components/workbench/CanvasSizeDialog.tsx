@@ -76,7 +76,7 @@ export default function CanvasSizeDialog({
           <button
             type="button"
             onClick={onClose}
-            className="text-gray-400 transition-colors hover:text-gray-700 dark:hover:text-gray-200"
+            className="grid h-9 w-9 place-items-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
             aria-label="关闭"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -94,7 +94,7 @@ export default function CanvasSizeDialog({
             <button
               type="button"
               onClick={() => step(5)}
-              className="h-8 rounded-md border border-gray-200 px-3 text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+              className="h-10 rounded-md border border-gray-200 px-3 text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
             >
               扩大 5
             </button>
@@ -102,7 +102,7 @@ export default function CanvasSizeDialog({
             <button
               type="button"
               onClick={() => step(-5)}
-              className="h-8 rounded-md border border-gray-200 px-3 text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+              className="h-10 rounded-md border border-gray-200 px-3 text-xs text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
             >
               缩小 5
             </button>

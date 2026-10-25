@@ -338,8 +338,9 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
             </button>
           </div>
 
-          {/* 颜色网格 */}
-          <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-6">
+          {/* 颜色网格：列数自适应，每格最小 32px。
+              原来写死 grid-cols-8，320px 窄屏上每格被压到 29px，低于触控线。 */}
+          <div className="grid gap-1.5 [grid-template-columns:repeat(auto-fill,minmax(32px,1fr))]">
             {displayColors.map((colorData) => {
               const isSelected = selectedColor?.key === colorData.key && selectedColor?.color === colorData.color;
               const displayKey = getColorKeyByHex(colorData.color, selectedColorSystem);
