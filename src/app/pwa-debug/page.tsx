@@ -61,6 +61,10 @@ export default function PWADebug() {
   const [cleaning, setCleaning] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // 诊断 JSON 里的 checkedAt 是 new Date()：服务端渲染一次、客户端再算一次，
+  // 两串时间戳必然不同 → 整页触发 Hydration failed。挂载后再渲染这一段。
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   const collect = useCallback(async () => {
     setChecking(true);
@@ -318,7 +322,7 @@ export default function PWADebug() {
         <details className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
           <summary className="cursor-pointer text-sm font-semibold">诊断 JSON</summary>
           <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-gray-50 p-3 text-[11px] leading-relaxed text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-            {JSON.stringify({ ...state, checkedAt: new Date().toISOString() }, null, 2)}
+            {mounted ? JSON.stringify({ ...state, checkedAt: new Date().toISOString() }, null, 2) : ''}
           </pre>
         </details>
 

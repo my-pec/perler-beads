@@ -3583,7 +3583,7 @@ export default function Home() {
         <button
           type="button"
           onClick={handleGoHome}
-          className="order-1 flex shrink-0 items-center gap-2"
+          className="order-1 relative flex shrink-0 items-center gap-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
           aria-label="回到首页"
           title="回到首页"
         >
@@ -3683,8 +3683,12 @@ export default function Home() {
               }}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round">
-                <path d="M6 9l6 6 6-6" />
+              {/* 竖三点 = 「更多」，和参考站顶栏同一符号。原来这里是「∨」，
+                  紧贴在「登录 / 注册」粉色胶囊右边，读起来像「展开登录面板」。 */}
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="12" cy="5" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="12" cy="19" r="1.7" />
               </svg>
             </button>
 
@@ -3941,7 +3945,7 @@ export default function Home() {
                         disabled={canvasZoom <= ZOOM_MIN + 0.001}
                         title="缩小（滚轮下）"
                         aria-label="缩小画布"
-                        className="h-6 w-6 rounded border border-gray-300 text-xs leading-none text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-400"
+                        className="h-8 w-8 rounded border border-gray-300 text-sm leading-none text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-400 sm:h-6 sm:w-6 sm:text-xs"
                       >
                         −
                       </button>
@@ -3949,7 +3953,7 @@ export default function Home() {
                         type="button"
                         onClick={zoomReset}
                         title="恢复到 100%"
-                        className="min-w-[46px] rounded border border-gray-300 px-1 text-[11px] tabular-nums leading-6 text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-400"
+                        className="min-w-[52px] rounded border border-gray-300 px-1 text-xs tabular-nums leading-8 text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-400 sm:min-w-[46px] sm:text-[11px] sm:leading-6"
                       >
                         {Math.round(canvasZoom * 100)}%
                       </button>
@@ -3959,7 +3963,7 @@ export default function Home() {
                         disabled={canvasZoom >= ZOOM_MAX - 0.001}
                         title="放大（滚轮上）"
                         aria-label="放大画布"
-                        className="h-6 w-6 rounded border border-gray-300 text-xs leading-none text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-400"
+                        className="h-8 w-8 rounded border border-gray-300 text-sm leading-none text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-400 sm:h-6 sm:w-6 sm:text-xs"
                       >
                         +
                       </button>
@@ -4294,7 +4298,7 @@ export default function Home() {
           onClick={() => setIsMobileMenuOpen(false)}
         >
           <div
-            className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-2xl bg-white px-4 pb-6 pt-4 shadow-2xl dark:bg-gray-900"
+            className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-white px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl dark:bg-gray-900"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-gray-200 dark:bg-gray-700" />
