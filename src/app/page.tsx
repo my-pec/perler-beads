@@ -523,9 +523,24 @@ export default function Home() {
 
   // 新增：轻量提示
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // 定时器要留档并在下次提示前清掉：原来每次 showToast 都无条件排一个 2 秒后的
+  // setToastMessage(null)，旧定时器会把「后一条提示」提前抹掉（连点两下操作时，
+  // 第二条提示常常只闪一下就没了）。
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2000);
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null;
+      setToastMessage(null);
+    }, 2000);
+  }, []);
+  // 卸载时别让定时器回打到已卸载的组件
+  useEffect(() => () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
   }, []);
 
   // 作者署名记住上次填写的内容（只存本地，不上传）
