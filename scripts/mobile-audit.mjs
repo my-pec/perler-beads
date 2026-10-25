@@ -106,9 +106,11 @@ await send('Runtime.enable');
 await send('DOM.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 3, mobile: true });
 await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: SAFE_TOP, left: 0, bottom: SAFE_BOTTOM, right: 0 } });
-if (process.env.DARK === '1') {
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
-}
+// 必须显式指定配色：headless Chrome 默认 prefers-color-scheme: dark，
+// 不显式设成 light 的话「亮色基线」其实是暗色。
+await send('Emulation.setEmulatedMedia', {
+  features: [{ name: 'prefers-color-scheme', value: process.env.DARK === '1' ? 'dark' : 'light' }],
+});
 
 /** 等应用自己的水合标记，不用固定 sleep（固定 sleep 是 T-28 竞态的根因） */
 const waitHydrated = async () => {

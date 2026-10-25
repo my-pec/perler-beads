@@ -129,8 +129,15 @@ export default function ImageEditModal({
     const el = wrapRef.current;
     if (!el) return;
     const update = () => {
-      const r = el.getBoundingClientRect();
-      setSize({ w: Math.max(1, Math.round(r.width)), h: Math.max(1, Math.round(r.height)) });
+      // 容器带 p-4：clientWidth 含 padding，必须减掉，否则画布比内容区宽 32px，
+      // 被 overflow-hidden 裁掉右侧 16px（右下角裁剪把手按不到）。
+      const cs = window.getComputedStyle(el);
+      const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      setSize({
+        w: Math.max(1, Math.round(el.clientWidth - padX)),
+        h: Math.max(1, Math.round(el.clientHeight - padY)),
+      });
     };
     update();
     const ro = new ResizeObserver(update);

@@ -37,14 +37,18 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     { color: '#6c757d', name: '灰色' }
   ];
   return (
+    // 抽屉是 fixed inset-0 里的右侧面板，顶部与屏幕顶齐：手机上有刘海/状态栏时标题会落进去。
+    // pt-[env(safe-area-inset-top)] 把内容整体压下来。
     <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-start justify-end">
-      <div className="w-80 max-w-[90vw] h-full bg-white shadow-lg flex flex-col">
+      <div className="w-80 max-w-[90vw] h-full bg-white shadow-lg flex flex-col pt-[env(safe-area-inset-top)]">
         {/* 头部 */}
         <div className="flex items-center justify-between p-4 border-b border-gray-200">
           <h2 className="text-lg font-medium text-gray-800">设置</h2>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-500 hover:text-gray-700"
+            aria-label="关闭"
+            className="grid h-9 w-9 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

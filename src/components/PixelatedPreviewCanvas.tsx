@@ -86,7 +86,11 @@ const drawPixelatedCanvas = (
   }
 
   // Respect current dark mode preference
-  const isDarkMode = typeof window !== 'undefined' && document.documentElement.classList.contains('dark');
+  // 暗色来自 prefers-color-scheme，不是 <html> 上的 .dark 类（globals.css 没有 @custom-variant dark，
+  // layout.tsx 的 <html className=""> 永远是空的）。原来查 classList.contains('dark') 恒为 false，
+  // 深色下整张图纸的底色与网格线都画错了。
+  const isDarkMode =
+    typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
 
   // Define colors based on mode
   const externalBackgroundColor = isDarkMode ? '#374151' : '#F3F4F6'; // gray-700 : gray-100
@@ -283,29 +287,21 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Effect to detect dark mode changes and update state
+  // 跟随系统深浅色：判断源从 <html>.classList 换成 matchMedia 之后，监听方式也得跟着换。
+  // 原来的 MutationObserver 监听 <html> 的 class 变化，但项目从不给 <html> 加 .dark 类，
+  // 那个观察器永远等不到变化 —— 系统切深浅色时画布不会重绘。
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const checkDarkMode = () => {
-        const isDark = document.documentElement.classList.contains('dark');
-        // Only update state if it actually changes
-        if (isDark !== darkModeState) {
-            setDarkModeState(isDark);
-        }
-    };
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => setDarkModeState((prev) => (prev === mq.matches ? prev : mq.matches));
 
-    // Initial check
-    checkDarkMode();
+    // 初次取值
+    apply();
 
-    // Use MutationObserver to watch for class changes on <html>
-    const observer = new MutationObserver(checkDarkMode);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-    // Cleanup observer on component unmount
-    return () => observer.disconnect();
-
-  }, [darkModeState]); // Depend on darkModeState to re-run if needed externally
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
 
   // 空白画布/尺寸调整时，<canvas> 刚挂载还是默认的 300×150。
   // 先按网格比例把位图尺寸摆正，再交给下面的绘制 effect，避免格子被拉扁。

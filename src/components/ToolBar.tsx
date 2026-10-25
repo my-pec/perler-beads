@@ -16,11 +16,14 @@ const ToolBar: React.FC<ToolBarProps> = ({
   elapsedTime
 }) => {
   return (
-    <div className="h-15 bg-white border-t border-gray-200 px-4 py-2 flex items-center justify-around">
+    // h-15 在 Tailwind v4 里合法（= 60px），但固定高度会把 34px 底部安全区挤进同一份高度里，
+    // 计时文字压在 Home 指示条上。改成「内容高 + pt + max(基础留白, 安全区)」，
+    // flex items-center justify-around 是布局骨架，不能丢（按钮自带 flex，丢了会竖排成三行）。
+    <div className="shrink-0 bg-white border-t border-gray-200 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around dark:bg-gray-800 dark:border-gray-700">
       {/* 颜色选择 */}
       <button
         onClick={onColorSelect}
-        className="flex flex-col items-center space-y-1 text-gray-600 hover:text-blue-600 transition-colors"
+        className="flex min-h-[44px] w-20 flex-col items-center justify-center space-y-1 text-gray-600 transition-colors hover:text-blue-600 dark:text-gray-300 dark:hover:text-blue-400"
       >
         <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
           <path fillRule="evenodd" d="M4 2a2 2 0 00-2 2v11a3 3 0 106 0V4a2 2 0 00-2-2H4zm1 14a1 1 0 100-2 1 1 0 000 2zm5-1.757l4.9-4.9a2 2 0 000-2.828L13.485 5.1a2 2 0 00-2.828 0L10 5.757v8.486zM16 18H9.071l6-6H16a2 2 0 012 2v2a2 2 0 01-2 2z" clipRule="evenodd" />
@@ -31,7 +34,7 @@ const ToolBar: React.FC<ToolBarProps> = ({
       {/* 定位 */}
       <button
         onClick={onLocate}
-        className="flex flex-col items-center space-y-1 text-gray-600 hover:text-green-600 transition-colors"
+        className="flex min-h-[44px] w-20 flex-col items-center justify-center space-y-1 text-gray-600 transition-colors hover:text-green-600 dark:text-gray-300 dark:hover:text-green-400"
       >
         <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
@@ -43,10 +46,10 @@ const ToolBar: React.FC<ToolBarProps> = ({
       {/* 计时器/暂停 */}
       <button
         onClick={onPause}
-        className={`flex flex-col items-center space-y-1 transition-colors ${
-          isPaused 
-            ? 'text-green-600 hover:text-green-700' 
-            : 'text-red-600 hover:text-red-700'
+        className={`flex min-h-[44px] w-20 flex-col items-center justify-center space-y-1 transition-colors ${
+          isPaused
+            ? 'text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300'
+            : 'text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300'
         }`}
       >
         {isPaused ? (

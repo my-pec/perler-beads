@@ -96,9 +96,14 @@ export default function CanvasCropOverlay({
         />
       )}
 
-      {/* 浮动工具条（放底部，避免被顶部导航挡住） */}
+      {/* 浮动工具条：改 fixed 贴视口底部。
+          原来挂在 absolute inset-0 的覆盖层上（覆盖层跟画布走），画布高于滚动容器时
+          「确定」会随画布底部跑出视口，点不到。fixed 的定位上下文是视口，祖先链上没有
+          transform/filter，所以不受滚动容器影响。
+          覆盖层本身保持 z-20：抬到 z-35 的话它那层 touch-none 的透明面会盖住 z-30 的底栏、吃掉 tab 点击。
+          工具条底边 = 88 + 34(安全区) = 122（离屏底），底栏顶边 = 42 + 64 = 106，两者不重叠。 */}
       <div
-        className="pointer-events-auto absolute bottom-3 left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white/95 px-3 py-2 text-sm text-gray-700 shadow-xl backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 dark:text-gray-200"
+        className="pointer-events-auto fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md flex-wrap items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white/95 px-3 py-2 text-sm text-gray-700 shadow-xl backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 dark:text-gray-200 lg:bottom-6"
         onPointerDown={(e) => e.stopPropagation()}
       >
         <span className="font-medium">
