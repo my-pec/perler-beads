@@ -598,3 +598,61 @@ if (!pixel || typeof pixel.color !== 'string') continue;
 - 首页 `page.tsx:4465` 页脚 `{brand.name} {brand.product} © 2026` → 渲染成「拼豆图纸生成器 拼豆底稿生成器 © 2026」，两个产品名并排，读起来是病句。品牌命名需用户拍板（参考站是短名「七卡瓦」+ 产品名「拼豆底稿生成器」两层，我们两层都是同一个词）。
 - 首页移动端「安装应用」悬浮按钮压住页脚卡片右下角（fixed 悬浮的固有现象，需给页脚加底部留白）。
 - 参考站移动端顶栏是「logo + 三点菜单」，我们是「登录/注册」常驻 + 一个孤立的下拉箭头（品牌红线，保留）。
+
+## 八、移动端弹窗巡检（2026-10-25 夜，第二轮）
+
+上一轮修的是页面骨架，这一轮修**弹窗**——它们都不在对方占用的文件里，可以安全改。
+
+### 巡检方法
+
+用 CDP 真实走一遍：390×844 上传一张图 → 逐个点开弹窗 → 测量**弹窗外框 top/bottom 是否越过视口**、**内部有没有可滚动容器**、**哪些按钮落在视口外**。只看截图会漏掉"按钮在屏幕外"这种看不见的问题。
+
+### 1. 下载设置弹窗：移动端完全用不了（阻断级）
+
+| 项目 | 修复前 | 修复后 |
+|---|---|---|
+| 弹窗外框 | top **-78**、bottom **987**（视口 844） | top 45、bottom 855（桌面 900 高） |
+| 滚动的容器数量 | **0** | 1 |
+| 「生成并下载预览图」按钮 | bottom **987**，在屏幕外 143px，且无处可滑 | 可滚到 |
+
+代码是 `flex items-center justify-center` + 卡片 `max-w-md`，**既没 `max-h` 也没滚动**，内容一长就从上下两端溢出：标题和关闭 × 被顶到屏幕外，用户**连怎么关都不知道**，更点不到下载按钮。
+
+修复：卡片 `flex max-h-[90dvh] flex-col`，内层 `p-5` 加 `overflow-y-auto overscroll-contain`。桌面同尺寸弹窗（448×810）现在也完整落在 900 视口内，顺手修好了桌面的同类问题。
+
+### 2. 账号面板：手机上登录面板有一半在屏幕外（阻断级）
+
+未登录时点顶栏「登录 / 注册」，面板 `top = -107`、高 278 —— **上半截（登录/注册切换 + 邮箱输入框）在视口之上**，只剩密码框和登录按钮露出来。用户没法输账号，等于手机端登录不可用。
+
+根因不是 `absolute` 少了 `top`，而是父容器是 `flex items-center gap-2`：**绝对定位子元素在 flex 容器里会被 `align-items` 参与对齐**，`top:auto` 时静态位置变成"在 32px 高的父容器里垂直居中"→ `(32−278)/2 = −123`，再加 `mt-2` 就是 −127。`getComputedStyle` 里能直接看到 `top: -127px`。
+
+修复：面板加 `top-full`（显式贴在按钮下方），并加 `max-h-[calc(100dvh-5rem)]` + 滚动、`max-w-[calc(100vw-1.5rem)]` 防窄屏贴边。修复后 top 52 / bottom 330，完整可见。已登录的 `w-56` 菜单同样加了 `top-full`。
+
+> 顺带否掉一个看似正确的方案：把面板改成 `fixed top-1/2 -translate-y-1/2` 居中。实测 top 仍是 −111——因为父级 `header` 有 `backdrop-blur`，**`backdrop-filter` 会创建包含块**，`fixed` 于是相对 57px 高的 header 定位，`top:50%` 只有 28px。以后在这类顶栏里做浮层别再指望 `fixed`。
+
+### 3. 同类"无高度上限"弹窗，统一补兜底
+
+| 组件 | 处理 |
+|---|---|
+| `ShareModal` | 卡片 `flex max-h-[90dvh] flex-col`，头部 `shrink-0`，内容区 `min-h-0 flex-1 overflow-y-auto`（内容区本身是单一 wrapper，改动干净） |
+| `ShareImportModal` | 同上（`max-w-sm`） |
+| `ConfirmDialog` / `CanvasSizeDialog` | 卡片加 `max-h-[90dvh] overflow-y-auto overscroll-contain`（内容短，属防御） |
+| `FocusModePreDownloadModal` | 同上（提醒文案 + 特点列表在 iPhone SE 这类小屏会超） |
+| `SettingsPanel` | 右侧抽屉已是 `h-full + flex-1 overflow-y-auto`，结构没问题，只补底部 `pb-[max(1rem,env(safe-area-inset-bottom))]` |
+
+### 4. 已验证正常、不用改
+
+- `CheckInModal`（作品打卡）：`max-h-[88vh]` + 内部滚动，移动端完整可见。
+- `InventoryPanel` / `InventoryCheckModal`：`max-h-[85vh]` + `flex-col`，本来就没问题。
+- `CloudProjectsModal`：`max-h-[86vh]`，同上。
+- `ImageEditModal`（图片编辑）：`fixed inset-0 flex-col` 全屏布局，顶栏和底部都已有 `env(safe-area-inset-*)` 的 `max()` 写法，390×844 下裁剪框、四个翻转按钮都在视口内。
+- `MagnifierSelectionOverlay`、`CelebrationAnimation`：全屏覆盖层，不涉及内容溢出。
+
+### 5. 未实拍
+
+`ShareModal` 的实际布局没截到图——未登录时点「分享」会先弹登录面板（这是有意的产品逻辑）。改动只是加 `max-h` / 滚动，不改视觉，留待在登录态下复看。
+
+### 仍未对齐（累积）
+
+- `page.tsx:4297` 移动端底部抽屉 `pb-6` 没算安全区；`:4667` Toast `bottom-20` 同样没算。两处都在对方占用的文件里。
+- 顶栏那个孤立的「∨」箭头（`更多操作`）在 390px 下离右侧按钮很远，视觉上像孤立元素。
+- 首页页脚两个品牌名并排、安装按钮压页脚卡片——同上一节，等品牌命名拍板。

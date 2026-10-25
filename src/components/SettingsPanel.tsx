@@ -53,7 +53,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </div>
 
         {/* 设置内容 */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {/* 引导设置 */}
           <div>
             <h3 className="text-base font-medium text-gray-800 mb-3">智能引导</h3>

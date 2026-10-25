@@ -95,7 +95,7 @@ export default function AccountPanel({ account, open, onOpenChange }: Props) {
         </button>
 
         {open && (
-          <div className="absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-800">
+          <div className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-800">
             <div className="border-b border-gray-100 px-4 py-3 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
               <p className="font-medium text-gray-700 dark:text-gray-200">{user.email}</p>
               <p className="mt-1">
@@ -140,7 +140,7 @@ export default function AccountPanel({ account, open, onOpenChange }: Props) {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-80 rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-gray-700 dark:bg-gray-800">
+        <div className="absolute right-0 top-full z-[130] mt-2 max-h-[calc(100dvh-5rem)] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-gray-700 dark:bg-gray-800">
           <div className="mb-4 flex rounded-full bg-gray-100 p-1 dark:bg-gray-700">
             {(['login', 'register'] as const).map((m) => (
               <button
