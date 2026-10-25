@@ -205,6 +205,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiError(message, res.status, code);
   }
 
+  // 200 但响应体不是 JSON 时（例如静态托管把 /api 兜底成 404.html、网关回了 HTML 错误页），
+  // data 会是 null，调用方一解构就 TypeError 白屏。改成抛 ApiError，页面走既有的错误态。
+  if (data === null) {
+    throw new ApiError('服务器返回了无法解析的内容', res.status, 'bad_response');
+  }
+
   return data as T;
 }
 

@@ -557,3 +557,66 @@ React 收不到 change 事件 → 上传静默失败，后续断言全部连带�
 **复验**：修复后线上直接复跑——库存回归 10/10、回到首页 9/9 全绿，无假失败。
 
 **教训**：验证脚本自身也要有「就绪信号」，不能用手写选择器猜；否则会把脚本竞态误判成产品故障。
+
+---
+
+## T-29 · 主画布的暗色判断恒为 false（`.dark` 类根本不存在）【P0 · 已修】
+
+**现象**：手机系统切深色后，工作台主画布仍是浅灰底（`#F3F4F6`）+ 浅灰网格线，
+深色模式下整张图纸像贴了一块白纸。参考站是整页跟随系统深色。
+
+**根因**：全仓 3 处 `document.documentElement.classList.contains('dark')`
+（`PixelatedPreviewCanvas.tsx` 两处、`workbench/Minimap.tsx` 一处）。
+本项目的暗色只跟随 `prefers-color-scheme`——`globals.css` 里没有 `@custom-variant dark`，
+`layout.tsx` 的 `<html className="">` 是空串，**页面永远不会加 `.dark` 类**，判断值恒为 false。
+
+**修复**：改用 `matchMedia('(prefers-color-scheme: dark)')`。
+只改判断值还不够：原来用 `MutationObserver` 监听 `<html class>` 变化，
+监听一个永远不会变的属性 → 用户切深浅色时画布不重绘；改成 `matchMedia` 的 `change` 事件。
+
+**遗留**：`workbench/Minimap.tsx` 的同一处写法还在（小地图只画在桌面端，且要改绘制逻辑），另批处理。
+
+**教训**：暗色是媒体查询，不是类名；写 `dark:` 类即可，不要按 `.dark` 判断。
+
+---
+
+## T-30 · Toast 会被前一条提示的定时器提前清掉【P1 · 已修】
+
+**现象**：连续触发两条提示时，后一条刚出现就被抹掉（填色提示一闪就没）。
+
+**根因**：`showToast` 每次调用都无条件排一个 `setTimeout(() => setToastMessage(null), 2000)`，
+较早排的定时器到点后会把较新的提示一起清掉。
+
+**修复**：`toastTimerRef` + `clearTimeout`，新提示先取消旧的定时器；组件卸载时再清一次。
+
+---
+
+## T-31 · 接口返回空体时画廊页白屏【P1 · 已修】
+
+**现象**：本地静态托管（`/api` 无后端）或网关返回 HTML 错误页时，
+`/gallery` 抛 `TypeError: Cannot read properties of null (reading 'items')`，页面只剩半屏。
+
+**根因**：`src/lib/api.ts` 的 `request()` 在「HTTP 200 但响应体不是 JSON」时
+（`data = null`）直接把 `null` 当正常结果返回，调用方一解构就炸。
+后端所有接口都走 `c.json()`，不会返回空体，所以这是纯防御缺口。
+
+**修复**：`data === null` 时抛 `ApiError('服务器返回了无法解析的内容', res.status, 'bad_response')`，
+调用方（画廊页 / 作品详情 / 云端图纸 / 分享码导入）本来就有 try/catch，会走既有错误态。
+
+---
+
+## T-32 · 验收脚本自身的三处静默失败【P1 · 已修】
+
+本轮修掉三个「脚本自己有毛病、看起来像产品有毛病」的问题：
+
+| 症状 | 根因 | 修法 |
+|---|---|---|
+| 点击类断言整片失败，但控制台零异常 | `clickContains` 少一个右括号 → 表达式语法错误 → `Runtime.evaluate` 返回 undefined，点击**静默失败** | 补括号；两个脚本一起改 |
+| 同一份代码两次审计结果差 630px | 工作台采样点在色卡渲染前，色卡是量化完成后才异步挂上的 | 采样前等 `#color-card ul li button` 出现 |
+| 1.3 裁剪工具条「没找到」 | 「画布尺寸…」按钮要等 `mappedPixelData` 才渲染，脚本没等就点 | 点之前等按钮出现 |
+
+**教训**：验证脚本也要有就绪信号与回显（点击成功与否要打出来），
+否则会把脚本竞态误判成产品故障——这与 T-28 是同一类问题。
+
+**附带**：验收脚本用完的 Chrome 临时 profile（每个约 50MB）现在会自己删掉。
+此前跑几十个脚本会把系统盘塞满（本轮实测 C 盘一度 100%，清出约 4GB）。
