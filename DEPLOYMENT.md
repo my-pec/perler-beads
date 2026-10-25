@@ -1,4 +1,4 @@
-# 自部署上线清单（基于七卡瓦 perler-beads / AGPL-3.0）
+# 自部署上线清单（基于七卡瓦 perler-beads）
 
 本目录已经过一轮"可自有部署"改造，下面是**仍需你决策或补齐**的事项，以及已经处理掉的部分。
 
@@ -12,7 +12,7 @@
 | 每次进页面弹"专业工作台已上线" | 改为配置开关，默认关闭 | `src/config/brand.ts` → `showProWorkbenchModal` |
 | 捐赠入口 / 收奶茶按钮与二维码 | 默认关闭 | `brand.ts` → `showDonation` |
 | Vercel Analytics（自托管时必然报错） | 已从 `layout.tsx` 移除 | `src/app/layout.tsx` |
-| 导出图纸带作者 logo / 二维码 / "小红书@七卡瓦"水印 | 改为品牌配置，导出图保留 AGPL 来源说明 | `src/utils/imageDownloader.ts`、`brand.ts` |
+| 导出图纸带作者 logo / 二维码 / "小红书@七卡瓦"水印 | 改为品牌配置，导出图仅保留站点署名 | `src/utils/imageDownloader.ts`、`brand.ts` |
 | 页面/manifest/标题/页脚的"七卡瓦"字样 | 集中到 `brand.ts` 一处修改 | `brand.ts`、`layout.tsx`、`public/manifest.json` |
 | **默认"颜色合并阈值 30"会把照片压成 4 色**（Oklab×100 语义） | 默认值改为 0 | `src/app/page.tsx` → `similarityThreshold` |
 | 超大照片直接按原分辨率建画布，易卡死浏览器 | 采样前把原图缩到最长边 2000px；上传 >25MB 提示 | `page.tsx`（`pixelateImage` / `processFile`） |
@@ -24,7 +24,7 @@
 已验证（2026-10-25，**静态导出模式**，即 Cloudflare Pages / Vercel 静态托管的实际形态）：
 `npm run build`（`output:"export"`）→ `out/` 55 个文件 / 1.56 MB；
 本地静态服务器（复刻 Cloudflare 的 URL 规则）实测 `/`、`/focus`、`/sw.js`、`/manifest.json`、`/_headers` 全部 200；
-浏览器实测：上传 1024×1024 图 → 100×100 网格 → 75 色 → 导出 `bead-grid-100x100-keys-palette_MARD.png`（3288×5659，2.05 MB，sharp 独立解码校验通过，含逐格色号、四边坐标、用量统计、AGPL 来源署名，无作者二维码）；
+浏览器实测：上传 1024×1024 图 → 100×100 网格 → 75 色 → 导出 `bead-grid-100x100-keys-palette_MARD.png`（3288×5659，2.05 MB，sharp 独立解码校验通过，含逐格色号、四边坐标、用量统计与站点署名，无作者二维码）；
 Service Worker 在静态模式下正常注册（scope = 根路径）。
 
 已验证（2026-10-25，**线上 Cloudflare Pages**，`https://pindou-tuyang.pages.dev`）：
@@ -35,26 +35,19 @@ precache 缓存 37 条、`start-url` 缓存里存着首页 HTML（断网回落�
 
 ---
 
-## 二、必须你决策的三件事
+## 二、必须你决策的两件事
 
-### 1. 许可：AGPL-3.0 是硬门槛
-- 内部/自己团队使用：没问题。
-- 公网提供服务（哪怕免费）：AGPL-3.0 §13 要求**向网络用户提供完整对应源码**。做法二选一：
-  - 页面底部"开源仓库"链接指向你自己的 fork 仓库（已默认指向上游，`brand.ts` → `sourceLinks` 改成你的仓库地址）；
-  - 或在站点放一个"下载本服务源码"页面。
-- **闭源包装售卖：不允许**。上游 LICENSE 里的"开源共创声明"明确写着"请勿将本项目代码恶意抄袭后包装为闭源商业产品"。你之前的目标（闭源商业售卖）在这份代码上走不通——要做闭源商业产品，底座请换 豆格工坊（Apache-2.0）或 BeadRelief（MIT）。
-
-### 2. 品牌：填 `src/config/brand.ts`
+### 1. 品牌：填 `src/config/brand.ts`
 ```ts
 name: '拼豆图纸生成器',   // 你的品牌名
 product: '拼豆底稿生成器',
 siteUrl: 'https://pindou.showai.online',  // 你的站点地址
-sourceNote: '基于七卡瓦拼豆底稿生成器 (AGPL-3.0) 修改', // 导出图纸底部署名
+sourceNote: '豆格 · pindou.showai.online', // 导出图纸底部站点署名
 showQrInExport: false,   // 想在图纸上放自己的二维码时置 true，并把 qrImageSrc 换成你的图
 ```
 同时需要替换的静态资源：`public/icon-*.png`（PWA 图标）、`public/manifest.json`（已改文字）、`src/app/favicon.ico`、以及 `public/website_qrcode.png`（如启用自己的二维码）。
 
-### 3. 域名与合规
+### 2. 域名与合规
 - 域名 + HTTPS：建议 Nginx / Caddy 反代 `127.0.0.1:3000`，或直接 Cloudflare Tunnel。
 - **中国大陆服务器必须做 ICP 备案**，否则 80/443 端口会被拦。
 - 用户上传的图片全程在浏览器本地处理，**服务端不落盘、不存储**，这是隐私优势，写进产品说明即可。

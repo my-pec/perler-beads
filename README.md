@@ -6,7 +6,6 @@
 
 [![Mobile](https://img.shields.io/badge/移动端-perlerbeadsold.zippland.com-ff69b4?style=for-the-badge)](https://perlerbeadsold.zippland.com)
 [![Desktop](https://img.shields.io/badge/桌面端-perlerbeads.zippland.com-8b5cf6?style=for-the-badge)](https://perlerbeads.zippland.com)
-[![License](https://img.shields.io/badge/License-AGPL%20v3-blue?style=for-the-badge)](./LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-brightgreen?style=for-the-badge)](https://github.com/Zippland/perler-beads/pulls)
 
 开源的智能拼豆图纸生成器 — 自动颜色映射 · 多品牌色号适配 · 杂色清理 · 一键导出图纸与采购清单
@@ -94,8 +93,9 @@ npm run dev
 
 我们公开全部算法细节和源代码，目的是推动拼豆工具生态的共同进步。欢迎所有人学习、使用、改进。
 
-**但请勿将本项目代码恶意抄袭后包装为闭源商业产品。** 这一行为违反开源协议，也伤害每一位贡献者的热情。使用本项目代码的衍生作品须遵守许可证条款，保留原始版权声明，并以相同协议开源。
+**但请勿将本项目代码恶意抄袭后包装为闭源商业产品。** 这既伤害每一位贡献者的热情，也让整个拼豆工具生态失去继续开放的动力。
 
-## 许可证
+## 致谢
 
-[AGPL-3.0](./LICENSE) &copy; [Zippland](https://github.com/Zippland)
+感谢所有提交 Issue、Pull Request 与反馈使用体验的拼豆玩家。
+

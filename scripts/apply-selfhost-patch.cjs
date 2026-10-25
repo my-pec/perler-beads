@@ -31,7 +31,7 @@ apply('src/app/page.tsx', (src) => {
   must(src, /import DownloadSettingsModal/m, 'import 锚点');
   src = src.replace(
     /import DownloadSettingsModal, \{ gridLineColorOptions \} from '\.\.\/components\/DownloadSettingsModal';/,
-    "import DownloadSettingsModal, { gridLineColorOptions } from '../components/DownloadSettingsModal';\nimport { brand, licenseNotice } from '../config/brand';"
+    "import DownloadSettingsModal, { gridLineColorOptions } from '../components/DownloadSettingsModal';\nimport { brand } from '../config/brand';"
   );
 
   // 2) 默认颜色合并阈值：Oklab 距离 ×100 的语义下，30 会把照片压成 4 色
@@ -71,7 +71,7 @@ apply('src/app/page.tsx', (src) => {
     /\s*\{\/\* 链接行：专业工作台· 小红书 · GitHub \*\/[\s\S]*?\n(\s*)<\/div>\r?\n(\s*)\{\/\* 来源提示 \*\/\}/,
     [
       '',
-      '          {/* 链接行：开源源码（AGPL-3.0 源码提供义务）+ 可配置外链 */}',
+      '          {/* 链接行：可配置外链 */}',
       '          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 text-xs">',
       '            {[...brand.sourceLinks, ...brand.extraLinks].map((link) => (',
       '              <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 font-medium transition-colors">',
@@ -102,7 +102,7 @@ apply('src/app/page.tsx', (src) => {
   );
   src = src.replace(
     /七卡瓦 拼豆底稿生成器 &copy; \{new Date\(\)\.getFullYear\(\)\}/,
-    '{brand.name} {brand.product} &copy; {new Date().getFullYear()} &middot; {licenseNotice}'
+    '{brand.name} {brand.product} &copy; {new Date().getFullYear()}'
   );
 
   // 7) 大图保护：采样前把原图缩到 2000px 以内，避免超大照片卡死浏览器

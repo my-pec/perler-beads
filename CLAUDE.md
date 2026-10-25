@@ -114,10 +114,6 @@
 
 预设的拼豆调色板数据定义在 `src/app/colorSystemMapping.json` 文件中，该文件包含了所有颜色的hex值到各个色号系统（MARD、COCO、漫漫、盼盼、咪小窝）的映射关系。不同的色板组合 (如 168色、96色等) 在 `src/app/page.tsx` 的 `paletteOptions` 中定义。
 
-## 许可证
-
-Apache 2.0
-
 # 拼豆图纸生成器微信小程序 PRD
 
 ## 1. 产品概述

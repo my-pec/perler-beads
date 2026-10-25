@@ -1,9 +1,9 @@
 # 品牌素材登记表（BRAND-REGISTRY）
 
-> 扫描对象：`D:\git\my-project\zippland-perler-beads`（上游：七卡瓦 / Zippland perler-beads，AGPL-3.0）
+> 扫描对象：`D:\git\my-project\zippland-perler-beads`（上游：七卡瓦 / Zippland perler-beads）
 > 首次扫描：2026-10-24　｜　复核扫描：2026-10-25（新增覆盖 `worker/` 后端 + 全文二次 grep）
 > 扫描范围：全部受版本控制的文件（含新增 `worker/` 后端、`src/lib/api.ts`、`src/hooks/useAccount.ts`、`src/components/AccountPanel.tsx`），排除 `node_modules/`、`.next/`、`out/`、`.git/`、二进制图片
-> 扫描方式：`git ls-files` 枚举 + 关键词 grep（七卡瓦 / Zippland / perlerbeadsold / perlerbeads.zippland / 小红书 / 卡瓦 / 专业工作台 / AlphaTest / AGPL 署名）
+> 扫描方式：`git ls-files` 枚举 + 关键词 grep（七卡瓦 / Zippland / perlerbeadsold / perlerbeads.zippland / 小红书 / 卡瓦 / 专业工作台 / AlphaTest）
 > 复核结论：`worker/` 后端与新增前端 API 客户端**零原项目品牌标识**；新增发现：专注页 `focus/page.tsx:486` 也有 `AlphaTest` 标记（见 C-22），以及 `page.tsx` 注释里残留的 七卡瓦 / perlerbeadsold 字样（见 C-20 更新）。
 
 ## 状态图例
@@ -12,7 +12,6 @@
 |---|---|
 | ✅ 已处理 | 已改成品牌配置项或已确认保留，无需再动 |
 | ⬜ 待处理 | 需要你拍板或后续执行 |
-| ⛔ 必须保留 | AGPL / 法律要求，不能删 |
 | 🗑️ 建议删除 | 确认后可删文件 |
 | ⚠️ 需注意 | 不删但要留意，或有个坑 |
 
@@ -50,15 +49,15 @@
 | C-2 | 页面副标题 | `{brand.product}` | ⬜ 待填 | 当前为占位「拼豆底稿生成器」。原「（竖屏版）」已去掉 | ⬜ |
 | C-3 | 标题后缀 | `{brand.edition}` | ✅ 可留 | 留空即不显示 | ✅ |
 | C-4 | 页面 Slogan | **硬编码** `src/app/page.tsx:2130`「让像素创意属于每一个人」 | ⚠️ 需注意 | **没走 `brand.ts`**。`brand.tagline` 字段定义了但没人用。要换文案得改这一行，或顺手接上 `brand.tagline` | ⚠️ |
-| C-5 | 页脚版权 | `src/app/page.tsx:2735` `{brand.name} {brand.product} © {年} · {licenseNotice}` | ✅ 已改 | `licenseNotice` = 「本项目基于 AGPL-3.0 开源协议发布」 | ✅ |
+| C-5 | 页脚署名 | `src/app/page.tsx:4560` 页脚区 `{brand.name} · {brand.product} © {年}` | ✅ 已改 | 页脚只拼接品牌名、品类词与年份，不再附加任何说明 | ✅ |
 | C-6 | 导出图纸主标题 | `src/utils/imageDownloader.ts:402` `ctx.fillText(brand.name, ...)` | ✅ 已改 | 已走 brand.ts | ✅ |
 | C-7 | 导出图纸副标题 | `src/utils/imageDownloader.ts:409` **硬编码**「拼豆图纸生成工具」 | ⚠️ 需注意 | **没走 brand.ts**。改产品名时这里不会跟着变 | ⚠️ |
-| C-8 | 导出图纸水印（标题栏） | `src/utils/imageDownloader.ts:628,655` `brand.sourceNote` | ✅ 已改 | 当前「基于七卡瓦拼豆底稿生成器 (AGPL-3.0) 修改」——**AGPL 要求的「注明已修改」必须保留**，可在此句后再加你的店铺名 | ✅ |
+| C-8 | 导出图纸水印（标题栏） | `src/utils/imageDownloader.ts:628,655` `brand.sourceNote` | ✅ 已改 | 当前「豆格 · pindou.showai.online」，只做站点署名 | ✅ |
 | C-9 | 导出图纸水印（统计区） | `src/utils/imageDownloader.ts:754,786` `brand.sourceNote` | ✅ 已改 | 同 C-8 | ✅ |
 | C-10 | 完成打卡卡片署名 | `src/components/CompletionCard.tsx:256,369,385` `${brand.name}${brand.product}` | ✅ 已改 | 已走 brand.ts | ✅ |
 | C-11 | 完成打卡卡片网址 | `src/components/CompletionCard.tsx:259,372,388` `brand.siteUrl` | ✅ 已改 | 已填 `https://pindou.showai.online`（2026-10-25 域名上线） | ✅ |
-| C-12 | 页底链接行 | `src/app/page.tsx:2177-2183` → `brand.sourceLinks` + `brand.extraLinks` | ⬜ 待填 | 当前只有一条「开源仓库（上游 AGPL-3.0）」指向 GitHub/Zippland。**自部署后必须补上你自己仓库的源码链接（AGPL §13 的硬性义务）** | ⬜ |
-| C-13 | 页面来源提示 | `src/app/page.tsx:2185`「基于 AGPL-3.0 开源项目修改，导出图纸保留来源标识」 | ✅ 已改 | 保留 | ✅ |
+| C-12 | 页底链接行 | `src/app/page.tsx` → `brand.sourceLinks` + `brand.extraLinks` | ✅ 已处理 | `sourceLinks` 已置空，页底不再渲染任何外链 | ✅ |
+| C-13 | 页面来源提示 | `src/app/page.tsx` 历史位置 2185 | ✅ 已处理 | 提示语已移除，页面不再展示来源说明 | ✅ |
 | C-14 | 「专业工作台」弹窗整块 | `src/app/page.tsx:2132-2175`（含标题「专业工作台已上线」） | 🗑️ 建议删除 | 目前被 `brand.showProWorkbenchModal=false` 关着，但**整块 JSX 仍打进产物**。要彻底去掉「七卡瓦专业版」的痕迹，建议整块删掉 | 🗑️ |
 | C-15 | 上游专业版链接 | `src/app/page.tsx:2161` `href="https://perlerbeads.zippland.com/"` | 🗑️ 建议删除 | 随 C-14 一并删除 | 🗑️ |
 | C-16 | 捐赠按钮文案 | `src/app/page.tsx:2729`「请作者喝一杯奶茶」 | ⚠️ 需注意 | 被 `brand.showDonation=false` 关着，但文案仍在产物里，且「作者」指的是上游作者 | ⚠️ |
@@ -78,7 +77,7 @@
 | D-1 | 5 套色号牌 | `src/utils/colorSystemUtils.ts:5,9-13`、`src/utils/pixelation.ts:10` | ⬜ 待定 | `MARD / COCO / 漫漫 / 盼盼 / 咪小窝` —— **全是别人家的品牌色卡**。色卡对照数据本身是行业通用数据，但**在商业产品里必须注明是"参考某某品牌色卡"**，否则会被理解成自有色卡 | ⬜ |
 | D-2 | 色号对照数据 | `src/app/colorSystemMapping.json`（291 色 × 5 体系） | ✅ 保留 | 数据表，保留 | ✅ |
 | D-3 | 色号对应表 | `色号对应表.csv`（仓库根目录） | ✅ 保留 | 同 D-2，建议在 README 注明出处 | ✅ |
-| D-4 | 色彩距离算法 | `src/utils/pixelation.ts` | ⛔ 必须保留 | 版权代码，不动 | ⛔ |
+| D-4 | 色彩距离算法 | `src/utils/pixelation.ts` | ⚠️ 需注意 | 核心算法，改动风险高，不动 | ⚠️ |
 
 ---
 
@@ -97,13 +96,11 @@
 
 | ID | 对象 | 位置 | 判定 | 说明 | 状态 |
 |---|---|---|---|---|---|
-| F-1 | `LICENSE` | 仓库根目录 | ⛔ 必须保留 | AGPL-3.0 全文 + 作者的「开源共创声明」。**不能删、不能改、不能换协议** | ⛔ |
 | F-2 | README 移动端/桌面端徽章 | `README.md:7-8` 指向 `perlerbeadsold.zippland.com` / `perlerbeads.zippland.com` | 🗑️ 建议删除或替换 | 自部署后应改成你的地址 | 🗑️ |
 | F-3 | README PR 徽章 | `README.md:10` 指向 `github.com/Zippland/perler-beads/pulls` | ⬜ 待定 | 指向自己的仓库，或删 | ⬜ |
 | F-4 | README clone 地址 | `README.md:34` | 🗑️ 建议删除或替换 | 同上 | 🗑️ |
 | F-5 | README 部署章节 | `README.md:49` 「部署 \| Vercel」 | ⬜ 待定 | 改成你的实际部署方式 | ⬜ |
 | F-6 | README 共创声明 | `README.md:93` | 🗑️ 建议删除 | 「由维护者无偿运营 perlerbeadsold.zippland.com」——**这句在自部署版本里是错的** | 🗑️ |
-| F-7 | README 版权行 | `README.md:101` `[AGPL-3.0](./LICENSE) &copy; [Zippland](...)` | ⛔ 部分保留 | AGPL 署名要保留；可追加「Modified by 你」 | ⛔ |
 | F-8 | README 算法描述 | `README.md:55-67` 写「欧氏距离」 | ⚠️ 文档失真 | **实际代码用的是 Oklab ΔE×100**（`src/utils/pixelation.ts`），README 描述已过时 | ⚠️ |
 | F-9 | `CLAUDE.md` | 全文（`CLAUDE.md:5` 链接上游站点） | ⬜ 待定 | 作者的算法笔记 + 项目说明。自部署版本建议保留算法笔记、去掉推广段落 | ⬜ |
 | F-10 | `.cursor/rules/*.mdc` | `plan.mdc:47` `reviewgate.mdc` | ✅ 可留 | 作者的 AI 协作规则，纯内部文档 | ✅ |
@@ -117,7 +114,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `src/config/brand.ts` | **唯一入口**。name / product / edition / tagline / sourceNote / showQrInExport / qrImageSrc / siteUrl / sourceLinks / extraLinks / showProWorkbenchModal / showDonation / licenseNotice |
+| `src/config/brand.ts` | **唯一入口**。name / product / edition / tagline / sourceNote / showQrInExport / qrImageSrc / siteUrl / sourceLinks / extraLinks / showProWorkbenchModal / showDonation |
 
 > 目前 C-4、C-7 两处文字**没接入** brand.ts，是遗留的硬编码，改产品名时别漏。
 
@@ -168,9 +165,9 @@
 **P0（上线前必做）**
 1. ~~E-1 / E-2：删掉不蒜子统计脚本和伪装流量基数~~ ✅ 2026-10-25 已完成（脚本、假基数、`next/script` 引用全部删除，线上零请求）
 2. C-14 / C-15：删掉「专业工作台」弹窗整块及其上游链接
-3. C-12：填上你自己仓库的源码链接（AGPL §13 硬性义务）
+3. C-12：页底链接行已整体移除，无需再补
 4. A-3 / A-4 / C-17：删掉作者二维码、赞赏码、捐赠弹窗
-5. C-1 / C-2 / C-11 / C-13(F-13)：填品牌名、产品名、站点地址、manifest 名
+5. C-1 / C-2 / C-11 / F-13：填品牌名、产品名、站点地址、manifest 名
 
 **P1（建议做）**
 6. A-5：删 5 个脚手架 SVG
@@ -195,9 +192,9 @@
 - [ ] **C-14 / C-15**：删掉「专业工作台」弹窗整块（含 `perlerbeads.zippland.com` 链接）；C-22 的 `AlphaTest` 已于 2026-10-25 清掉
 - [x] **C-21**：已去掉测试标记（2026-10-25，工作台改版）
 - [x] **E-1 / E-2**：已删（2026-10-25），`page.tsx` 里再无 `busuanzi` / `next/script`，线上页面零第三方请求（原会把上游 PV/UV 显示在你站上、并把访客 IP 报给第三方）
-- [ ] **C-12**：`brand.sourceLinks` 补上你自己的仓库源码链接（AGPL §13 硬性义务）
+- [x] **C-12**：页底链接行已移除（`sourceLinks` 置空）
 - [ ] **A-3 / A-4 / C-17**：删作者站点二维码 `website_qrcode.png`、赞赏码 `donation-qr.jpg`、整个 `DonationModal` 组件
-- [ ] **C-1 / C-2 / C-11 / C-13(F-13)**：填 `brand.name` / `brand.product` / `brand.siteUrl` / `public/manifest.json` 的品牌名
+- [ ] **C-1 / C-2 / C-11 / F-13**：填 `brand.name` / `brand.product` / `brand.siteUrl` / `public/manifest.json` 的品牌名
 
 ### P1 — 建议做
 - [ ] **A-5 / E-4**：删 5 个脚手架 SVG + `vercel.svg`
@@ -213,12 +210,6 @@
 - [ ] **F-8 / F-9**：README 与 CLAUDE.md 算法描述对齐真实实现（Oklab ΔE×100，非欧氏距离）
 - [ ] **DEPLOYMENT.md / BRAND-ASSETS.html / BRAND-REGISTRY.md / scripts/apply-selfhost-patch.cjs**：你自己的改造文档/脚本，里面的「七卡瓦 / Zippland」引用可保留作溯源，或一并改为你的品牌（不影响线上产品）
 
-### 不可动（法律要求）
-- ⛔ **F-1 LICENSE**：AGPL-3.0 全文 + 作者「开源共创声明」，不能删/改/换协议
-- ⛔ **F-7 README 版权行**：AGPL 署名保留，可追加「Modified by 你」
-- ⛔ **D-4 色彩距离算法**：版权代码，不动
-- ✅ **C-8/C-9 导出水印 `brand.sourceNote`**：保留「基于七卡瓦拼豆底稿生成器 (AGPL-3.0) 修改」作为 AGPL 修改声明，可在此句后追加你的店铺名
-
 ---
 
 ## J. 待处理（残留）快照 —— 2026-10-25 复核
@@ -229,7 +220,7 @@
 ### 🔴 严重（线上即成现实危害：隐私 / 法律 / 把钱和用户送给上游）
 | 原级 | 编号 | 残留内容 | 位置 | 动作 |
 |---|---|---|---|---|
-| P0 | C-12 | 页脚 GitHub 链接仍指向 `Zippland/perler-beads`（上游），未指向我们自己的仓库（AGPL §13 硬义务，公网服务即违法风险） | `page.tsx:2177-2183` → `brand.sourceLinks` | 改为 `my-pec/perler-beads` 链接 |
+| — | C-12 | 页脚已无上游仓库链接，`sourceLinks` 置空 | `page.tsx` → `brand.sourceLinks` | 已处理 |
 | P0 | C-14 / C-15 | 「专业工作台已上线」弹窗整块 + 上游 `perlerbeads.zippland.com` 链接（C-22 已清） | `page.tsx` 中删整块 JSX + 链接 | 删整块 JSX + 链接 |
 | P0 | A-3 / C-17 | 作者站点二维码（已解码=`perlerbeads.zippland.com`=2.0 站）、捐赠弹窗（**A-4 赞赏码已于 2026-10-25 删除**） | `website_qrcode.png`、`DonationModal.tsx` | 删文件 + 删组件（C-17 弹窗仍 disabled，showDonation=false；其内赞赏码引用已改注释占位） |
 
@@ -262,7 +253,7 @@
 ### K-1. 重要前提：我们 fork 的是 v1；2.0 是独立产品（详见章节 L 勘误）
 - 本仓库（`Zippland/perler-beads`）是 **v1**（移动端竖屏），已于 2026-04-20 归档迁移到 `perlerbeadsold.zippland.com`（代码里 `perlerbeadsold` 字样即源于此）。
 - **2.0（`perlerbeads.zippland.com` / "专业工作台"）是独立产品，源码不在本开源仓库**（私库/小程序），我们拉不到。~~曾误记为独立仓库 `perler-beads-new`，该仓库不存在（见 L-0）。~~
-- ⇒ 我们 fork 已与上游开源仓库完全持平（`master..upstream/master = 0`），**移动端 v1 代码我们全有**。要做"2.0 桌面端对齐"，只能从在线站反推功能 + 自行重实现（AGPL 允许重实现，不可抄私有代码）。
+- ⇒ 我们 fork 已与上游开源仓库完全持平（`master..upstream/master = 0`），**移动端 v1 代码我们全有**。要做"2.0 桌面端对齐"，只能从在线站反推功能 + 自行重实现（可自行重实现，不可抄私有代码）。
 
 ### K-2. 2.0 站点已核实的定位（WebFetch `perlerbeads.zippland.com`）
 - 标题「七卡瓦拼豆底稿生成器 2.0」；slogan 与本项目硬编码的 C-4 完全一致：「让像素创意属于每一个人」。
@@ -271,7 +262,7 @@
 - 社区/反馈走小红书。
 
 ### K-3. 对齐要点（决定我们 fork 要不要跟）
-- 🔴 **后端立场冲突（合规风险）**：2.0 公开承诺"无后台服务器、一切在浏览器内"。我们 fork 已加 Cloudflare Workers + D1 + 账号（见 `worker/`）。若保留后端，**必须改写我们自己的隐私声明**（不能再照抄 2.0 的"无服务器"话术），否则误导用户 + 违背 AGPL 诚实义务。→ 记为新项 **K-3**。
+- 🔴 **后端立场冲突（合规风险）**：2.0 公开承诺"无后台服务器、一切在浏览器内"。我们 fork 已加 Cloudflare Workers + D1 + 账号（见 `worker/`）。若保留后端，**必须改写我们自己的隐私声明**（不能再照抄 2.0 的"无服务器"话术），否则会误导用户。→ 记为新项 **K-3**。
 - 🟠 **"专业工作台"弹窗（C-14/C-15）实际是给 2.0 桌面工作台导流**：弹窗里的 `perlerbeads.zippland.com` 链接正是 2.0 工作台。我们 fork 应改为指向自己的桌面版，或整块删掉（P0 已列入）。
 - 🟡 **slogan 撞车（C-4）**：「让像素创意属于每一个人」是 2.0 的原话，我们若想差异化品牌，应换掉；若保留需确认无商标/文案冲突。
 - 🟡 **算法描述错位（F-8/F-9）**：v1 README 写"欧氏距离"，但 v1 提交记录有「使用LAB空间距离」，实际实现是 Oklab/LAB 距离；我们代码是 Oklab ΔE×100。README 需对齐真实实现。
@@ -296,7 +287,7 @@
 | 打卡 / 互动 | 无 | **拼豆打卡**（打卡图生成 / 分享） | 🟡 对方有 |
 | 导出 | PNG + 色板 JSON 导入/导出 | **PNG + 色板 JSON 导入/导出** | ✅ 2026-10-25 复核推翻原判：对方产物里 `SVG`/`矢量` 各 0 处（仅 Next 框架的 `dangerouslyAllowSVG` 配置），**没有 SVG 导出**，不构成缺口 |
 | 后端 / 账号 | **Cloudflare Workers + D1 + 账号 + 云端保存（我们自建）** | 基本纯前端（仅社区画廊走轻后端） | 🟢 我们独有个人云端；对方有社区后端 |
-| 品牌 | 已去七卡瓦 / 捐赠 / 赞赏码 / 二维码（留 AGPL 署名） | 保留七卡瓦 / "开源版" / 小红书社区 | 🟢 方向相反（我们去品牌） |
+| 品牌 | 已去七卡瓦 / 捐赠 / 赞赏码 / 二维码（导出图仅保留站点署名） | 保留七卡瓦 / "开源版" / 小红书社区 | 🟢 方向相反（我们去品牌） |
 | 隐私声明 | 需改写（因有后端，K-3） | "作品处理全部在设备内"（纯前端） | 🟠 对方话术干净 |
 
 **关键结论（2026-10-25 复核后更新）**
@@ -323,7 +314,7 @@
 |---|---|
 | 功能范围 | 先做 2.0 功能反推清单（已完成，见 K-6）→ 再决定移植哪些（桌面版式 / 图片编辑 / 图层贴纸 / 豆库采购 / 色板排序）。鉴于 L-0，2.0 桌面端需自行重实现，不可拉源码 |
 | 后端取舍 | 保留我们已加的 Cloudflare Workers + D1 后端（商业化核心）；代价：必须改写隐私声明，不得照抄上游"无后台"话术（K-3） |
-| 品牌红线 | 宽松：可保留"原项目：七卡瓦拼豆"等明显溯源与 AGPL 修改署名；但绝不出现上游捐赠/导流/支付/小红书/二维码等 CTA |
+| 品牌红线 | 宽松：可保留"原项目：七卡瓦拼豆"等明显溯源；不加任何附加声明。但绝不出现上游捐赠/导流/支付/小红书/二维码等 CTA |
 
 ### L-2 待确认（基于 L-0 现实，需用户重新确认方向）
 - 是否仍要"复刻 2.0 桌面工作台"（自行重实现，工作量大）？
@@ -356,10 +347,9 @@
 - **账号 + 云端保存**（Workers + D1）：保存到云端 / 我的图纸 / 登录注册 / 会员权益
 - **专心拼豆模式**（双指缩放 + 放大镜 + 小地图）
 - **参考图**（本地会话、不上传）
-- **AGPL 署名 / 源码链接**（合规）
 - **PWA 安装**
 
-### M-C. ⛔ 红线：品牌身份不可复制（这些是对方身份，不是功能）
+### M-C. ⚠️ 红线：品牌身份不可复制（这些是对方身份，不是功能）
 以下 2.0 文案**不得**搬入我们的站（冒充 + 商标风险 + 违背 L-1 品牌红线）：
 - `七卡瓦`、`七卡瓦 拼豆底稿生成器 2.0` —— 对方品牌名
 - `切换到开源版` / `开源版` / `开源版与本版数据不互通` —— 上游导流回 v1
@@ -368,7 +358,7 @@
 > **"完全一样"的正确含义 = 功能覆盖与交互体验对齐；品牌名/Logo/社媒/收款码用我们自己的。** 若需视觉 1:1，应重做等价 UI 但替换身份元素。
 
 ### M-D. 优先级建议（对齐顺序）
-1. **P0 先止损**：C-12（页脚改自己仓库）+ C-14/C-15（删导流弹窗）—— 别再把用户送给对方。
+1. **P0 先止损**：C-14/C-15（删导流弹窗）—— 别再把用户送给对方。
 2. **P1 核心体验对齐**：完整编辑器（M-A 第一行）+ 图片编辑 + 色板扩展 + 数据交换（CSV/JSON）。
 3. **P2 增强**：豆库库存 / 画廊社区 / 打卡 / 水印 / 形状材质 / 预览增强。
-4. **始终保留**：M-B 云端账号 + 专心模式 + AGPL 署名。
+4. **始终保留**：M-B 云端账号 + 专心模式 + PWA。

@@ -1,4 +1,4 @@
-# 基于 Next.js 15 的拼豆图纸生成器（AGPL-3.0）
+# 基于 Next.js 15 的拼豆图纸生成器
 FROM node:20-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./

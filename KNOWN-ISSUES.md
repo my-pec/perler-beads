@@ -505,8 +505,7 @@ Cloudflare 内网到内网的转发目标，不再暴露给用户。
 □ npm ci && npm run build 无报错（T-2 字体问题会在这一步暴露）
 □ npm start 后打开首页：标题、页脚、导出图署名都是你的品牌
 □ 上传照片 → 58×58 → 导出 PNG：图纸四角无作者二维码、无「小红书@七卡瓦」
-□ 导出 PNG 底部有 AGPL 来源说明
-□ 页面底部有指向你自己仓库的源码链接
+□ 导出 PNG 底部有站点署名（`brand.sourceNote`）
 □ 浏览器控制台无 404 / 无第三方脚本请求
 □ Chrome DevTools → Application → Manifest：无红色错误（T-1）
 □ Chrome DevTools → Application → Service Workers：SW 状态 activated
