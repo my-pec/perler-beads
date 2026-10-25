@@ -269,6 +269,52 @@ export default function Home() {
   // 否则颜色会被当前色卡再量化一次（换过色卡就会串色），背景也会变成实心白豆。
   const skipNextRemapRef = useRef(false);
   const [isManualColoringMode, setIsManualColoringMode] = useState<boolean>(false);
+  // 移动端底部操作条的高亮项。
+  // 它不是参考站那种「面板切换器」（点了弹面板、选中态常驻），而是滚动锚点，
+  // 所以高亮必须跟着视口里已经滚过顶部的那张卡片走；否则滚到页脚了还亮着「色板」。
+  const [activeBarTab, setActiveBarTab] = useState<string | null>(null);
+  useEffect(() => {
+    if (!hasWork) {
+      setActiveBarTab(null);
+      return;
+    }
+    // 「关于」「下载」是动作不是位置，不参与高亮
+    const anchors: Array<[string, string]> = [
+      [isManualColoringMode ? 'edit-tool-card' : 'adjust-card', '工具'],
+      ['color-card', '色板'],
+      ['layers-card', '图层'],
+    ];
+    let raf = 0;
+    const sync = () => {
+      raf = 0;
+      // 取「已进入视口上半部」且离顶部最近的那张卡：
+      // 原来只判 top <= 140，滚到底部时图层卡 top 还在 370，高亮会卡在色板上不动。
+      let current: string | null = null;
+      let bestDist = Number.POSITIVE_INFINITY;
+      const limit = window.innerHeight * 0.55;
+      for (const [id, label] of anchors) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const top = el.getBoundingClientRect().top;
+        if (top > limit) continue;
+        const dist = Math.abs(top - 90);
+        if (dist < bestDist) {
+          bestDist = dist;
+          current = label;
+        }
+      }
+      setActiveBarTab(current);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(sync);
+    };
+    sync();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [hasWork, isManualColoringMode]);
   // 工作台视图：优化（出图参数）/ 预览（无网格）/ 拼豆（圆珠示意）。编辑模式由 isManualColoringMode 表示。
   const [displayMode, setDisplayMode] = useState<'optimize' | 'preview' | 'beads'>('optimize');
   // 预览模式的呈现设置（材质 / 阴影 / 背景），对齐参考站预览面板
@@ -4238,10 +4284,17 @@ export default function Home() {
 
       </main>
 
-      {/* 移动端底部操作条：对齐参考站的「工具 / 色板 / 图层 / 关于 / 下载」 */}
+      {/* 移动端底部操作条：对齐参考站的「4 个 tab + 1 个主按钮」悬浮磨砂胶囊。
+          原来是一条通栏白底（inset-x-0 + 上边框），现在左右各留 8px、圆角 2xl、
+          半透明白 + backdrop-blur + 描边 + 投影，画布从胶囊两侧透出来。
+          「下载」独立成品牌色实心按钮，和 4 个 tab 分层。
+          定位仍用 fixed（我们是长页面 + 卡片，不是参考站的 h-screen 锁视口）。 */}
       {hasWork && (
-        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 lg:hidden">
-          <div className="mx-auto flex max-w-lg items-center justify-around px-2 py-1.5">
+        <nav
+          aria-label="工作台操作"
+          className="fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-30 lg:hidden"
+        >
+          <div className="mx-auto flex h-16 w-full max-w-lg items-stretch overflow-hidden rounded-2xl border border-gray-200/80 bg-white/75 shadow-[0_8px_30px_rgba(0,0,0,0.12)] backdrop-blur-2xl backdrop-saturate-[1.8] dark:border-white/10 dark:bg-gray-900/75">
             {[
               {
                 label: '工具',
@@ -4269,24 +4322,37 @@ export default function Home() {
                   setIsMobileMenuOpen(true);
                 },
               },
-              {
-                label: '下载',
-                icon: 'M12 3v12m0 0l-4-4m4 4l4-4M4 19h16',
-                action: () => setIsDownloadSettingsOpen(true),
-              },
-            ].map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={item.action}
-                className="flex min-w-14 flex-col items-center gap-0.5 rounded-lg px-2 py-1 text-[10px] text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                  <path d={item.icon} />
-                </svg>
-                {item.label}
-              </button>
-            ))}
+            ].map((item) => {
+              const isActive = activeBarTab === item.label;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={item.action}
+                  aria-current={isActive ? 'true' : undefined}
+                  className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors active:bg-gray-900/5 dark:active:bg-white/10 ${
+                    isActive
+                      ? 'text-pink-600 dark:text-pink-400'
+                      : 'text-gray-500 dark:text-gray-400'
+                  }`}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                    <path d={item.icon} />
+                  </svg>
+                  {item.label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setIsDownloadSettingsOpen(true)}
+              className="m-1.5 ml-0 flex min-w-[68px] flex-shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-pink-500 px-3 text-[11px] font-medium text-white transition-colors active:bg-pink-600"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16" />
+              </svg>
+              下载
+            </button>
           </div>
         </nav>
       )}
@@ -4464,9 +4530,10 @@ export default function Home() {
         </button>
         )}
 
-        {/* Copyright text color */}
+        {/* 品牌名 + 品类词，中间用间隔号分开。
+            原来两个字段都是品类词，渲染成「拼豆图纸生成器 拼豆底稿生成器」是病句。 */}
         <p className="font-medium text-gray-600 dark:text-gray-300">
-          {brand.name} {brand.product} &copy; {new Date().getFullYear()}
+          {brand.name} · {brand.product} &copy; {new Date().getFullYear()}
         </p>
       </footer>
 

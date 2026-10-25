@@ -776,3 +776,118 @@ React 判定整棵树要重新生成。改成挂载后再渲染这一段，六�
   （实测"色彩"卡的数字列、"云端图纸"卡右半边）。要彻底解决得把它收进底栏或做成分组 FAB，
   属设计决策，本轮只做到"不压浮层、少挡一列"。
 - 首页页脚「拼豆图纸生成器 拼豆底稿生成器 © 2026」两个品牌名并排，仍是病句（等品牌命名）。
+
+## 十一、参考站底部工具栏的真实实现 + 品牌更名「豆格」（2026-10-25 深夜）
+
+### 1. 先纠正一个前提：参考站没有「浮动工具栏」
+
+之前台账里一直写「参考站移动端没有右侧浮动按钮」，这轮把 DOM 逐层抓下来才看清它**整套是怎么组织的**——
+它不只是「没有」，而是把动作全部收进一条**悬浮磨砂胶囊**，画布铺在整个主区下面：
+
+```
+div.h-screen.flex.flex-col.overflow-hidden              ← 整页锁死视口，永不滚动
+├─ header.sticky.top-0.z-40.pb-1
+│   └─ div.glass-light.rounded-2xl.h-11                 ← 深色磨砂胶囊 44px，左右各 8px
+│       logo(44×44) + 优化/编辑/预览/拼豆 + ⋮(44×44)
+└─ div.relative.flex-1.min-h-0
+    ├─ canvas.absolute.inset-0.pointer-events-none       ← 画布铺满主区
+    └─ div.absolute.left-2.right-2.z-30.flex.flex-col.gap-2   ← 贴底容器（左右 8px）
+        ├─ [面板]   点「色彩」时长出来，与底栏 gap 8px
+        └─ div.flex.items-stretch.h-16
+              .rounded-2xl.overflow-hidden
+              .bg-white/60.backdrop-blur-2xl.backdrop-saturate-[1.8]
+              .border.border-white/50.shadow-2xl
+            ├─ button.flex-1.min-h-[44px].flex-col.items-center.justify-center.gap-1
+            │     span.w-5.h-5 > svg  +  span.text-[11px].font-medium.leading-none
+            ├─ ×4（调整 / 色彩 / 图层 / 关于，均分）
+            └─ button.m-1.5.ml-0.rounded-xl.bg-brand-500.px-3.min-w-[68px].text-white
+                  下载 ← 品牌色实心，与 4 个 tab 分层
+```
+
+五个设计决策，逐条对应到我们的问题：
+
+| # | 参考站做法 | 解决的是什么 |
+|---|---|---|
+| 1 | 底栏是**悬浮胶囊**（`left-2 right-2` + `rounded-2xl`），不是通栏 | 画布从胶囊两侧和背后透出来，底栏不再像"压在内容上的一块白板" |
+| 2 | **4 个 tab 均分 + 1 个实心 CTA**，CTA 用 `m-1.5 ml-0` 与 tab 拉开 | 主动作一眼可辨；5 个按钮平权时用户不知道先点哪个 |
+| 3 | 选中态只**变色**（`text-brand-500`），不加背景块 | 底栏是常驻元素，加色块会抢整页视觉重心；顶栏的「优化」才用实心胶囊 |
+| 4 | 面板与底栏**共用一个 `flex flex-col gap-2` 贴底容器** | 面板长出来时自动与底栏隔 8px，同宽，不用单独算位置 |
+| 5 | 顶栏可点元素一律 `min-h-[44px] min-w-[44px]` | 44px 是 iOS HIG 的触控下限 |
+
+顺带确认：参考站的三个「浮动动作」落在——调色盘 → 底栏「色彩」、放大镜 → 「调整」、退出 → 顶栏 logo/⋮。**所以它不存在遮挡问题，不是因为它做得更好，而是因为它根本没这层东西。**
+
+### 2. 我们的改造（只换形态，不换定位）
+
+| | 改造前 | 改造后 |
+|---|---|---|
+| 容器 | `fixed inset-x-0 bottom-0` 通栏 + 上边框 | `fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))]` |
+| 视觉 | `bg-white/95` + `backdrop-blur`，无圆角无阴影 | `rounded-2xl` + `bg-white/75` + `backdrop-blur-2xl` + `saturate-[1.8]` + 描边 + `shadow-[0_8px_30px_rgba(0,0,0,0.12)]` |
+| 高度 | ~56px（内容撑） | `h-16` 固定 |
+| tab | `min-w-14`，高度不定 | `flex-1 min-h-[44px]`，图标 20px + 11px 文字 + `gap-1` |
+| 主操作 | 「下载」和其余 4 个同样式 | 品牌色实心 `rounded-xl` + `m-1.5 ml-0` + `min-w-[68px]` |
+| 选中态 | 无 | 跟随滚动的粉色高亮（见下） |
+
+**没有照搬的**：参考站用 `h-screen` 锁死视口，所以底栏用 `absolute` 就够；我们是长页面 + 卡片结构，
+必须保留 `fixed` 和 `pb-[env(safe-area-inset-bottom)]` 的安全区思路（只是从 padding 换成 bottom offset）。
+
+### 3. 选中态：滚动锚点 ≠ 面板切换器（踩了一次）
+
+参考站的选中态是「面板切换器」语义——点「色彩」弹面板，选中态常驻是对的。
+我们的底栏是**滚动锚点**（`scrollIntoView` 到某张卡片），选中态必须跟着滚动走。
+
+第一版判据写成「`top <= 140` 的最后一个」，实测滚到页面底部时高亮还停在「色板」——
+因为「图层」卡的 `top` 在 370，永远进不了 140 这条线。改成：
+
+```ts
+// 取「已进入视口上半部」且离顶部最近的那张卡
+const limit = window.innerHeight * 0.55;
+let bestDist = Infinity;
+for (const [id, label] of anchors) {
+  const top = el.getBoundingClientRect().top;
+  if (top > limit) continue;
+  const dist = Math.abs(top - 90);
+  if (dist < bestDist) { bestDist = dist; current = label; }
+}
+```
+
+实测四段滚动：`adjust-card → 工具`、`color-card → 色板`、`layers-card → 图层`、滚到最底 → `图层`（正确保持）。
+滚动监听用 `requestAnimationFrame` 合并，`passive: true`。
+
+「关于」「下载」是动作不是位置，不参与高亮。
+
+### 4. 品牌更名：拼豆图纸生成器 → 豆格
+
+原来是两层品类词（`name` = 拼豆图纸生成器、`product` = 拼豆底稿生成器），页脚渲染成
+「拼豆图纸生成器 拼豆底稿生成器 © 2026」——两个产品名并排，是病句。
+
+现在按参考站的「七卡瓦 + 拼豆底稿生成器 2.0」两层结构改为：
+`name` = **豆格**（品牌）、`product` = **拼豆图纸生成器**（品类）。页脚读作「豆格 · 拼豆图纸生成器 © 2026」。
+
+改动面（不是只改一个字段）：
+
+| 文件 | 改动 |
+|---|---|
+| `src/config/brand.ts` | `name` / `product` / `sourceNote` 三层语义重排，注释写清两层结构 |
+| `public/manifest.json` | `name` → 「豆格 · 拼豆图纸生成器」、`short_name` → 「豆格」（桌面图标下只显示 2 字） |
+| `src/app/layout.tsx` | `<title>` → 「豆格 · 拼豆图纸生成器 \| Perler Beads Generator」 |
+| `src/app/page.tsx` | 页脚加间隔号 `·` |
+| `src/utils/imageDownloader.ts` | 导出图纸：主标题用 `brand.name`（品牌位），副标题原来硬编码「拼豆图纸生成工具」→ `brand.product`，两处用词统一 |
+| `src/components/CompletionCard.tsx` | 完成卡片署名 `${name}${product}` → `${name} · ${product}`（3 处） |
+
+`brand.name` 还被画廊页、作品详情页的 logo 直接使用，改后自动变「豆格 社区画廊」，不用单独处理。
+
+### 验证
+
+- `npx tsc --noEmit` 0 错误。
+- 390×844 浅色 + 深色：底栏 `8,772 374×64`，`radius=16px`、`blur(40px) saturate(1.8)`、描边生效；
+  4 个 tab `75×62`、下载 `68×50` 实心；`scrollWidth === clientWidth`，0 运行时异常。
+- 滚到底部：页脚 `bottom 722`，底栏顶 `772` → 不遮挡。
+- 桌面 1440×900：`nav[aria-label="工作台操作"]` 不存在（`lg:hidden` 正确），顶栏 57px 未变。
+- 首页 `docH` 仍 901（视口 844），品牌名变短没有改变换行。
+
+### 仍未对齐
+
+- 首页顶栏在没有作品时不显示品牌名（`{hasWork && …}` + `hidden sm:flex`），只剩四色圆点；
+  参考站顶栏始终有 logo。属导流设计，待定。
+- 首页移动端仍差 57px 才严格一屏，差额来自页脚卡片。
+- 「安装应用」圆形按钮与页脚卡片垂直重叠 2px（`720` vs `722`），视觉上已基本不压字。
