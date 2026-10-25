@@ -1,0 +1,31 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+const CHROME='C:/Program Files/Google/Chrome/Application/chrome.exe';
+const APP='http://127.0.0.1:3101/';
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'hshot-'));
+const child=spawn(CHROME,['--headless=new','--disable-gpu','--hide-scrollbars','--remote-debugging-port=9351',`--user-data-dir=${profile}`,'--window-size=1440,1000','about:blank'],{stdio:'ignore'});
+let ws;
+for(let i=0;i<60;i++){try{const l=await(await fetch('http://127.0.0.1:9351/json/list')).json();const p=l.find(t=>t.type==='page');if(p){ws=p.webSocketDebuggerUrl;break;}}catch{}await sleep(300);}
+const sock=new WebSocket(ws);
+let id=0;const pend=new Map();
+await new Promise((res,rej)=>{sock.addEventListener('open',res);sock.addEventListener('error',rej);});
+sock.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id&&pend.has(m.id)){const{ok,bad}=pend.get(m.id);pend.delete(m.id);m.error?bad(new Error(JSON.stringify(m.error))):ok(m.result);}});
+const send=(m,p={})=>new Promise((ok,bad)=>{const mid=++id;pend.set(mid,{ok,bad});sock.send(JSON.stringify({id:mid,method:m,params:p}));});
+const ev=async(x)=>(await send('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true})).result?.value;
+const shot=async(f)=>{const s=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});fs.writeFileSync(f,Buffer.from(s.data,'base64'));};
+await send('Page.enable');await send('Runtime.enable');
+await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+await send('Page.navigate',{url:APP});
+for(let i=0;i<80;i++){if(await ev("document.body && document.body.innerText.includes('上传图片 / 导入底稿')"))break;await sleep(500);}
+await sleep(1500);
+console.log('BUTTONS:', JSON.stringify(await ev("Array.from(document.querySelectorAll('button')).map(b=>b.textContent.trim()).filter(Boolean).slice(0,24)")));
+console.log('BODY:', JSON.stringify((await ev('document.body.innerText')).slice(0,700)));
+await shot('D:/git/my-project/zippland-perler-beads/verify/home-landing-new.png');
+await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+await send('Page.navigate',{url:APP});
+await sleep(4000);
+await shot('D:/git/my-project/zippland-perler-beads/verify/home-landing-new-mobile.png');
+console.log('DONE');
+child.kill();
+process.exit(0);

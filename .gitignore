@@ -53,7 +53,11 @@ public/fallback-*.js
 # 自部署改造过程中的本地日志与临时产物
 *.log
 /.downloads/
-/verify/
+# 验证目录：实机验证脚本与样图纳入版本控制（审核方可复现），
+# 截图 / 日志 / 下载产物 / 参考站前端产物仍不入库
+/verify/*
+!/verify/*.mjs
+!/verify/sample-gradient.png
 
 # 部署脚本临时备份
 next.config.ts.cfdeploy.bak
