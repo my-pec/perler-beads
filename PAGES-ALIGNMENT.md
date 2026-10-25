@@ -1131,3 +1131,56 @@ for (const [id, label] of anchors) {
 - 落地页两个 16px 行内文字链（加高会顶破严格一屏）。
 - 调色盘抽屉在移动端默认展开（详见第十四节）。
 - 375×667 及以下窄屏仍会滚动。
+
+---
+
+## 十九、2026-10-26 第四十一轮 · 许可清理 + 页面补齐
+
+### 先测绘：参考站到底有几个页面
+
+用 `curl` 直取 HTML、再对 5 个线上 chunk 反查跳转目标（不用 WebFetch，它返回的是摘要会丢链接）：
+
+| 参考站路由 | 状态 | 我们 | 结论 |
+|---|---|---|---|
+| `/` | 200 | `out/index.html` | ✅ |
+| `/gallery` | 200 | `out/gallery.html` | ✅ |
+| `/admin` | 200（无站内入口） | `out/admin.html` + `admin/login.html` | ✅ 我们还更细 |
+| `/pwa-debug` | 200（仅降级页可达） | `out/pwa-debug.html` | ✅ |
+| 404 | — | `out/404.html` | ✅ |
+| `/about` `/privacy` `/terms` `/faq` `/pricing` `/blog` `/contact` `/robots.txt` `/sitemap.xml` | **全 404** | — | 参考站也没有 |
+
+参考站**没有 footer**，全部站点信息塞在工作台的「关于」页签里；它的 chunk 内没有任何许可协议名，GitHub 上的 license 标为 `NOASSERTION`。
+
+⇒ **路由级缺口为零**。真正的差异只有三处：关于内容少两块、`/admin` 与 `/pwa-debug` 从未视觉对齐（内部页，本轮不做）、15 个浮层未实拍（已在第十七节处理）。
+
+### 许可清理（83 行 / 26 文件 → 0）
+
+按产品决策删除 `LICENSE`（678 行）且不留任何许可说明。
+
+- **代码**：`brand.ts` 删 `licenseNotice`、`sourceLinks` 置空；`HomeLanding` 删「来源与许可」卡片（4 张信息卡 → 3 张）与移动端常显行；`page.tsx` 同步删 import 与两个 props；`Dockerfile`、`apply-selfhost-patch.cjs` 模板字符串、`DownloadSettingsModal` 文案同步。
+- **文档**：`README`（删徽章与「## 许可证」节）、`CLAUDE.md`（删写错的 `Apache 2.0` 节）、7 份台账。
+- **台账删得比改得多的原因**：`BRAND-REGISTRY` 里 C-12 被 5 处引用、C-13 被 2 处引用，直接删行会留悬空引用，所以保留 ID 只改描述；F-1/F-7 零引用，整行删除；`D-4` 从「⛔ 必须保留」降为「⚠️ 需注意」，才能删掉那行「必须保留 = 法律要求」的图例。
+- **两处易漏**：`KNOWN-ISSUES:509`「页面底部有指向你自己仓库的源码链接」不含任何关键词，grep 抓不到；`DEPLOYMENT:45` 藏着 `Apache-2.0` / `MIT` 两个替代底座建议。
+
+验证：全仓 grep 协议关键词（排除 `node_modules`/`.next`/`out`/`.git`/`.workbuddy`/`verify`）返回空；`out/` 重新导出后同样 0 命中。
+
+### 页面补齐
+
+- **移动端「关于」抽屉**补「项目愿景」「使用约定」两块，凑齐参考站 about 页签的四块结构（素材隐私 / 社区与支持 / 项目愿景 / 使用约定）。桌面端不加入口——用户本轮只要求补移动端。
+- **`/focus` 补品牌**：顶栏原本是「返回 / 专心拼豆 / 设置」，零 brand 引用（T-16）。现在标题左侧加四色圆点，`next/link` 回首页；同时 `px-4` → `px-3 sm:px-4`，主画布区加 `min-h-0`（flex 子项默认 `min-height:auto`，画布偏高时会把底部工具栏挤出视口）。
+
+### 为什么不把 `/focus` 迁回 beads 模式
+
+它与「拼豆」模式功能重合（引导三选一、分割线、计时器都在 `BeadProgressCard`），但有两个 `BeadProgressCard` 没有的能力：**区域批量标记**（点一格标完整块连通区域，`focus/page.tsx` 的洪水填充）与**全屏画布**（`FocusCanvas` 按容器实测宽度算 `cellSize`）。迁回侧栏会同时丢掉这两点，所以保留独立页。
+
+顺带发现一处不同源：`focus/page.tsx` 定位推荐格用的 `Math.max(15, Math.min(40, 300/max))` 与 `FocusCanvas` 实际 `cellSize` 已不一致。只加了注释，未改逻辑——它只影响「定位」的滚动偏移，改错会跳位。
+
+### 验收
+
+`npx tsc --noEmit` 0 错误；`npm run lint` 无 Error；`npm run export` 8 个 HTML 全部产出；`out/index.html` 信息卡只剩「云端图纸 / 素材隐私 / 留言板」，`out/focus.html` 含四色圆点。
+
+### 本轮之后仍未对齐
+
+- `/admin`（4 个状态）与 `/pwa-debug`（4 个状态）：参考站也有这两个页，但都是内部工具，参考站本身也没有更好的形态可对。要达标得各自重写移动端布局（表格转卡片、JSON 转折叠），建议单独立项。
+- `/gallery/detail` 的「联系方式」字段：参考站把联系方式放在画廊页的解锁弹窗里，我们做成了独立详情页但没这个字段。补它要改 `worker/` 后端 + 数据库 + `ShareModal` 三处，跨端改动。
+- `robots.txt` / `sitemap.xml`：双方都没有，属 SEO 独立议题。
