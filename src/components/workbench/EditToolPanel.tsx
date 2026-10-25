@@ -3,8 +3,17 @@
 import React from 'react';
 import { STICKER_SHAPES, STICKER_STYLES, type StickerShape, type StickerStyle } from '../../utils/gridShapes';
 
-/** 编辑工具种类（与参考站的工具网格一致：画笔 / 橡皮 / 取色 / 填充 / 直线 / 矩形 / 选区 + 形状） */
-export type EditTool = 'brush' | 'eraser' | 'picker' | 'fill' | 'line' | 'rect' | 'select' | 'shape';
+/** 编辑工具种类（与参考站的工具网格一致：画笔 / 橡皮 / 取色 / 填充 / 直线 / 矩形 / 选区 + 形状 + 平移） */
+export type EditTool =
+  | 'brush'
+  | 'eraser'
+  | 'picker'
+  | 'fill'
+  | 'line'
+  | 'rect'
+  | 'select'
+  | 'shape'
+  | 'pan';
 
 export const EDIT_TOOLS: { key: EditTool; label: string; hint: string; shortcut: string }[] = [
   { key: 'brush', label: '画笔', hint: '按住拖动即可连续上色；笔刷越大盖得越宽。', shortcut: 'B' },
@@ -15,6 +24,7 @@ export const EDIT_TOOLS: { key: EditTool; label: string; hint: string; shortcut:
   { key: 'rect', label: '矩形', hint: '按住拖出一个矩形；关掉「实心填充」就只画边框。', shortcut: 'R' },
   { key: 'select', label: '选区', hint: '框选后在选区内拖动即移动内容；复制 / 剪切会进入连续粘贴态。', shortcut: 'S' },
   { key: 'shape', label: '形状', hint: '选好形状与风格后，在画布上点击盖章（用当前色）。', shortcut: 'G' },
+  { key: 'pan', label: '平移', hint: '按住拖动即可拖动画布；也可以随时按住空格临时平移。', shortcut: 'H' },
 ];
 
 interface EditToolPanelProps {

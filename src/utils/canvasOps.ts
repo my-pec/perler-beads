@@ -142,6 +142,75 @@ export function applyCanvasPixelSize(
   return size;
 }
 
+/* ------------------------------------------------------------------ *
+ * 画布缩放（滚轮以光标为锚点，0.3×–8×）
+ * ------------------------------------------------------------------ */
+
+/** 最小缩放比 */
+export const ZOOM_MIN = 0.3;
+/** 最大缩放比 */
+export const ZOOM_MAX = 8;
+/** 每滚一格的倍率 */
+export const ZOOM_STEP = 1.15;
+/** 位图最长边上限：超出后浏览器等比缩小显示，靠 pixelated 保持硬边 */
+export const MAX_CANVAS_BITMAP_PX = 2400;
+
+/** 把缩放比夹到合法区间 */
+export function clampZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
+}
+
+export interface ZoomedCanvasSize {
+  /** 画布在页面上的 CSS 尺寸（= 显示尺寸 × 缩放） */
+  cssW: number;
+  cssH: number;
+  /** canvas 位图尺寸：与 CSS 1:1 时完全清晰，超过上限则等比缩小 */
+  bitmapW: number;
+  bitmapH: number;
+}
+
+/**
+ * 缩放后的画布尺寸。
+ *
+ * 为什么不直接用 CSS transform 缩放：
+ *  transform 不改变布局尺寸，滚动容器的 scrollWidth 不会变，
+ *  大图左侧滚不到，小地图的视口框也会算错。
+ *  这里改的是布局尺寸（CSS 宽高），命中测试也不用动——
+ *  格子换算走 canvas.width / rect.width，与固定格宽无关。
+ *
+ * @param fitWidth 画布容器宽度：超过它就说明「缩放 1 倍时也放不下」，
+ *                 此时按容器宽度收（和原来 max-w-full 的效果一致），再乘缩放比。
+ */
+export function computeZoomedCanvasSize(
+  N: number,
+  M: number,
+  viewportWidth: number = 1200,
+  zoom: number = 1,
+  fitWidth?: number
+): ZoomedCanvasSize {
+  const base = computeCanvasPixelSize(N, M, viewportWidth);
+  const ratio = base.height / Math.max(1, base.width);
+
+  // 缩放 1 倍时的显示宽度：不比容器宽（保持原来的自适应观感）
+  const fit = fitWidth && fitWidth > 0 ? Math.min(base.width, fitWidth) : base.width;
+
+  const z = clampZoom(zoom);
+  const cssW = Math.max(1, Math.round(fit * z));
+  const cssH = Math.max(1, Math.round(fit * ratio * z));
+
+  // 位图：尽量与 CSS 1:1（清晰），太长边超过上限就等比缩小
+  const longest = Math.max(cssW, cssH);
+  const scale = longest > MAX_CANVAS_BITMAP_PX ? MAX_CANVAS_BITMAP_PX / longest : 1;
+
+  return {
+    cssW,
+    cssH,
+    bitmapW: Math.max(1, Math.round(cssW * scale)),
+    bitmapH: Math.max(1, Math.round(cssH * scale)),
+  };
+}
+
 /** 导出的水平镜像：每行倒序，不改原数据 */
 export function mirrorRows(rows: MappedPixel[][] | null): MappedPixel[][] | null {
   if (!rows) return null;

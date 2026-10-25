@@ -179,6 +179,10 @@ import {
   createBlankGrid,
   resizeGrid,
   clampSide,
+  ZOOM_STEP,
+  ZOOM_MIN,
+  ZOOM_MAX,
+  clampZoom,
 } from '../utils/canvasOps';
 import { fileToReferenceImage } from '../utils/referenceImage';
 
@@ -892,6 +896,140 @@ export default function Home() {
 
   // ++ Add a ref for the main element ++
   const mainRef = useRef<HTMLElement>(null);
+
+  // ---- 画布缩放与平移（第三十二轮） ----
+  // 缩放比：1 = 原始大小，滚轮以光标为锚点缩放，范围 0.3×–8×
+  const [canvasZoom, setCanvasZoom] = useState<number>(1);
+  // 画布容器宽度（缩放 1 倍时也不超过它，与原来的 max-w-full 观感一致）
+  const [canvasFitWidth, setCanvasFitWidth] = useState<number | undefined>(undefined);
+  // 按住空格 = 临时平移
+  const [isSpacePanning, setIsSpacePanning] = useState(false);
+  // 平移时的锚点：记录光标相对画布的比例，缩放后据此修正滚动位置
+  const zoomAnchorRef = useRef<{
+    px: number;
+    py: number;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
+  // 平移手势：起点滚动位置 + 起点鼠标位置
+  const panGestureRef = useRef<{
+    scrollLeft: number;
+    scrollTop: number;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
+  // 滚动容器元素：画布区是「有作品才渲染」的，
+  // 用 state 记住元素，容器出现后缩放/平移的监听才挂得上。
+  const [scrollContainerEl, setScrollContainerEl] = useState<HTMLDivElement | null>(null);
+
+  // 画布容器宽度：跟着布局变（侧栏展开、手机横竖屏都会变）
+  useEffect(() => {
+    const el = scrollContainerEl;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = () => {
+      // 扣掉内边距，画布正好占满可视宽度时不会多出一截横向滚动条
+      let pad = 0;
+      try {
+        const style = window.getComputedStyle(el);
+        pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      } catch {
+        pad = 0;
+      }
+      setCanvasFitWidth(Math.max(120, el.clientWidth - pad));
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [scrollContainerEl]);
+
+  // 滚轮缩放：指针在画布上才拦截，并以光标为锚点
+  useEffect(() => {
+    const container = scrollContainerEl;
+    if (!container) return;
+    const onWheel = (e: WheelEvent) => {
+      const canvas = pixelatedCanvasRef.current;
+      if (!canvas) return;
+      // Ctrl / ⌘ + 滚轮留给浏览器页面缩放
+      if (e.ctrlKey || e.metaKey) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      // 指针不在画布上 → 不拦截，容器照常滚动
+      if (
+        e.clientX < rect.left ||
+        e.clientX > rect.right ||
+        e.clientY < rect.top ||
+        e.clientY > rect.bottom
+      ) {
+        return;
+      }
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+      setCanvasZoom((prev) => {
+        const next = clampZoom(prev * factor);
+        if (next === prev) return prev;
+        zoomAnchorRef.current = {
+          px: (e.clientX - rect.left) / rect.width,
+          py: (e.clientY - rect.top) / rect.height,
+          clientX: e.clientX,
+          clientY: e.clientY,
+        };
+        return next;
+      });
+    };
+    container.addEventListener('wheel', onWheel, { passive: false });
+    return () => container.removeEventListener('wheel', onWheel);
+  }, [scrollContainerEl]);
+
+  // 缩放后把光标锚点挪回原位。
+  // 要等一帧：画布的 CSS 尺寸是子组件算完再写回 DOM 的，同一帧里量到的还是旧尺寸。
+  useEffect(() => {
+    const anchor = zoomAnchorRef.current;
+    if (!anchor) return;
+    zoomAnchorRef.current = null;
+    const raf = window.requestAnimationFrame(() => {
+      const container = scrollContainerRef.current;
+      const canvas = pixelatedCanvasRef.current;
+      if (!container || !canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const targetX = rect.left + anchor.px * rect.width;
+      const targetY = rect.top + anchor.py * rect.height;
+      container.scrollLeft += targetX - anchor.clientX;
+      container.scrollTop += targetY - anchor.clientY;
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [canvasZoom]);
+
+  // 平移：按下记录起点，移动时改滚动位置（监听挂在 window 上，鼠标移出画布也不断）
+  const handlePanStart = useCallback((clientX: number, clientY: number) => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    panGestureRef.current = {
+      scrollLeft: container.scrollLeft,
+      scrollTop: container.scrollTop,
+      clientX,
+      clientY,
+    };
+    const onMove = (e: MouseEvent) => {
+      const g = panGestureRef.current;
+      const el = scrollContainerRef.current;
+      if (!g || !el) return;
+      el.scrollLeft = g.scrollLeft - (e.clientX - g.clientX);
+      el.scrollTop = g.scrollTop - (e.clientY - g.clientY);
+    };
+    const onUp = () => {
+      panGestureRef.current = null;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }, []);
+
+  // 缩放条：缩小 / 百分比 / 放大 / 复位
+  const zoomIn = useCallback(() => setCanvasZoom((p) => clampZoom(p * ZOOM_STEP)), []);
+  const zoomOut = useCallback(() => setCanvasZoom((p) => clampZoom(p / ZOOM_STEP)), []);
+  const zoomReset = useCallback(() => setCanvasZoom(1), []);
 
   // --- Derived State ---
 
@@ -3253,6 +3391,9 @@ export default function Home() {
       onDelete: handleDeleteSelection,
       onEscape: handleGlobalEscape,
       onTool: (tool) => handleEditToolChange(tool as EditTool),
+      // 按住空格 = 临时平移（不提供这两个回调时空格不拦截，页面仍可正常滚动）
+      onSpaceDown: () => setIsSpacePanning(true),
+      onSpaceUp: () => setIsSpacePanning(false),
     },
   });
 
@@ -3263,7 +3404,7 @@ export default function Home() {
     <style dangerouslySetInnerHTML={{ __html: '@keyframes toastFadeInOut{0%{opacity:0;transform:translate(-50%,10px)}15%{opacity:1;transform:translate(-50%,0)}85%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-10px)}}' }} />
     
     {/* PWA 安装按钮 */}
-    <InstallPWA />
+    <InstallPWA hideOnMobile={hasWork} />
 
     {/* 顶部工具栏：品牌 / 视图切换 / 色板 / 导入下载 / 账号 */}
     <header className="sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/85 backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/85">
@@ -3527,11 +3668,14 @@ export default function Home() {
 
                 <div className="relative">
                   <div
-                    ref={scrollContainerRef}
-                    className="flex max-h-[70vh] justify-center overflow-auto lg:rounded-lg lg:bg-gray-100 lg:p-2 dark:lg:bg-gray-700"
+                    ref={(el) => {
+                      scrollContainerRef.current = el;
+                      setScrollContainerEl(el);
+                    }}
+                    className="max-h-[70vh] overflow-auto lg:rounded-lg lg:bg-gray-100 lg:p-2 dark:lg:bg-gray-700"
                     style={{ minHeight: '150px' }}
                   >
-                    <div className="relative inline-block">
+                    <div className="relative mx-auto w-fit">
                       <canvas ref={originalCanvasRef} className="hidden"></canvas>
                       <PixelatedPreviewCanvas
                         canvasRef={pixelatedCanvasRef}
@@ -3548,7 +3692,13 @@ export default function Home() {
                         placedCells={displayMode === 'beads' ? beadPlaced : undefined}
                         guideColorKey={displayMode === 'beads' && beadGuidance ? beadCurrent?.key ?? null : null}
                         showSectionLines={displayMode === 'beads' && beadSectionLines}
-                        onDragEvent={isManualColoringMode ? handleCanvasDragEvent : undefined}
+                        onDragEvent={
+                          isManualColoringMode && editTool !== 'pan' ? handleCanvasDragEvent : undefined
+                        }
+                        zoom={canvasZoom}
+                        fitWidth={canvasFitWidth}
+                        panMode={editTool === 'pan' || isSpacePanning}
+                        onPanStart={handlePanStart}
                         className={isMainVisible ? '' : 'opacity-0'}
                       />
                       {/* 选区高亮（编辑工具的「选区」） */}
@@ -3599,18 +3749,51 @@ export default function Home() {
                 </div>
 
                 <div className="mt-2 flex items-center justify-between text-[11px] text-gray-400 dark:text-gray-500">
-                  <span>
-                    {isManualColoringMode
-                      ? '编辑中'
-                      : displayMode === 'preview'
-                        ? '预览'
-                        : displayMode === 'beads'
-                          ? '拼豆示意图'
-                          : isBlankCanvas
-                            ? '空白画布'
-                            : '优化'}
+                  <span className="flex items-center gap-2">
+                    <span>
+                      {isManualColoringMode
+                        ? '编辑中'
+                        : displayMode === 'preview'
+                          ? '预览'
+                          : displayMode === 'beads'
+                            ? '拼豆示意图'
+                            : isBlankCanvas
+                              ? '空白画布'
+                              : '优化'}
+                    </span>
                   </span>
                   <span className="flex items-center gap-3">
+                    {/* 画布缩放：滚轮（以光标为锚点）/ 这里的加减按钮 */}
+                    <span className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={zoomOut}
+                        disabled={canvasZoom <= ZOOM_MIN + 0.001}
+                        title="缩小（滚轮下）"
+                        aria-label="缩小画布"
+                        className="h-6 w-6 rounded border border-gray-300 text-xs leading-none text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-400"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        onClick={zoomReset}
+                        title="恢复到 100%"
+                        className="min-w-[46px] rounded border border-gray-300 px-1 text-[11px] tabular-nums leading-6 text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-400"
+                      >
+                        {Math.round(canvasZoom * 100)}%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={zoomIn}
+                        disabled={canvasZoom >= ZOOM_MAX - 0.001}
+                        title="放大（滚轮上）"
+                        aria-label="放大画布"
+                        className="h-6 w-6 rounded border border-gray-300 text-xs leading-none text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-400"
+                      >
+                        +
+                      </button>
+                    </span>
                     <button
                       type="button"
                       onClick={() => setShowMinimap((prev) => !prev)}

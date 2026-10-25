@@ -60,6 +60,7 @@ const TOOL_KEYS: Record<string, string> = {
   r: 'rect',
   s: 'select',
   g: 'shape',
+  h: 'pan',
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {

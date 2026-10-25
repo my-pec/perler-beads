@@ -2,7 +2,7 @@
 
 import React, { useRef, useEffect, TouchEvent, MouseEvent, useState } from 'react';
 import { MappedPixel } from '../utils/pixelation';
-import { computeCanvasPixelSize } from '../utils/canvasOps';
+import { computeZoomedCanvasSize, type ZoomedCanvasSize } from '../utils/canvasOps';
 import {
   backdropFill,
   drawMaterial,
@@ -48,6 +48,14 @@ interface PixelatedPreviewCanvasProps {
   sectionInterval?: number;
   /** 编辑工具的拖拽事件（画笔连续上色 / 直线 / 矩形 / 选区） */
   onDragEvent?: (phase: 'start' | 'move' | 'end', clientX: number, clientY: number) => void;
+  /** 缩放比（1 = 原始大小） */
+  zoom?: number;
+  /** 画布容器宽度：缩放 1 倍时也不超过它（与原来的 max-w-full 效果一致） */
+  fitWidth?: number;
+  /** 平移模式：拖拽画布改为滚动视图，不做绘制 */
+  panMode?: boolean;
+  /** 开始平移（鼠标按下） */
+  onPanStart?: (clientX: number, clientY: number) => void;
 }
 
 // 绘制像素化画布的函数
@@ -252,11 +260,28 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
   showSectionLines = false,
   sectionInterval = 10,
   onDragEvent,
+  zoom = 1,
+  fitWidth,
+  panMode = false,
+  onPanStart,
 }) => {
   const [darkModeState, setDarkModeState] = useState<boolean | null>(null);
   const touchStartPosRef = useRef<{ x: number; y: number; pageX: number; pageY: number } | null>(null);
   const touchMovedRef = useRef<boolean>(false);
   const [isHighlighting, setIsHighlighting] = useState(false);
+  // 缩放后的画布尺寸（CSS 显示尺寸 + 位图尺寸）
+  const [canvasSize, setCanvasSize] = useState<ZoomedCanvasSize | null>(null);
+  const [viewportWidth, setViewportWidth] = useState<number>(
+    typeof window === 'undefined' ? 1200 : window.innerWidth
+  );
+
+  // 窗口尺寸变了要重算（画布基准宽度跟视口走）
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Effect to detect dark mode changes and update state
   useEffect(() => {
@@ -284,16 +309,30 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
 
   // 空白画布/尺寸调整时，<canvas> 刚挂载还是默认的 300×150。
   // 先按网格比例把位图尺寸摆正，再交给下面的绘制 effect，避免格子被拉扁。
+  // 缩放后位图跟着变（CSS 尺寸与位图 1:1 时最清晰，超上限才等比缩小）。
+  useEffect(() => {
+    if (!gridDimensions) {
+      setCanvasSize(null);
+      return;
+    }
+    const next = computeZoomedCanvasSize(
+      gridDimensions.N,
+      gridDimensions.M,
+      viewportWidth,
+      zoom,
+      fitWidth
+    );
+    setCanvasSize((prev) =>
+      prev && prev.cssW === next.cssW && prev.cssH === next.cssH ? prev : next
+    );
+  }, [gridDimensions, viewportWidth, zoom, fitWidth]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !gridDimensions) return;
-    const viewportWidth = typeof window === 'undefined' ? 1200 : window.innerWidth;
-    const size = computeCanvasPixelSize(gridDimensions.N, gridDimensions.M, viewportWidth);
-    if (canvas.width !== size.width || canvas.height !== size.height) {
-      canvas.width = size.width;
-      canvas.height = size.height;
-    }
-  }, [gridDimensions, canvasRef]);
+    if (!canvas || !canvasSize) return;
+    if (canvas.width !== canvasSize.bitmapW) canvas.width = canvasSize.bitmapW;
+    if (canvas.height !== canvasSize.bitmapH) canvas.height = canvasSize.bitmapH;
+  }, [canvasSize, canvasRef]);
 
   // Update useEffect for drawing to depend on darkModeState as well
   useEffect(() => {
@@ -302,7 +341,7 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
       console.log(`Redrawing canvas, dark mode: ${darkModeState}`); // Log redraw trigger
       drawPixelatedCanvas(mappedPixelData, canvasRef.current, gridDimensions, highlightColorKey, isHighlighting, renderMode, material, projection, backdrop, placedCells, guideColorKey, showSectionLines, sectionInterval);
     }
-  }, [mappedPixelData, gridDimensions, canvasRef, darkModeState, highlightColorKey, isHighlighting, renderMode, material, projection, backdrop, placedCells, guideColorKey, showSectionLines, sectionInterval]); // Add darkModeState dependency
+  }, [mappedPixelData, gridDimensions, canvasRef, darkModeState, highlightColorKey, isHighlighting, renderMode, material, projection, backdrop, placedCells, guideColorKey, showSectionLines, sectionInterval, canvasSize]); // Add darkModeState dependency
 
   // 处理高亮效果
   useEffect(() => {
@@ -324,6 +363,12 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
   const isMouseDownRef = useRef(false);
 
   const handleMouseDown = (event: MouseEvent<HTMLCanvasElement>) => {
+    // 平移：中键 / 平移工具 / 按住空格 → 滚动视图，不画格子
+    if (event.button === 1 || panMode) {
+      event.preventDefault();
+      onPanStart?.(event.clientX, event.clientY);
+      return;
+    }
     if (!onDragEvent) return;
     isMouseDownRef.current = true;
     onDragEvent('start', event.clientX, event.clientY);
@@ -447,11 +492,15 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd} // 添加 onTouchCancel 以处理触摸中断的情况
-      className={`border border-gray-300 dark:border-gray-600 max-w-full h-auto rounded block ${
-        isManualColoringMode ? 'cursor-pointer' : 'cursor-grab' // 改为 grab 光标提示可以拖动
+      className={`border border-gray-300 dark:border-gray-600 rounded block ${
+        panMode ? 'cursor-grab' : isManualColoringMode ? 'cursor-pointer' : 'cursor-grab' // 抓取光标提示可以拖动
       } ${className}`}
       style={{
         imageRendering: 'pixelated',
+        // 缩放：CSS 尺寸由缩放比决定（不用 transform，滚动容器才滚得到）
+        width: canvasSize ? canvasSize.cssW : undefined,
+        height: canvasSize ? canvasSize.cssH : undefined,
+        maxWidth: 'none',
         // touchAction: 'none' // 移除此行以允许页面滚动和缩放
       }}
     />
