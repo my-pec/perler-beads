@@ -16,7 +16,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: `${brand.name} | Perler Beads Generator`,
+  // 品牌名 + 品类词两层，和参考站「七卡瓦拼豆底稿生成器 2.0 | …」同构
+  title: `${brand.name} · ${brand.product} | Perler Beads Generator`,
   description: "上传图片，调整精细度，一键生成像素画图纸，简单实用的像素画生成工具",
   manifest: "/manifest.json",
   appleWebApp: {

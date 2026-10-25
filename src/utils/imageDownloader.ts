@@ -477,6 +477,7 @@ export async function downloadImage({
     const titleStartX = brandBlockWidth + titleBarHeight * 0.3;
     const mainTitleY = titleBarHeight * 0.4;
     
+    // 品牌名只有两个字，主标题留品牌、副标题放品类词，两层信息都在
     ctx.fillText(brand.name, titleStartX, mainTitleY);
     
     // 5. 副标题 - 功能说明
@@ -486,7 +487,7 @@ export async function downloadImage({
     
     const authorName = options.authorName?.trim();
     ctx.fillText(
-      authorName ? `拼豆图纸生成工具 · ${authorName}` : '拼豆图纸生成工具',
+      authorName ? `${brand.product} · ${authorName}` : brand.product,
       titleStartX,
       subTitleY
     );
