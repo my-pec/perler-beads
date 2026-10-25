@@ -471,7 +471,7 @@ export default function FocusMode() {
     Math.round((currentColorInfo.completed / currentColorInfo.total) * 100) : 0;
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50">
+    <div className="h-dvh flex flex-col bg-gray-50">
       {/* 顶部导航栏 */}
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4">
         <button 

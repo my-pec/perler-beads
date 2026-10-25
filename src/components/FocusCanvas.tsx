@@ -89,7 +89,9 @@ const FocusCanvas: React.FC<FocusCanvasProps> = ({
     // 渲染每个格子
     for (let row = 0; row < gridDimensions.M; row++) {
       for (let col = 0; col < gridDimensions.N; col++) {
-        const pixel = mappedPixelData[row][col];
+        const pixel = mappedPixelData[row]?.[col];
+        // 旧版本存进 localStorage 的数据可能是纯 hex 字符串，结构不符时跳过而不是整页崩掉
+        if (!pixel || typeof pixel.color !== 'string') continue;
         const x = col * cellSize;
         const y = row * cellSize;
         const cellKey = `${row},${col}`;

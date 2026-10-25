@@ -152,7 +152,7 @@ const ColorPanel: React.FC<ColorPanelProps> = ({
         </div>
 
         {/* 关闭按钮 */}
-        <div className="p-4 border-t border-gray-200">
+        <div className="px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-gray-200">
           <button
             onClick={onClose}
             className="w-full py-3 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors"

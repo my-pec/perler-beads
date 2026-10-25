@@ -507,3 +507,94 @@
 - `npx tsc --noEmit` 0 错误。
 - 截图：`verify/m-gallery.png`、`m-detail.png`、`m-focus-real.png`、`m-notfound.png`、`m-home.png`（截图不入库）。
 - 未部署：工作区里同时有对方未完成的图层改动（`page.tsx`/`LayersCard.tsx`/`layers.ts`），等其收尾统一构建部署后一并生效。
+
+## 七、全局壳层：viewport / 主题色 / PWA manifest / 字体（2026-10-25 夜）
+
+上一节是逐页修，这一节修**所有页面共用**的壳层。四条都是和参考站硬碰硬比出来的差异，不是猜的。
+
+### 1. `viewport-fit=cover` 缺失 → iOS 安全区一直是 0（最严重）
+
+参考站：`<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">`
+我们：同样一串，**唯独没有 `viewport-fit=cover`**。
+
+后果不是"少了个属性"这么轻：`viewport-fit` 不等于 `cover` 时，iOS 上 `env(safe-area-inset-*)` 全部返回 `0`。而项目里三处已经在用它——
+`page.tsx:4239` 移动端底栏 `pb-[env(safe-area-inset-bottom)]`、`InstallPWA.tsx:57` 悬浮按钮 `bottom-[calc(env(...)+4.75rem)]`、`ImageEditModal` 的顶部/底部 `max()`。
+也就是说这些代码**写了但从未生效**：iPhone 上底栏直接贴屏幕底边，被 Home 指示条压住。
+
+修复：`viewport` 加 `viewportFit: "cover"`。
+
+**实测**（CDP `Emulation.setSafeAreaInsetsOverride` 模拟 iPhone 底部 34px）：
+
+| 元素 | inset=0 | inset=34 |
+|---|---|---|
+| 首页「安装应用」按钮 bottom | 768 | **734**（=768−34，正确抬起） |
+| `/focus` 色板面板「关闭」按钮底距 | 16px | **34px** |
+
+### 2. `theme-color` 是纯黑，页面是白的
+
+原来 `themeColor: "#000000"`。参考站按明暗分开给：light `#faf9f5`、dark `#141413`。
+
+改成和**页面实际底色**一致（`globals.css` 的 body 是 `#ffffff` / `#0a0a0a`，实测 `getComputedStyle(body).backgroundColor` 确认），用法与参考站同构：
+
+```tsx
+themeColor: [
+  { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+  { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+]
+```
+
+顺带记一笔：`appleWebApp.statusBarStyle` 参考站是 `black-translucent`，我们是 `default`。**这条故意不改**——`black-translucent` 会让内容顶到状态栏下面，必须配顶部安全区 padding，而我们是浅色顶栏，状态栏白字会看不见。保持 `default` 是对的。
+
+### 3. PWA manifest 三项与页面不自洽
+
+| 字段 | 原值 | 现值 | 问题 |
+|---|---|---|---|
+| `background_color` | `#E8F4FD` 浅蓝 | `#ffffff` | 安装后启动闪屏是浅蓝，跳白页时闪一下 |
+| `theme_color` | `#5CA4F5` 亮蓝 | `#ffffff` | 和 meta 的 `#000000` 是两套，和页面主色也不搭 |
+| `orientation` | `portrait-primary` | `any` | **强制锁竖屏**——手机横过来画布更宽，用户却转不动 |
+
+参考站是 `background_color:#faf9f5`、`theme_color:#d97757`（品牌色）、`orientation:any`。我们取自身底色，方向按参考站放开。
+
+### 4. 字体：Geist 加载了但没用上
+
+`globals.css` 里 `body { font-family: Arial, Helvetica, sans-serif }` 是未分层 CSS，优先级高于 Tailwind 的 utilities，所以 `layout.tsx` 里 `geistSans.variable` 注入的字体**从未生效**，全站一直是 Arial。
+
+参考站：`-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif`。
+
+改成系统字体栈（补上 `PingFang SC` / `Microsoft YaHei` 明确中文回退）：iOS 走 SF Pro + 苹方、Windows 走 Segoe UI + 雅黑，和参考站的观感一致。`Geist Mono` 保留给色号、坐标等数字位（那些地方在用 `font-mono`）。
+
+**实测**：改前改后首页 `documentElement.scrollHeight` 都是 **901px**，换行没变化，没有引入新溢出。
+
+### 5. 安全区缺口补齐（两处）
+
+启用 `viewport-fit=cover` 后，"写了 `env()` 的地方"和"没写的地方"开始分叉，顺手补两处：
+
+| 位置 | 问题 | 修复 |
+|---|---|---|
+| `ColorPanel.tsx` 关闭按钮容器 | 移动端色板从底部抽屉弹出，`p-4`(16px) < Home 指示条 34px，按钮被压住一半 | `px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]` |
+| `FloatingToolbar.tsx` 手动上色浮动按钮 | `bottom-24`(96px) 没算安全区，iPhone 上贴着底栏 | `bottom-[calc(6rem+env(safe-area-inset-bottom))]` |
+
+`page.tsx:4667` 的 Toast（`bottom-20`）同样没算安全区，但该文件正被图层改造占用，**留给下一批**。
+
+### 6. 顺手修的一个崩溃
+
+`/focus` 注入测试数据时踩到：`FocusCanvas` 直接 `mappedPixelData[row][col].color`，数据缺一格就整页白屏（React 无错误边界）。而 localStorage 里可能躺着**旧版本格式**的数据，老用户升级后会撞上。改成：
+
+```ts
+const pixel = mappedPixelData[row]?.[col];
+if (!pixel || typeof pixel.color !== 'string') continue;
+```
+
+### 验证
+
+- `npx tsc --noEmit` 0 错误。
+- `viewport` 输出与参考站同构：`..., viewport-fit=cover, user-scalable=no` + 两条 `theme-color`（带 media）。
+- 390×844 四页回归：`/`、`/gallery`、`/focus`、404 全部 `scrollWidth === clientWidth === 390`，无横向溢出。
+- `/focus` 有数据时 `scrollHeight === clientHeight === 844`（`h-screen` → `h-dvh` 后严格一屏，iOS 地址栏收起/展开不再跳）。
+- 截图：`verify/shell-home-light.png`、`shell-home-dark.png`、`shell-home-inset34.png`、`shell-focus-dvh.png`、`shell-focus-panel-safe.png`（不入库）。
+
+### 仍未对齐（下一批）
+
+- 首页 `page.tsx:4465` 页脚 `{brand.name} {brand.product} © 2026` → 渲染成「拼豆图纸生成器 拼豆底稿生成器 © 2026」，两个产品名并排，读起来是病句。品牌命名需用户拍板（参考站是短名「七卡瓦」+ 产品名「拼豆底稿生成器」两层，我们两层都是同一个词）。
+- 首页移动端「安装应用」悬浮按钮压住页脚卡片右下角（fixed 悬浮的固有现象，需给页脚加底部留白）。
+- 参考站移动端顶栏是「logo + 三点菜单」，我们是「登录/注册」常驻 + 一个孤立的下拉箭头（品牌红线，保留）。

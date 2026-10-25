@@ -22,7 +22,7 @@ const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   if (!isManualColoringMode) return null;
 
   return (
-    <div className="fixed bottom-24 right-4 z-[100] flex flex-col gap-2">
+    <div className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-4 z-[100] flex flex-col gap-2">
       {/* 调色盘开关按钮 */}
       <button
         onClick={onTogglePalette}
