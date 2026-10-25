@@ -3654,6 +3654,10 @@ export default function Home() {
     <InstallPWA hideOnMobile={hasWork} />
 
     {/* 顶部工具栏：品牌 / 视图切换 / 色板 / 导入下载 / 账号 */}
+    {/* 用 min-h-dvh 的纵向 flex 把 header 与主容器串起来：主容器 flex-1 自动吃掉剩余高度，
+        docH 恒等于 100dvh，不再依赖「header 恰好 57px」这个隐含前提。
+        有作品时内容更高，min-h 不限制增长，照常滚动。 */}
+    <div className="flex min-h-dvh flex-col">
     <header className="sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/85 backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/85">
       <div className="mx-auto flex min-h-14 w-full max-w-[1400px] flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:px-5">
         {/* 顶栏左上角：四色圆点 = 「回到首页」（有作品时先确认再清空，对齐参考站） */}
@@ -3858,7 +3862,14 @@ export default function Home() {
     </header>
     
     {/* Apply dark mode styles to the main container */}
-    <div className="min-h-screen p-4 pb-24 sm:p-6 sm:pb-24 lg:pb-6 flex flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 font-[family-name:var(--font-geist-sans)] overflow-x-hidden">
+    {/* 主容器：flex-1 撑满剩余高度。
+        pb-24 只在有作品时需要（那是给 64px 底栏留的 96px）；落地页没有底栏，
+        留 24px + 安全区就够，原来那 96px 是死区。 */}
+    <div
+      className={`p-4 sm:p-6 lg:pb-6 flex flex-1 flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 font-[family-name:var(--font-geist-sans)] overflow-x-hidden ${
+        hasWork ? 'pb-24' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
+      }`}
+    >
 
       {/* Apply dark mode styles to the header */}
 
@@ -4766,6 +4777,8 @@ export default function Home() {
           {toastMessage}
         </div>
       )}
+    </div>
+    {/* 闭合 min-h-dvh 的纵向 flex 包裹层 */}
     </div>
    </>
   );
