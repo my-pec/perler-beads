@@ -1,26 +1,21 @@
 import Link from 'next/link';
 import { brand } from '@/config/brand';
 
-/** 用 5×5 点阵拼出 404，呼应拼豆主题 */
+/** 用 5×7 点阵拼出 404，呼应拼豆主题（5×5 的「4」在圆点渲染下难以辨认） */
 const GLYPHS: Record<string, string[]> = {
-  '4': ['..#..', '.##..', '#.#..', '#####', '..#..'],
-  '0': ['.###.', '#...#', '#...#', '#...#', '.###.'],
+  '4': ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+  '0': ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
 };
 
-const DOT_ROWS: string[] = [0, 1, 2, 3, 4].map((r) =>
+const DOT_ROWS: string[] = [0, 1, 2, 3, 4, 5, 6].map((r) =>
   '404'
     .split('')
     .map((ch) => GLYPHS[ch][r])
     .join('.')
 );
 
-const DOT_COLORS = [
-  'bg-orange-400',
-  'bg-pink-400',
-  'bg-violet-400',
-  'bg-amber-400',
-  'bg-fuchsia-400',
-];
+/** 三个字符各用一种品牌色，比随机杂色更清晰 */
+const DOT_COLORS = ['bg-orange-400', 'bg-pink-400', 'bg-violet-400'];
 
 export default function NotFound() {
   return (
@@ -28,7 +23,7 @@ export default function NotFound() {
       <div className="flex flex-col items-center gap-8">
         {/* 点阵 404 */}
         <div
-          className="grid gap-1.5"
+          className="grid gap-1"
           style={{ gridTemplateColumns: `repeat(${DOT_ROWS[0].length}, minmax(0, 1fr))` }}
           aria-hidden="true"
         >
@@ -37,12 +32,12 @@ export default function NotFound() {
               ch === '#' ? (
                 <span
                   key={`${r}-${c}`}
-                  className={`h-3 w-3 rounded-full sm:h-3.5 sm:w-3.5 ${
-                    DOT_COLORS[(r + c) % DOT_COLORS.length]
+                  className={`h-2.5 w-2.5 rounded-full sm:h-3 sm:w-3 ${
+                    DOT_COLORS[c < 6 ? 0 : c < 12 ? 1 : 2]
                   }`}
                 />
               ) : (
-                <span key={`${r}-${c}`} className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                <span key={`${r}-${c}`} className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
               )
             )
           )}

@@ -7,7 +7,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-export default function InstallPWA() {
+export default function InstallPWA({ hideOnMobile = false }: { hideOnMobile?: boolean }) {
   const [supportsPWA, setSupportsPWA] = useState(false);
   const [promptInstall, setPromptInstall] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
@@ -51,10 +51,12 @@ export default function InstallPWA() {
     return null;
   }
 
-  // 移动端抬到底部标签栏（约 3.5rem + 安全区）之上，避免压住「下载」等可点区域
+  // 移动端抬到底部标签栏之上；工作台有底栏且内容密集，移动端直接不显示，避免遮住面板
   return (
     <button
-      className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] z-50 flex items-center gap-2 rounded-full bg-gradient-to-r from-purple-500 to-blue-500 px-4 py-2.5 text-sm text-white shadow-lg transition-all duration-200 hover:scale-105 hover:shadow-xl lg:right-6 lg:bottom-6 lg:px-6 lg:py-3 lg:text-base"
+      className={`fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] z-50 items-center gap-2 rounded-full bg-gradient-to-r from-purple-500 to-blue-500 px-4 py-2.5 text-sm text-white shadow-lg transition-all duration-200 hover:scale-105 hover:shadow-xl lg:right-6 lg:bottom-6 lg:flex lg:px-6 lg:py-3 lg:text-base ${
+        hideOnMobile ? 'hidden' : 'flex'
+      }`}
       onClick={onClick}
       aria-label="安装应用"
     >

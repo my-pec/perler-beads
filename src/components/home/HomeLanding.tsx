@@ -80,18 +80,84 @@ export default function HomeLanding(props: HomeLandingProps) {
     hasAccount,
   } = props;
 
+  // 信息卡片由同一份数据渲染到两处（桌面常显 / 移动端折叠），避免文案两处漂移
+  const infoCards = [
+    <div
+      key="cloud"
+      className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+    >
+      <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">云端图纸</h3>
+      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+        登录后可以把图纸存到云端，换设备也能接着改。
+      </p>
+      <div className="mt-3 flex gap-2">
+        <button
+          onClick={onOpenCloudList}
+          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-200"
+        >
+          我的图纸
+        </button>
+        <button
+          onClick={onOpenAccount}
+          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:text-gray-200"
+        >
+          {hasAccount ? '账号' : '登录 / 注册'}
+        </button>
+      </div>
+    </div>,
+    <div
+      key="privacy"
+      className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+    >
+      <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">素材隐私</h3>
+      <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+        图片的读取、取色、生成和导出全部在你的浏览器里完成，不会上传服务器。只有你主动点「保存到云端」时，图纸的网格数据才会存进自己的账号。
+      </p>
+    </div>,
+    <div
+      key="board"
+      className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+    >
+      <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">留言板</h3>
+      <ul className="mt-2 space-y-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+        <li>欢迎使用。上传图片、空白画布、画布尺寸、图层和分享码都可以直接在当前页面完成。</li>
+        <li>图片处理全程在浏览器里进行；只有你主动保存到云端时，网格数据才会上传。</li>
+        <li>遇到问题可以先看「关于与许可」里的来源说明，再回来反馈。</li>
+      </ul>
+    </div>,
+    <div
+      key="license"
+      className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+    >
+      <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">来源与许可</h3>
+      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{licenseNotice}</p>
+      {sourceLink && (
+        <a
+          href={sourceLink.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 inline-block text-xs text-pink-600 hover:underline dark:text-pink-400"
+        >
+          查看上游项目
+        </a>
+      )}
+    </div>,
+  ];
+
   return (
-    <section className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,340px)]">
-      {/* 左：像素画装饰（桌面端展示） */}
-      <div className="hidden items-center justify-center lg:flex">
-        <div className="rounded-3xl bg-white/70 p-6 shadow-xl ring-1 ring-black/5 dark:bg-white/5 dark:ring-white/10">
-          <div className="flex flex-col gap-1.5">
+    <section className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-center gap-6 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,340px)] lg:gap-8">
+      {/* 左：像素画装饰（移动端小尺寸居中，桌面端大尺寸居左） */}
+      <div className="flex items-center justify-center">
+        <div className="rounded-2xl bg-white/70 p-3 shadow-lg ring-1 ring-black/5 dark:bg-white/5 dark:ring-white/10 lg:rounded-3xl lg:p-6 lg:shadow-xl">
+          <div className="flex flex-col gap-1 lg:gap-1.5">
             {ART_ROWS.map((row, ri) => (
-              <div key={ri} className="flex gap-1.5">
+              <div key={ri} className="flex gap-1 lg:gap-1.5">
                 {Array.from(row.padEnd(ART_COLS, '.')).slice(0, ART_COLS).map((ch, ci) => (
                   <span
                     key={ci}
-                    className={`h-3.5 w-3.5 rounded-[3px] ${ART_COLORS[ch] ?? 'bg-transparent'}`}
+                    className={`h-2 w-2 rounded-[2px] lg:h-3.5 lg:w-3.5 lg:rounded-[3px] ${
+                      ART_COLORS[ch] ?? 'bg-transparent'
+                    }`}
                   />
                 ))}
               </div>
@@ -100,9 +166,9 @@ export default function HomeLanding(props: HomeLandingProps) {
         </div>
       </div>
 
-      {/* 中：品牌 hero + 大 CTA + 文字链 + 色板信息 + 上传区 */}
+      {/* 中：品牌 hero + 上传区（按钮与拖放合并，避免移动端两个重复入口）+ 文字链 + 色板 */}
       <div className="text-center lg:text-left">
-        <h1 className="text-4xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-purple-500 to-cyan-400 sm:text-5xl">
+        <h1 className="text-3xl font-black tracking-tight text-gray-900 sm:text-4xl lg:text-5xl dark:text-white">
           {brandName}
         </h1>
         <p className="mt-2 text-sm font-medium text-gray-500 dark:text-gray-400">
@@ -111,52 +177,53 @@ export default function HomeLanding(props: HomeLandingProps) {
         </p>
         <p className="mt-1 text-sm text-gray-400 dark:text-gray-500">{tagline}</p>
 
-        <div className="mt-6 flex flex-col items-center gap-3 lg:items-start">
-          <button
-            onClick={onPickFile}
-            className="h-12 w-full max-w-xs rounded-xl bg-orange-500 px-6 text-sm font-semibold text-white shadow-lg shadow-orange-500/30 transition-colors hover:bg-orange-600 sm:w-auto"
-          >
-            上传图片 / 导入底稿
-          </button>
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400 lg:justify-start">
-            <button onClick={onToggleBlankRatios} className="transition-colors hover:text-orange-600 dark:hover:text-orange-400">
-              空白画布创建
-            </button>
-            <span className="text-gray-300 dark:text-gray-600">·</span>
-            <a href="/gallery" className="transition-colors hover:text-orange-600 dark:hover:text-orange-400">
-              社区画廊
-            </a>
-            <span className="text-gray-300 dark:text-gray-600">·</span>
-            <button onClick={onOpenShareImport} className="transition-colors hover:text-orange-600 dark:hover:text-orange-400">
-              分享码导入
-            </button>
-          </div>
-          <div className="text-xs text-gray-400 dark:text-gray-500">色板 MARD · {mardCount} 色</div>
-        </div>
-
-        {/* 拖放 / 点击上传区（保留拖拽与点击选择功能） */}
+        {/* 上传入口：一个区域同时承担「点击」与「拖放」，移动端不再多占一屏面积 */}
         <div
           onDrop={onDrop}
           onDragOver={onDragOver}
           onDragEnter={onDragOver}
-          onClick={isMounted ? onPickFile : undefined}
-          className={`mt-6 flex min-h-[150px] w-full flex-col items-center justify-center rounded-xl border-2 border-dashed p-5 text-center transition-all duration-300 ${
+          className={`mt-5 rounded-xl border-2 border-dashed p-3 transition-colors lg:mt-6 lg:max-w-xs lg:p-4 ${
             isMounted
-              ? 'cursor-pointer border-gray-300 hover:border-orange-300 hover:bg-orange-50/40 dark:border-gray-600 dark:hover:border-orange-500/60 dark:hover:bg-gray-700/40'
-              : 'cursor-wait border-gray-200 dark:border-gray-700'
+              ? 'border-gray-300 hover:border-orange-300 hover:bg-orange-50/40 dark:border-gray-600 dark:hover:border-orange-500/60 dark:hover:bg-gray-700/40'
+              : 'border-gray-200 dark:border-gray-700'
           }`}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-          </svg>
-          <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-            拖放图片到此处，或 <span className="font-medium text-orange-600 dark:text-orange-400">点击选择文件</span>
+          <button
+            type="button"
+            onClick={onPickFile}
+            disabled={!isMounted}
+            className="h-12 w-full rounded-lg bg-orange-500 px-6 text-sm font-semibold text-white shadow-lg shadow-orange-500/30 transition-colors hover:bg-orange-600 disabled:cursor-wait disabled:opacity-60"
+          >
+            上传图片 / 导入底稿
+          </button>
+          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+            或把图片拖到这里 · 支持 JPG / PNG / GIF / CSV
           </p>
-          <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">支持 JPG / PNG / GIF，或 CSV 数据文件</p>
         </div>
 
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-gray-500 lg:mt-5 lg:justify-start dark:text-gray-400">
+          <button
+            onClick={onToggleBlankRatios}
+            className="transition-colors hover:text-orange-600 dark:hover:text-orange-400"
+          >
+            空白画布创建
+          </button>
+          <span className="text-gray-300 dark:text-gray-600">·</span>
+          <a href="/gallery" className="transition-colors hover:text-orange-600 dark:hover:text-orange-400">
+            社区画廊
+          </a>
+          <span className="text-gray-300 dark:text-gray-600">·</span>
+          <button
+            onClick={onOpenShareImport}
+            className="transition-colors hover:text-orange-600 dark:hover:text-orange-400"
+          >
+            分享码导入
+          </button>
+        </div>
+        <div className="mt-1 text-xs text-gray-400 dark:text-gray-500">色板 MARD · {mardCount} 色</div>
+
         {showBlankRatios && (
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-800/60 lg:justify-start">
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-2 lg:justify-start dark:border-gray-700 dark:bg-gray-800/60">
             <span className="px-1 text-xs text-gray-500 dark:text-gray-400">选择画布比例</span>
             {presets.map((preset) => (
               <button
@@ -175,54 +242,33 @@ export default function HomeLanding(props: HomeLandingProps) {
         )}
       </div>
 
-      {/* 右：信息侧栏（我们的内容，非捐赠/非导流） */}
-      <aside className="w-full space-y-3">
-        <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-          <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">云端图纸</h3>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">登录后可以把图纸存到云端，换设备也能接着改。</p>
-          <div className="mt-3 flex gap-2">
-            <button
-              onClick={onOpenCloudList}
-              className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-200"
-            >
-              我的图纸
-            </button>
-            <button
-              onClick={onOpenAccount}
-              className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:text-gray-200"
-            >
-              {hasAccount ? '账号' : '登录 / 注册'}
-            </button>
-          </div>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-          <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">素材隐私</h3>
-          <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-            图片的读取、取色、生成和导出全部在你的浏览器里完成，不会上传服务器。只有你主动点「保存到云端」时，图纸的网格数据才会存进自己的账号。
-          </p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-          <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">留言板</h3>
-          <ul className="mt-2 space-y-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-            <li>欢迎使用。上传图片、空白画布、画布尺寸、图层和分享码都可以直接在当前页面完成。</li>
-            <li>图片处理全程在浏览器里进行；只有你主动保存到云端时，网格数据才会上传。</li>
-            <li>遇到问题可以先看「关于与许可」里的来源说明，再回来反馈。</li>
-          </ul>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-          <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">来源与许可</h3>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{licenseNotice}</p>
+      {/* 右：信息侧栏。桌面常显，移动端折叠，首屏只留一行许可（AGPL §13 要求可达） */}
+      <aside className="w-full">
+        <div className="hidden space-y-3 lg:block">{infoCards}</div>
+
+        <details className="rounded-xl border border-gray-200 bg-white shadow-sm lg:hidden dark:border-gray-700 dark:bg-gray-800">
+          <summary className="cursor-pointer list-none px-4 py-3 text-xs font-medium text-gray-600 dark:text-gray-300">
+            更多信息（云端图纸 · 素材隐私 · 留言板 · 来源与许可）
+          </summary>
+          <div className="space-y-3 px-3 pb-3">{infoCards}</div>
+        </details>
+
+        <p className="mt-3 text-center text-[11px] leading-relaxed text-gray-400 lg:hidden dark:text-gray-500">
+          {licenseNotice}
           {sourceLink && (
-            <a
-              href={sourceLink.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-block text-xs text-pink-600 hover:underline dark:text-pink-400"
-            >
-              查看上游项目
-            </a>
+            <>
+              {' · '}
+              <a
+                href={sourceLink.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-pink-600 hover:underline dark:text-pink-400"
+              >
+                查看上游项目
+              </a>
+            </>
           )}
-        </div>
+        </p>
       </aside>
     </section>
   );

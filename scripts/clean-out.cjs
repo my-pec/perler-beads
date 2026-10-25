@@ -16,6 +16,12 @@ console.log('✔ 已清空 out/');
 
 // .next 也要清：Next 15 在增量构建时可能因为上次的 diagnostics 目录被删而报
 // "ENOENT: .next/diagnostics/build-diagnostics.json"，整个构建直接失败。
+// 但 Windows 上可能有残留的构建进程还占着文件，删不掉也不能因此让构建失败——
+// 删不掉就跳过，让 Next 自己在新的目录里重建。
 const NEXT = path.resolve(__dirname, '../.next');
-fs.rmSync(NEXT, { recursive: true, force: true });
-console.log('✔ 已清空 .next/');
+try {
+  fs.rmSync(NEXT, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+  console.log('✔ 已清空 .next/');
+} catch (e) {
+  console.log(`⚠ .next 未能完全清空（${e.code || e.message}），继续构建`);
+}

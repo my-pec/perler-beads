@@ -14,7 +14,8 @@ export async function ensureRefBundle(target = 'verify/ref-page.js') {
   if (fs.existsSync(abs)) return abs;
 
   const html = await (await fetch(SITE + '/')).text();
-  const m = html.match(/\/_next\/static\/chunks\/app\/page-[a-f0-9]+\.js/);
+  // 不限定纯十六进制 hash：Next 换构建器后可能变成别的字符集，过窄会静默失败
+  const m = html.match(/\/_next\/static\/chunks\/app\/page-[^/"'\s]+\.js/);
   if (!m) throw new Error('没在对方首页 HTML 里找到主包路径');
   const url = SITE + m[0];
 
