@@ -115,7 +115,7 @@ export default function GalleryPage() {
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h1 className="text-xl font-semibold">社区画廊</h1>
+            <h1 className="sr-only">社区画廊</h1>
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
               公开作品可以直接导入画布；私密作品只有拿到分享码的人能打开。
             </p>

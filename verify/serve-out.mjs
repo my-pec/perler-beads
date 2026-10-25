@@ -41,7 +41,14 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
-    filePath = path.join(filePath, 'index.html');
+    const idx = path.join(filePath, 'index.html');
+    // 静态导出既可能生成 dir/index.html，也可能生成 dir.html（如 gallery.html）
+    if (fs.existsSync(idx)) filePath = idx;
+    else if (fs.existsSync(`${filePath}.html`)) filePath = `${filePath}.html`;
+    else filePath = idx;
+  }
+  if (!fs.existsSync(filePath) && fs.existsSync(`${filePath}.html`)) {
+    filePath = `${filePath}.html`;
   }
   if (!fs.existsSync(filePath)) {
     // 静态导出没有服务端路由，未知路径回落到首页

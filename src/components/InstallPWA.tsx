@@ -51,9 +51,10 @@ export default function InstallPWA() {
     return null;
   }
 
+  // 移动端抬到底部标签栏（约 3.5rem + 安全区）之上，避免压住「下载」等可点区域
   return (
     <button
-      className="fixed bottom-6 right-6 bg-gradient-to-r from-purple-500 to-blue-500 text-white px-6 py-3 rounded-full shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-200 flex items-center gap-2 z-50"
+      className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] z-50 flex items-center gap-2 rounded-full bg-gradient-to-r from-purple-500 to-blue-500 px-4 py-2.5 text-sm text-white shadow-lg transition-all duration-200 hover:scale-105 hover:shadow-xl lg:right-6 lg:bottom-6 lg:px-6 lg:py-3 lg:text-base"
       onClick={onClick}
       aria-label="安装应用"
     >

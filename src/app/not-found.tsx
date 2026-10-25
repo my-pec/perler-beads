@@ -1,0 +1,83 @@
+import Link from 'next/link';
+import { brand } from '@/config/brand';
+
+/** 用 5×5 点阵拼出 404，呼应拼豆主题 */
+const GLYPHS: Record<string, string[]> = {
+  '4': ['..#..', '.##..', '#.#..', '#####', '..#..'],
+  '0': ['.###.', '#...#', '#...#', '#...#', '.###.'],
+};
+
+const DOT_ROWS: string[] = [0, 1, 2, 3, 4].map((r) =>
+  '404'
+    .split('')
+    .map((ch) => GLYPHS[ch][r])
+    .join('.')
+);
+
+const DOT_COLORS = [
+  'bg-orange-400',
+  'bg-pink-400',
+  'bg-violet-400',
+  'bg-amber-400',
+  'bg-fuchsia-400',
+];
+
+export default function NotFound() {
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center bg-gray-50 px-6 py-16 text-center dark:bg-gray-900">
+      <div className="flex flex-col items-center gap-8">
+        {/* 点阵 404 */}
+        <div
+          className="grid gap-1.5"
+          style={{ gridTemplateColumns: `repeat(${DOT_ROWS[0].length}, minmax(0, 1fr))` }}
+          aria-hidden="true"
+        >
+          {DOT_ROWS.flatMap((row, r) =>
+            row.split('').map((ch, c) =>
+              ch === '#' ? (
+                <span
+                  key={`${r}-${c}`}
+                  className={`h-3 w-3 rounded-full sm:h-3.5 sm:w-3.5 ${
+                    DOT_COLORS[(r + c) % DOT_COLORS.length]
+                  }`}
+                />
+              ) : (
+                <span key={`${r}-${c}`} className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              )
+            )
+          )}
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl dark:text-white">
+            这个页面拼不出来
+          </h1>
+          <p className="max-w-md text-sm leading-relaxed text-gray-500 dark:text-gray-400">
+            你要找的地址不存在，可能是链接输错了，或者作品已经被作者删除。
+            <br className="hidden sm:block" />
+            回到首页重新开始吧，你之前的图纸不会受影响。
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Link
+            href="/"
+            className="rounded-xl bg-orange-500 px-8 py-3 text-sm font-semibold text-white transition hover:bg-orange-600"
+          >
+            回到首页
+          </Link>
+          <Link
+            href="/gallery"
+            className="rounded-xl border border-gray-200 bg-white px-8 py-3 text-sm font-semibold text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-pink-500"
+          >
+            看看社区画廊
+          </Link>
+        </div>
+
+        <p className="pt-4 text-xs text-gray-400 dark:text-gray-500">
+          {brand.name} · {brand.tagline}
+        </p>
+      </div>
+    </main>
+  );
+}
