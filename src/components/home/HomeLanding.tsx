@@ -7,8 +7,6 @@ export type HomeLandingProps = {
   brandProduct: string;
   brandEdition?: string;
   tagline: string;
-  licenseNotice: string;
-  sourceLink?: { label: string; href: string };
   mardCount: number;
   isMounted: boolean;
   onPickFile: () => void;
@@ -63,8 +61,6 @@ export default function HomeLanding(props: HomeLandingProps) {
     brandProduct,
     brandEdition,
     tagline,
-    licenseNotice,
-    sourceLink,
     mardCount,
     isMounted,
     onPickFile,
@@ -122,25 +118,8 @@ export default function HomeLanding(props: HomeLandingProps) {
       <ul className="mt-2 space-y-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
         <li>欢迎使用。上传图片、空白画布、画布尺寸、图层和分享码都可以直接在当前页面完成。</li>
         <li>图片处理全程在浏览器里进行；只有你主动保存到云端时，网格数据才会上传。</li>
-        <li>遇到问题可以先看「关于与许可」里的来源说明，再回来反馈。</li>
+        <li>遇到问题可以在「关于」里查看隐私说明与联系方式。</li>
       </ul>
-    </div>,
-    <div
-      key="license"
-      className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
-    >
-      <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">来源与许可</h3>
-      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{licenseNotice}</p>
-      {sourceLink && (
-        <a
-          href={sourceLink.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-2 inline-block text-xs text-pink-600 hover:underline dark:text-pink-400"
-        >
-          查看上游项目
-        </a>
-      )}
     </div>,
   ];
 
@@ -242,33 +221,16 @@ export default function HomeLanding(props: HomeLandingProps) {
         )}
       </div>
 
-      {/* 右：信息侧栏。桌面常显，移动端折叠，首屏只留一行许可（AGPL §13 要求可达） */}
+      {/* 右：信息侧栏。桌面常显，移动端折叠，首屏保持简洁 */}
       <aside className="w-full">
         <div className="hidden space-y-3 lg:block">{infoCards}</div>
 
         <details className="rounded-xl border border-gray-200 bg-white shadow-sm lg:hidden dark:border-gray-700 dark:bg-gray-800">
           <summary className="cursor-pointer list-none px-4 py-3 text-xs font-medium text-gray-600 dark:text-gray-300">
-            更多信息（云端图纸 · 素材隐私 · 留言板 · 来源与许可）
+            更多信息（云端图纸 · 素材隐私 · 留言板）
           </summary>
           <div className="space-y-3 px-3 pb-3">{infoCards}</div>
         </details>
-
-        <p className="mt-3 text-center text-[11px] leading-relaxed text-gray-400 lg:hidden dark:text-gray-500">
-          {licenseNotice}
-          {sourceLink && (
-            <>
-              {' · '}
-              <a
-                href={sourceLink.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-pink-600 hover:underline dark:text-pink-400"
-              >
-                查看上游项目
-              </a>
-            </>
-          )}
-        </p>
       </aside>
     </section>
   );

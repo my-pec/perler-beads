@@ -307,7 +307,7 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
                   添加来源水印
                 </label>
                 <span className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  在图纸网格左上角标注来源与许可
+                  在图纸网格左上角标注站点署名
                 </span>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">

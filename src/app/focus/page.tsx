@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { MappedPixel } from '../../utils/pixelation';
 import { 
   getAllConnectedRegions, 
@@ -19,6 +20,7 @@ import SettingsPanel from '../../components/SettingsPanel';
 import CelebrationAnimation from '../../components/CelebrationAnimation';
 import CompletionCard from '../../components/CompletionCard';
 import { getColorKeyByHex, ColorSystem } from '../../utils/colorSystemUtils';
+import { brand } from '../../config/brand';
 
 interface FocusModeState {
   // 当前状态
@@ -355,7 +357,9 @@ export default function FocusMode() {
     
     const { row, col } = focusState.recommendedCell;
     
-    // 计算格子大小（与FocusCanvas中的计算保持一致）
+    // 计算格子大小。注意：这个公式与 FocusCanvas 里按容器宽度实测的 cellSize 已不同源
+    // （那边是 clientWidth / 列数，这边是固定 300px 基准）。它只用于「定位到推荐格」的滚动偏移，
+    // 偏差只表现为定位略微偏一点；改动前请先确认 FocusCanvas 的算法，别只改这一处。
     const cellSize = Math.max(15, Math.min(40, 300 / Math.max(gridDimensions.N, gridDimensions.M)));
     
     // 计算目标格子在画布上的中心位置（像素坐标）
@@ -473,7 +477,7 @@ export default function FocusMode() {
   return (
     <div className="h-dvh flex flex-col bg-gray-50 dark:bg-gray-900">
       {/* 顶部导航栏 */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-4">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 sm:px-4">
         <button
           onClick={() => window.history.back()}
           className="flex min-h-[32px] items-center text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white"
@@ -483,7 +487,18 @@ export default function FocusMode() {
           </svg>
           返回
         </button>
-        <h1 className="text-lg font-medium text-gray-800 dark:text-gray-100">专心拼豆</h1>
+        {/* 品牌标识：专心模式是独立全屏页，没有顶栏导航，这里补四色圆点作为唯一品牌锚点 */}
+        <div className="flex items-center gap-2">
+          <Link href="/" aria-label={brand.name} className="flex items-center">
+            <span className="grid grid-cols-2 gap-[3px]">
+              <span className="h-2 w-2 rounded-full bg-pink-400" />
+              <span className="h-2 w-2 rounded-full bg-amber-400" />
+              <span className="h-2 w-2 rounded-full bg-sky-400" />
+              <span className="h-2 w-2 rounded-full bg-violet-400" />
+            </span>
+          </Link>
+          <h1 className="text-lg font-medium text-gray-800 dark:text-gray-100">专心拼豆</h1>
+        </div>
         <button
           onClick={() => setFocusState(prev => ({ ...prev, showSettingsPanel: true }))}
           aria-label="设置"
@@ -503,8 +518,8 @@ export default function FocusMode() {
         progressPercentage={progressPercentage}
       />
 
-      {/* 主画布区域 */}
-      <div className="flex-1 relative overflow-hidden">
+      {/* 主画布区域。min-h-0：flex 子项默认 min-height:auto，画布高时会把下方工具栏挤出视口 */}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
         <FocusCanvas
           mappedPixelData={mappedPixelData}
           gridDimensions={gridDimensions}

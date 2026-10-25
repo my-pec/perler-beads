@@ -19,7 +19,7 @@ const ToolBar: React.FC<ToolBarProps> = ({
     // h-15 在 Tailwind v4 里合法（= 60px），但固定高度会把 34px 底部安全区挤进同一份高度里，
     // 计时文字压在 Home 指示条上。改成「内容高 + pt + max(基础留白, 安全区)」，
     // flex items-center justify-around 是布局骨架，不能丢（按钮自带 flex，丢了会竖排成三行）。
-    <div className="shrink-0 bg-white border-t border-gray-200 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around dark:bg-gray-800 dark:border-gray-700">
+    <div className="shrink-0 bg-white border-t border-gray-200 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around sm:gap-6 dark:bg-gray-800 dark:border-gray-700">
       {/* 颜色选择 */}
       <button
         onClick={onColorSelect}

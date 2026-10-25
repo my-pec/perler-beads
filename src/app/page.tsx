@@ -27,7 +27,7 @@ import {
 import { DownloadAction, GridDownloadOptions, WatermarkConfig } from '../types/downloadTypes';
 import DownloadSettingsModal, { gridLineColorOptions } from '../components/DownloadSettingsModal';
 import CheckInModal from '../components/CheckInModal';
-import { brand, licenseNotice } from '../config/brand';
+import { brand } from '../config/brand';
 import { downloadImage, importCsvData } from '../utils/imageDownloader';
 
 import { 
@@ -3881,8 +3881,6 @@ export default function Home() {
             brandProduct={brand.product}
             brandEdition={brand.edition}
             tagline={brand.tagline}
-            licenseNotice={licenseNotice}
-            sourceLink={brand.sourceLinks[0]}
             mardCount={Object.keys(mardToHexMapping).length}
             isMounted={isMounted}
             onPickFile={triggerFileInput}
@@ -4414,7 +4412,7 @@ export default function Home() {
         </nav>
       )}
 
-      {/* 移动端「关于」面板：素材隐私声明 + 社区与支持 */}
+      {/* 移动端「关于」面板：素材隐私声明 + 社区与支持 + 项目愿景 + 使用约定 */}
       {isMobileMenuOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
@@ -4483,6 +4481,24 @@ export default function Home() {
                   <span className="mt-0.5 block text-[11px] text-gray-400">云端图纸同步</span>
                 </button>
               </div>
+            </div>
+
+            {/* 项目愿景：参考站 about 页签的第二块，一句话价值观 */}
+            <div className="mt-4">
+              <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">项目愿景</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                让像素创意属于每一个人。不登录也能把图纸做完、导出来，
+                账号和云端只是「换台设备接着做」的可选项。
+              </p>
+            </div>
+
+            {/* 使用约定：参考站用一句话代替条款页，我们照做，不另开 /terms */}
+            <div className="mt-4">
+              <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">使用约定</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                发布作品时请标注来源，或保留图纸上的水印标识。
+                图纸基于公开像素画创作时，请同时遵守原作者的要求。
+              </p>
             </div>
 
             <button
