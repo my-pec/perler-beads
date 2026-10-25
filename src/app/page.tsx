@@ -4668,7 +4668,7 @@ export default function Home() {
 
       {/* 轻量提示 Toast */}
       {toastMessage && (
-        <div className="fixed bottom-20 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-4 py-2 rounded-lg shadow-lg z-[200] text-sm whitespace-nowrap"
+        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-4 py-2 rounded-lg shadow-lg z-[200] text-sm whitespace-nowrap"
              style={{ animation: 'toastFadeInOut 2s ease-in-out' }}>
           {toastMessage}
         </div>
