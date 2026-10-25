@@ -195,6 +195,8 @@ const promptThird = await ev(
   "!!document.querySelector('[role=\"dialog\"][aria-label=\"恢复上次作品\"]')"
 );
 console.log('③ 忽略后再次刷新仍弹：', promptThird);
+const draftAfterReload = await readDraft();
+console.log('再次刷新后的草稿：', JSON.stringify(draftAfterReload));
 
 /* ④ 回到首页 → 草稿被删 */
 await uploadSample();
@@ -229,6 +231,11 @@ const checks = {
     !!hashBefore && !!hashAfter && hashBefore.hash === hashAfter.hash && hashBefore.w === hashAfter.w,
   '忽略后草稿仍在': !!draftAfterDecline.meta && draftAfterDecline.有文档,
   '忽略后本次会话不再弹': promptAgain && !promptThird,
+  // 内容没变就不重写草稿：时间戳保持不变，抑制标记才不会失效
+  '刷新不改草稿时间戳':
+    !!draftAfterDecline.meta &&
+    !!draftAfterReload.meta &&
+    draftAfterDecline.meta.updatedAt === draftAfterReload.meta.updatedAt,
   '回到首页有确认框': homeClicked && homeDialog,
   '回到首页后草稿被删': !draftAfterHome.meta && !draftAfterHome.有文档,
   '控制台无异常': errors.length === 0,

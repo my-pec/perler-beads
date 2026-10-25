@@ -82,6 +82,11 @@ const clickText = async (text, scope = 'button') =>
   ev(
     `(()=>{const b=[...document.querySelectorAll('${scope}')].find(x=>x.textContent.trim()==='${text}');if(b){b.click();return true}return false})()`
   );
+// 工具按钮带快捷键角标（文案形如「直线（L）」），按 title 前缀定位更稳
+const clickTool = async (label) =>
+  ev(
+    `(()=>{const b=[...document.querySelectorAll('#edit-tool-card button[title^="${label}"]')][0];if(!b)return false;b.click();return true})()`
+  );
 const setFileOn = async (selector, file) => {
   const doc = await send('DOM.getDocument', { depth: -1 });
   const picked = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector });
@@ -208,7 +213,7 @@ const results = {};
 
 // 直线
 {
-  await clickText('直线');
+  await clickTool('直线');
   await sleep(300);
   const a = P(0.2, 0.6);
   const b = P(0.45, 0.75);
@@ -221,7 +226,7 @@ const results = {};
 
 // 矩形（实心 → 描边）
 {
-  await clickText('矩形');
+  await clickTool('矩形');
   await sleep(300);
   const a = P(0.55, 0.55);
   const b = P(0.75, 0.72);
@@ -251,7 +256,7 @@ const results = {};
 
 // 橡皮
 {
-  await clickText('橡皮');
+  await clickTool('橡皮');
   await sleep(300);
   const a = P(0.3, 0.2);
   const before = await hash();
@@ -263,7 +268,7 @@ const results = {};
 
 // 取色
 {
-  await clickText('取色');
+  await clickTool('取色');
   await sleep(300);
   const currentBefore = await ev(
     `(()=>{const el=[...document.querySelectorAll('p')].find(x=>x.textContent.includes('未选择颜色')||x.textContent.includes('·'));return el?el.textContent:document.body.innerText.match(/当前[：:][^\\n]*/)?.[0]||''})()`
@@ -280,7 +285,7 @@ const results = {};
 
 // 填充
 {
-  await clickText('填充');
+  await clickTool('填充');
   await sleep(300);
   // 点左上角的一整条色带（连通区域大一些，才看得出变化）
   const a = P(0.06, 0.06);
@@ -300,7 +305,7 @@ const results = {};
 
 // 选区 + 复制 + 粘贴
 {
-  await clickText('选区');
+  await clickTool('选区');
   await sleep(300);
   const a = P(0.25, 0.25);
   const b = P(0.4, 0.4);
@@ -332,7 +337,7 @@ const results = {};
 
 // 形状盖章
 {
-  await clickText('形状');
+  await clickTool('形状');
   await sleep(300);
   const shapeUi = await ev(
     `(()=>{const t=document.body.innerText;return {爱心:t.includes('爱心'),星星:t.includes('星星'),圆形:t.includes('圆形'),菱形:t.includes('菱形'),纯色:t.includes('纯色'),镂空:t.includes('镂空'),条纹:t.includes('条纹')}})()`
