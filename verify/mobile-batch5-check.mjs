@@ -20,6 +20,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import net from 'node:net';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:3000';
 const PORT = Number(process.env.CDP_PORT || 9371);
@@ -85,14 +86,28 @@ for (const f of ['src/components/SettingsPanel.tsx', 'src/components/ColorPanel.
 // ─────────────────────────── 浏览器 ───────────────────────────
 // Chrome 的临时 profile 用完要删：每个约 50MB，跑几十个验收脚本就把系统盘塞满了。
 const USER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'doge-b5-'));
-const child = spawn(CHROME, [
-  '--headless=new', '--disable-gpu', '--hide-scrollbars',
-  `--remote-debugging-port=${PORT}`,
-  `--user-data-dir=${USER_DATA_DIR}`,
-  '--proxy-server=http://127.0.0.1:59656',
-  '--proxy-bypass-list=127.0.0.1;localhost',
-  `--window-size=${W},${H}`, 'about:blank',
-], { stdio: 'ignore' });
+// 本机代理（clash）不一定在跑：探一下，活着才让 Chrome 走代理。
+// 代理不通时 Chrome 会报 ERR_PROXY_CONNECTION_FAILED，整页都打不开——
+// 这种失败会被误当成「线上挂了」，必须先探。
+const proxyAlive = await new Promise((resolve) => {
+  const s = net.connect({ host: '127.0.0.1', port: 59656 });
+  s.on('connect', () => { s.destroy(); resolve(true); });
+  s.on('error', () => resolve(false));
+  setTimeout(() => { s.destroy(); resolve(false); }, 1200);
+});
+
+const chromeArgs = [
+    '--headless=new', '--disable-gpu', '--hide-scrollbars',
+    `--remote-debugging-port=${PORT}`,
+    `--user-data-dir=${USER_DATA_DIR}`,
+    `--window-size=${W},${H}`, 'about:blank',
+];
+
+if (proxyAlive) {
+  chromeArgs.unshift('--proxy-bypass-list=127.0.0.1;localhost');
+  chromeArgs.unshift('--proxy-server=http://127.0.0.1:59656');
+}
+const child = spawn(CHROME, chromeArgs, { stdio: 'ignore' });
 
 let wsUrl;
 for (let i = 0; i < 80 && !wsUrl; i++) {

@@ -20,6 +20,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import net from 'node:net';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:3000';
 const PORT = Number(process.env.CDP_PORT || 9354);
@@ -43,9 +44,7 @@ const USER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'doge-b2-'));
 const child = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--hide-scrollbars',
   `--remote-debugging-port=${PORT}`,
-  `--user-data-dir=${USER_DATA_DIR}`,
-  '--proxy-server=http://127.0.0.1:59656',
-  '--proxy-bypass-list=127.0.0.1;localhost',
+  `--user-data-dir=${USER_DATA_DIR}`,
   `--window-size=${W},${H}`, 'about:blank',
 ], { stdio: 'ignore' });
 
