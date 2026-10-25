@@ -620,3 +620,9 @@ React 收不到 change 事件 → 上传静默失败，后续断言全部连带�
 
 **附带**：验收脚本用完的 Chrome 临时 profile（每个约 50MB）现在会自己删掉。
 此前跑几十个脚本会把系统盘塞满（本轮实测 C 盘一度 100%，清出约 4GB）。
+
+**追加（2026-10-26 线上复验）**：三个批次验收脚本把 `--proxy-server=http://127.0.0.1:59656` 写死，
+本机 clash 代理没在跑时 Chrome 整页 `ERR_PROXY_CONNECTION_FAILED`，
+页面打不开 → 断言整片失败，看着像「线上挂了」。
+已改成先 `net.connect` 探代理、活着才让 Chrome 走代理（与 `scripts/mobile-audit.mjs` 一致）。
+**「线上跑挂了」先看错误文案**：`ERR_PROXY_CONNECTION_FAILED` 是环境问题，不是线上故障。

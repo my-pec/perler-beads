@@ -1099,10 +1099,28 @@ for (const [id, label] of anchors) {
 
 本节与十二~十七节即本轮台账；`KNOWN-ISSUES.md` 补 T-29 ~ T-32。
 
-### 5. 部署
+### 5. 部署与线上复验
 
-`npm run export` → `out/` 复验 → `node scripts/deploy-cloudflare.cjs pindou-tuyang` →
-线上复跑本轮全部验收脚本。
+`npm run export` → `out/` 复验 → `node scripts/deploy-cloudflare.cjs pindou-tuyang`（部署成功，
+`https://pindou.showai.online/` 与 `https://pindou-tuyang.pages.dev/` 均 200，
+`/api/health` 返回 `dbOk:true`）→ 线上复跑本轮全部验收脚本：
+
+| 脚本 | 线上结果 |
+|---|---|
+| `scripts/mobile-audit.mjs` | 6 个场景 0 运行时异常、无横向溢出；页高与本地一致（844 / 2161 / 1994） |
+| `verify/mobile-batch5-check.mjs` | 暗色 43/43、亮色 34/34 |
+| `verify/mobile-batch1-check.mjs` | 暗色 20/20 |
+| `verify/mobile-batch2-check.mjs` | 暗色 16/16 |
+| `verify/edit-tools-check.mjs` | 12/12 |
+| `verify/bead-mode-check.mjs` | 全绿 |
+
+**线上首跑失败的原因不是产品**：三个批次验收脚本把 `--proxy-server` 写死，
+而本机 clash 代理（127.0.0.1:59656）当时没在跑 → Chrome 整页 `ERR_PROXY_CONNECTION_FAILED`，
+页面打不开 → 断言整片失败。已改成先 `net.connect` 探代理、活着才让 Chrome 走代理
+（与 `scripts/mobile-audit.mjs` 的做法一致），直连也能跑。
+
+**教训**：「线上跑挂了」先看错误文案。`ERR_PROXY_CONNECTION_FAILED` 是环境问题，
+把它当线上故障排查会白花时间。
 
 ### 本轮之后仍未对齐（留给下一批）
 
