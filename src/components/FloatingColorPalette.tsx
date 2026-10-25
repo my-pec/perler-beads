@@ -64,6 +64,17 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const paletteRef = useRef<HTMLDivElement>(null);
 
+  // 窄屏（<640px）改为贴底抽屉，桌面保持可拖动的浮动面板
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
   // 处理拖拽开始
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     if (!paletteRef.current) return;
@@ -177,22 +188,26 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
   return (
     <div
       ref={paletteRef}
-      className={`fixed bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-600 select-none ${
+      className={`fixed flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl select-none dark:border-gray-600 dark:bg-gray-800 ${
         isActive ? 'z-[60]' : 'z-[50]'
       }`}
-      style={{
-        left: position.x,
-        top: position.y,
-        width: '280px',
-        maxHeight: '400px'
-      }}
+      style={
+        isMobile
+          ? // 手机上 280px 宽的面板会压住 358px 的画布（实测覆盖 20..300 × 100..470，
+            // 画布是 16..374 × 143..501），选完色根本看不到自己在画什么。
+            // 窄屏改成贴底的整宽抽屉：左右各留 8px，浮在底部导航条之上。
+            { left: 8, right: 8, top: 'auto', bottom: 'calc(70px + env(safe-area-inset-bottom))', maxHeight: 'min(48dvh, 420px)' }
+          : { left: position.x, top: position.y, width: '280px', maxHeight: '400px' }
+      }
       onClick={onActivate}
     >
       {/* 标题栏和控制按钮 */}
       <div
-        className="flex items-center justify-between p-3 bg-gradient-to-r from-blue-500 to-purple-500 text-white rounded-t-xl cursor-move"
-        onMouseDown={handleMouseDown}
-        onTouchStart={handleTouchStart}
+        className={`flex shrink-0 items-center justify-between bg-gradient-to-r from-blue-500 to-purple-500 p-3 text-white rounded-t-xl ${
+          isMobile ? '' : 'cursor-move'
+        }`}
+        onMouseDown={isMobile ? undefined : handleMouseDown}
+        onTouchStart={isMobile ? undefined : handleTouchStart}
       >
         <div className="flex items-center gap-2">
           <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
@@ -202,11 +217,37 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
         </div>
         
         <div className="flex items-center gap-1">
+          {/* 撤销 / 重做：从下方工具行移到标题栏。
+              原来它们和「橡皮擦 / 区域擦除 / 批量替换」同处一行且没有 flex-1，
+              被 flex 的 align-items:stretch 拉成 32×82 的竖条，图标悬在中间像根柱子。 */}
+          <button
+            onClick={onUndo}
+            disabled={!canUndo}
+            className="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-white/20 sm:h-7 sm:w-7 disabled:opacity-40 disabled:hover:bg-transparent"
+            title="撤回上一步（Ctrl+Z）"
+            aria-label="撤回上一步"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a5 5 0 015 5v2M3 10l4-4M3 10l4 4" />
+            </svg>
+          </button>
+          <button
+            onClick={onRedo}
+            disabled={!canRedo}
+            className="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-white/20 sm:h-7 sm:w-7 disabled:opacity-40 disabled:hover:bg-transparent"
+            title="重做（Ctrl+Shift+Z）"
+            aria-label="重做"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10H11a5 5 0 00-5 5v2M21 10l-4-4M21 10l-4 4" />
+            </svg>
+          </button>
           {/* 关闭按钮 */}
           <button
             onClick={onToggleOpen}
-            className="p-1 hover:bg-white/20 rounded transition-colors"
+            className="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-white/20 sm:h-7 sm:w-7"
             title="关闭调色盘"
+            aria-label="关闭调色盘"
           >
             <svg 
               xmlns="http://www.w3.org/2000/svg" 
@@ -222,7 +263,7 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
       </div>
 
       {/* 内容区域 */}
-      <div className="p-3 max-h-80 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {/* 模式状态指示器 */}
           {colorReplaceState.isActive && (
             <div className="mb-3 p-2 bg-orange-100 dark:bg-orange-900/30 border border-orange-200 dark:border-orange-800 rounded-lg text-xs">
@@ -237,36 +278,14 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
             </div>
           )}
 
-          {/* 工具按钮行 */}
-          <div className="flex gap-2 mb-3">
-            {/* 撤回按钮 */}
-            <button
-              onClick={onUndo}
-              disabled={!canUndo}
-              className="p-2 rounded-lg border transition-all duration-200 flex items-center justify-center text-xs bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed"
-              title="撤回上一步（Ctrl+Z）"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a5 5 0 015 5v2M3 10l4-4M3 10l4 4" />
-              </svg>
-            </button>
-
-            {/* 重做按钮 */}
-            <button
-              onClick={onRedo}
-              disabled={!canRedo}
-              className="p-2 rounded-lg border transition-all duration-200 flex items-center justify-center text-xs bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed"
-              title="重做（Ctrl+Shift+Z）"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10H11a5 5 0 00-5 5v2M21 10l-4-4M21 10l-4 4" />
-              </svg>
-            </button>
-
+          {/* 工具按钮行：三列等宽、图标在上文字在下。
+              原来是 flex + flex-1，280px 宽的面板里每个按钮只剩 53px，
+              「区域擦除」四个字被挤成两行，整行塌成 82px 高。 */}
+          <div className="mb-3 grid grid-cols-3 gap-1.5">
             {/* 橡皮擦按钮 */}
             <button
               onClick={() => handleColorClick({ key: TRANSPARENT_KEY, color: '#FFFFFF' })}
-              className={`flex-1 p-2 rounded-lg border transition-all duration-200 flex items-center justify-center gap-1 text-xs ${
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-2 text-[11px] leading-tight transition-all duration-200 ${
                 selectedColor?.key === TRANSPARENT_KEY
                   ? 'bg-red-500 text-white border-red-500'
                   : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:bg-red-50 dark:hover:bg-red-900/20'
@@ -281,7 +300,7 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
             {/* 一键擦除按钮 */}
             <button
               onClick={onEraseToggle}
-              className={`flex-1 p-2 rounded-lg border transition-all duration-200 flex items-center justify-center gap-1 text-xs ${
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-2 text-[11px] leading-tight transition-all duration-200 ${
                 isEraseMode
                   ? 'bg-orange-500 text-white border-orange-500'
                   : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:bg-orange-50 dark:hover:bg-orange-900/20'
@@ -296,7 +315,7 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
             {/* 颜色替换按钮 */}
             <button
               onClick={onColorReplaceToggle}
-              className={`flex-1 p-2 rounded-lg border transition-all duration-200 flex items-center justify-center gap-1 text-xs ${
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-2 text-[11px] leading-tight transition-all duration-200 ${
                 colorReplaceState.isActive
                   ? 'bg-blue-500 text-white border-blue-500'
                   : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:bg-blue-50 dark:hover:bg-blue-900/20'
@@ -320,7 +339,7 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
           </div>
 
           {/* 颜色网格 */}
-          <div className="grid grid-cols-6 gap-1.5">
+          <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-6">
             {displayColors.map((colorData) => {
               const isSelected = selectedColor?.key === colorData.key && selectedColor?.color === colorData.color;
               const displayKey = getColorKeyByHex(colorData.color, selectedColorSystem);
