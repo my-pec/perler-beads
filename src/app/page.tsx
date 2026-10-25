@@ -151,7 +151,10 @@ import {
 import { cellKey, computeBeadStats, pickNextColor, sortBeadStats, type BeadGuidanceMode } from '../utils/beadProgress';
 import BeadProgressCard from '../components/workbench/BeadProgressCard';
 import Minimap from '../components/workbench/Minimap';
-import EditToolPanel, { type EditTool } from '../components/workbench/EditToolPanel';
+import EditToolPanel, {
+  STICKER_SELECTED_BLOCKED_TOOLS,
+  type EditTool,
+} from '../components/workbench/EditToolPanel';
 import {
   brushCells,
   floodFillCells,
@@ -164,6 +167,20 @@ import {
   type StickerShape,
   type StickerStyle,
 } from '../utils/gridShapes';
+import {
+  composeGrid,
+  createStickerLayer,
+  deserializeStickerLayers,
+  duplicateStickerLayer,
+  moveStickerLayer,
+  removeStickerLayer,
+  serializeStickerLayers,
+  setStickerOpacity,
+  toggleStickerLocked,
+  toggleStickerVisible,
+  updateStickerShape,
+  type StickerLayer,
+} from '../utils/layers';
 import {
   applyChanges,
   diffGrids,
@@ -344,6 +361,27 @@ export default function Home() {
   const [isCanvasCropMode, setIsCanvasCropMode] = useState<boolean>(false);
   const [showBlankRatios, setShowBlankRatios] = useState<boolean>(false);
   const [referenceLayers, setReferenceLayers] = useState<ReferenceLayer[]>([]);
+  // 贴纸层（第三十三轮）：形状盖章生成独立图层，可显隐 / 锁定 / 复制 / 上下移 / 删除
+  const [stickerLayers, setStickerLayers] = useState<StickerLayer[]>([]);
+  const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
+  // 选中了某个贴纸层：网格编辑类工具停用（贴纸只能整体管理）
+  const stickerLayerSelected = useMemo(
+    () => selectedStickerId !== null && stickerLayers.some((l) => l.id === selectedStickerId),
+    [selectedStickerId, stickerLayers]
+  );
+  // 实际显示的图纸 = 主体网格 + 可见贴纸层（画布、统计、导出都以它为准）
+  const compositeGrid = useMemo(
+    () => composeGrid(mappedPixelData, stickerLayers),
+    [mappedPixelData, stickerLayers]
+  );
+
+  // 色号统计统一按「实际显示的图纸」算（含贴纸层），避免画布上有的豆子没进统计
+  useEffect(() => {
+    if (!compositeGrid) return;
+    const stats = recalculateColorStats(compositeGrid);
+    setColorCounts(stats.colorCounts);
+    setTotalBeadCount(stats.totalCount);
+  }, [compositeGrid]);
   const [isMainVisible, setIsMainVisible] = useState<boolean>(true);
   const [isMainLocked, setIsMainLocked] = useState<boolean>(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -384,6 +422,8 @@ export default function Home() {
   const [isPasteMode, setIsPasteMode] = useState(false);
   /** 切换编辑工具（工具面板点击与键盘快捷键共用，避免两处逻辑漂移） */
   const handleEditToolChange = useCallback((tool: EditTool) => {
+    // 选中贴纸层时，网格编辑类工具停用（贴纸只能整体管理）
+    if (stickerLayerSelected && STICKER_SELECTED_BLOCKED_TOOLS.includes(tool)) return;
     setEditTool(tool);
     if (tool !== 'select') {
       setIsPasteMode(false);
@@ -391,7 +431,7 @@ export default function Home() {
     if (tool === 'brush' || tool === 'fill' || tool === 'line' || tool === 'rect') {
       setIsEraseMode(false);
     }
-  }, []);
+  }, [stickerLayerSelected]);
   // 拖拽期间的起点 / 拖拽前的数据快照（形状预览与单步撤销都用它）
   const dragStartRef = useRef<{ i: number; j: number } | null>(null);
   const dragBaseRef = useRef<MappedPixel[][] | null>(null);
@@ -487,18 +527,26 @@ export default function Home() {
   /**
    * 记一次编辑。before/after 是同一尺寸网格的前后状态。
    * 一次拖拽 = 一条记录（before 取拖拽前的快照）。
-   * extra 用来同时记录「色板排除集」——颜色排除会改色板，撤销时要一起还原。
+   * extra 用来同时记录「色板排除集」和「贴纸层」——
+   * 颜色排除会改色板、形状盖章会改图层，撤销时要一起还原。
    */
   const commitEdit = useCallback(
     (
       label: string,
       before: MappedPixel[][] | null,
       after: MappedPixel[][] | null,
-      extra?: { beforeExcluded?: string[]; afterExcluded?: string[] }
+      extra?: {
+        beforeExcluded?: string[];
+        afterExcluded?: string[];
+        beforeLayers?: StickerLayer[];
+        afterLayers?: StickerLayer[];
+      }
     ) => {
       if (!before || !after) return;
       const changes = diffGrids(before, after);
-      if (changes.length === 0) return;
+      const hasLayerChange =
+        extra?.beforeLayers !== undefined || extra?.afterLayers !== undefined;
+      if (changes.length === 0 && !hasLayerChange) return;
       const beforeStats = recalculateColorStats(before);
       const afterStats = recalculateColorStats(after);
       const entry: EditEntry = {
@@ -514,6 +562,8 @@ export default function Home() {
         },
         beforeExcluded: extra?.beforeExcluded,
         afterExcluded: extra?.afterExcluded,
+        beforeLayers: extra?.beforeLayers,
+        afterLayers: extra?.afterLayers,
       };
       setUndoStack((prev) => {
         const { stack, dropped } = pushWithLimits(prev, entry);
@@ -540,6 +590,7 @@ export default function Home() {
     setColorCounts(entry.beforeStats.colorCounts);
     setTotalBeadCount(entry.beforeStats.totalBeadCount);
     if (entry.beforeExcluded) setExcludedColorKeys(new Set(entry.beforeExcluded));
+    if (entry.beforeLayers) setStickerLayers(entry.beforeLayers);
     setUndoStack((prev) => prev.slice(0, -1));
     setRedoStack((prev) => [...prev, entry]);
     showToast(`已撤回：${entry.label}`);
@@ -557,6 +608,7 @@ export default function Home() {
     setColorCounts(entry.afterStats.colorCounts);
     setTotalBeadCount(entry.afterStats.totalBeadCount);
     if (entry.afterExcluded) setExcludedColorKeys(new Set(entry.afterExcluded));
+    if (entry.afterLayers) setStickerLayers(entry.afterLayers);
     setRedoStack((prev) => prev.slice(0, -1));
     setUndoStack((prev) => [...prev, entry]);
     showToast(`已重做：${entry.label}`);
@@ -625,6 +677,7 @@ export default function Home() {
       setIsEraseMode(false);
       setTooltipData(null);
       setReferenceLayers([]);
+      setStickerLayers([]);
       setIsMainVisible(true);
       setIsMainLocked(false);
       setShowBlankRatios(false);
@@ -681,6 +734,7 @@ export default function Home() {
     setBeadLastPlaced(null);
     // 参考图 / 分享 / 云端关联
     setReferenceLayers([]);
+    setStickerLayers([]);
     setIsMainVisible(true);
     setIsMainLocked(false);
     setShowBlankRatios(false);
@@ -829,6 +883,92 @@ export default function Home() {
       return next;
     });
   }, []);
+
+  /* ---- 贴纸层操作（第三十三轮） ---- */
+
+  /** 只改图层的操作也要能撤销：记一条「图层快照」型的编辑记录 */
+  const commitLayerChange = useCallback(
+    (label: string, before: StickerLayer[], after: StickerLayer[]) => {
+      commitEdit(label, dataRef.current, dataRef.current, { beforeLayers: before, afterLayers: after });
+    },
+    [commitEdit]
+  );
+
+  const handleToggleStickerVisible = useCallback(
+    (id: string) => {
+      const before = stickerLayers;
+      const after = toggleStickerVisible(before, id);
+      setStickerLayers(after);
+      commitLayerChange('贴纸显隐', before, after);
+    },
+    [stickerLayers, commitLayerChange]
+  );
+
+  const handleToggleStickerLocked = useCallback(
+    (id: string) => {
+      const before = stickerLayers;
+      const after = toggleStickerLocked(before, id);
+      setStickerLayers(after);
+      commitLayerChange('贴纸锁定', before, after);
+    },
+    [stickerLayers, commitLayerChange]
+  );
+
+  const handleDuplicateSticker = useCallback(
+    (id: string) => {
+      const before = stickerLayers;
+      const after = duplicateStickerLayer(before, id);
+      if (after === before) return;
+      setStickerLayers(after);
+      commitLayerChange('复制贴纸', before, after);
+    },
+    [stickerLayers, commitLayerChange]
+  );
+
+  const handleRemoveSticker = useCallback(
+    (id: string) => {
+      const before = stickerLayers;
+      const after = removeStickerLayer(before, id);
+      if (after === before) return;
+      setStickerLayers(after);
+      setSelectedStickerId((prev) => (prev === id ? null : prev));
+      commitLayerChange('删除贴纸', before, after);
+    },
+    [stickerLayers, commitLayerChange]
+  );
+
+  const handleMoveSticker = useCallback(
+    (id: string, direction: 'up' | 'down') => {
+      const before = stickerLayers;
+      const after = moveStickerLayer(before, id, direction);
+      if (after === before) return;
+      setStickerLayers(after);
+      commitLayerChange('调整贴纸顺序', before, after);
+    },
+    [stickerLayers, commitLayerChange]
+  );
+
+  const handleStickerOpacityChange = useCallback(
+    (id: string, opacity: number) => {
+      const before = stickerLayers;
+      const after = setStickerOpacity(before, id, opacity);
+      setStickerLayers(after);
+    },
+    [stickerLayers]
+  );
+
+  const handleStickerShapeChange = useCallback(
+    (
+      id: string,
+      patch: Partial<Pick<StickerLayer, 'shape' | 'style' | 'size' | 'color' | 'key'>>
+    ) => {
+      const before = stickerLayers;
+      const after = updateStickerShape(before, id, patch, gridDimensions ?? undefined);
+      setStickerLayers(after);
+      commitLayerChange('编辑贴纸', before, after);
+    },
+    [stickerLayers, gridDimensions, commitLayerChange]
+  );
 
 
   // 放大镜像素编辑处理函数
@@ -1152,7 +1292,7 @@ export default function Home() {
 
   const handleProceedToFocusMode = () => {
     // 保存数据到localStorage供专心拼豆模式使用
-    localStorage.setItem('focusMode_pixelData', JSON.stringify(mappedPixelData));
+    localStorage.setItem('focusMode_pixelData', JSON.stringify(compositeGrid));
     localStorage.setItem('focusMode_gridDimensions', JSON.stringify(gridDimensions));
     localStorage.setItem('focusMode_colorCounts', JSON.stringify(colorCounts));
     localStorage.setItem('focusMode_selectedColorSystem', selectedColorSystem);
@@ -1359,6 +1499,7 @@ export default function Home() {
           setTotalBeadCount(totalCount);
           setInitialGridColorKeys(new Set(Object.keys(colorCountsMap)));
           setReferenceLayers([]);
+          setStickerLayers([]);
           setIsMainVisible(true);
           setIsMainLocked(false);
           setShowBlankRatios(false);
@@ -1396,6 +1537,7 @@ export default function Home() {
         setTotalBeadCount(0);
         setInitialGridColorKeys(new Set()); // ++ 重置初始键 ++
         setReferenceLayers([]);
+        setStickerLayers([]);
         setIsMainVisible(true);
         setIsMainLocked(false);
         setShowBlankRatios(false);
@@ -1903,7 +2045,7 @@ export default function Home() {
           selectedColorSystem,
           isManualColoringMode,
         },
-        layers: [],
+        layers: serializeStickerLayers(stickerLayers),
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1917,6 +2059,7 @@ export default function Home() {
     displayMode,
     selectedColorSystem,
     isManualColoringMode,
+    stickerLayers,
   ]);
 
   // 恢复草稿：把网格灌回画布（和云端载入同一套逻辑：跳过重新像素化）
@@ -1938,6 +2081,7 @@ export default function Home() {
     }, 800);
 
     setMappedPixelData(grid.rows);
+    setStickerLayers(deserializeStickerLayers(doc.layers));
     setGridDimensions({ N: grid.w, M: grid.h });
     const counts: { [key: string]: { count: number; color: string } } = {};
     let total = 0;
@@ -1984,7 +2128,7 @@ export default function Home() {
         setAccountOpen(true);
         return;
       }
-      const bundle = serializeGrid(mappedPixelData);
+      const bundle = serializeGrid(compositeGrid);
       if (!bundle) {
         alert('还没有生成图纸，先上传一张图片。');
         return;
@@ -2042,6 +2186,7 @@ export default function Home() {
       setGranularity(p.w);
       setGranularityInput(p.w.toString());
       setReferenceLayers([]);
+      setStickerLayers([]);
       setIsMainVisible(true);
       setIsMainLocked(false);
       setShowBlankRatios(false);
@@ -2058,7 +2203,7 @@ export default function Home() {
         showToast('先生成一张图纸，再分享到画廊');
         return;
       }
-      if (!serializeGrid(mappedPixelData)) {
+      if (!serializeGrid(compositeGrid)) {
         showToast('当前画布没有可分享的豆子');
         return;
       }
@@ -2108,7 +2253,7 @@ export default function Home() {
     const handleDownloadRequest = (options?: GridDownloadOptions, action: DownloadAction = 'pattern') => {
         // 调用移动到utils/imageDownloader.ts中的downloadImage函数
         downloadImage({
-          mappedPixelData,
+          mappedPixelData: compositeGrid,
           gridDimensions,
           colorCounts,
           totalBeadCount,
@@ -2495,6 +2640,15 @@ export default function Home() {
         return;
       }
 
+      // 选中贴纸层时，网格编辑类工具整体停用（贴纸是独立层，只能整体管理）
+      if (
+        isManualColoringMode &&
+        stickerLayerSelected &&
+        STICKER_SELECTED_BLOCKED_TOOLS.includes(editTool)
+      ) {
+        return;
+      }
+
       // 编辑工具：取色 → 拾取该格颜色作为当前色
       if (isClick && isManualColoringMode && editTool === 'picker' && cellData && !cellData.isExternal) {
         setSelectedColor({ key: cellData.key, color: cellData.color });
@@ -2534,12 +2688,31 @@ export default function Home() {
         return;
       }
 
-      // 编辑工具：形状盖章
+      // 编辑工具：形状盖章 → 生成独立的贴纸层（不写进主体网格）
       if (isClick && isManualColoringMode && editTool === 'shape' && selectedColor) {
         const cells = stickerCells(stickerShape, stickerStyle, stickerSize, i, j, gridDimensions);
-        const before = dataRef.current;
-        paintCells(cells, selectedColor);
-        commitEdit('形状盖章', before, dataRef.current);
+        if (cells.length > 0) {
+          const layer = createStickerLayer({
+            shape: stickerShape,
+            style: stickerStyle,
+            size: stickerSize,
+            cells,
+            color: selectedColor.color,
+            key: selectedColor.key,
+            centerI: i,
+            centerJ: j,
+          });
+          const beforeLayers = stickerLayers;
+          const afterLayers = [...stickerLayers, layer];
+          setStickerLayers(afterLayers);
+          setSelectedStickerId(layer.id);
+          // 网格没变、只有图层变了：撤销靠图层快照还原
+          commitEdit('形状盖章', dataRef.current, dataRef.current, {
+            beforeLayers,
+            afterLayers,
+          });
+          showToast('已生成贴纸图层');
+        }
         return;
       }
 
@@ -2779,6 +2952,8 @@ export default function Home() {
     cell: { i: number; j: number },
     dims: { N: number; M: number }
   ) => {
+    // 选中贴纸层时停用网格编辑类工具
+    if (stickerLayerSelected) return;
     if (phase === 'start') {
       dragStartRef.current = cell;
       const base = dataRef.current;
@@ -2805,13 +2980,8 @@ export default function Home() {
     }
 
     if (editTool === 'shape') {
-      // 拖动时连续盖章
-      if (selectedColor) {
-        paintCells(
-          stickerCells(stickerShape, stickerStyle, stickerSize, cell.i, cell.j, dims),
-          selectedColor
-        );
-      }
+      // 形状盖章生成独立的贴纸层，不写进主体网格；
+      // 拖拽时不做连续盖章，抬手后按点击位置生成一层。
       return;
     }
 
@@ -3222,7 +3392,7 @@ export default function Home() {
     return sortColorsByHue(selectedColors);
   }, [customPaletteSelections, selectedColorSystem]);
 
-  const shareBundle = useMemo(() => serializeGrid(mappedPixelData), [mappedPixelData]);
+  const shareBundle = useMemo(() => serializeGrid(compositeGrid), [compositeGrid]);
 
   // 拼豆施工：按颜色统计进度，当前该摆的颜色由「引导模式」决定（最近 / 大块 / 边缘优先）
   const beadStats = useMemo(
@@ -3679,7 +3849,7 @@ export default function Home() {
                       <canvas ref={originalCanvasRef} className="hidden"></canvas>
                       <PixelatedPreviewCanvas
                         canvasRef={pixelatedCanvasRef}
-                        mappedPixelData={mappedPixelData}
+                        mappedPixelData={compositeGrid}
                         gridDimensions={gridDimensions}
                         isManualColoringMode={isManualColoringMode}
                         onInteraction={handleCanvasInteraction}
@@ -3883,6 +4053,9 @@ export default function Home() {
                     onUndo={handleUndoEdit}
                     canRedo={redoStack.length > 0}
                     onRedo={handleRedoEdit}
+                    disabledTools={
+                      stickerLayerSelected ? STICKER_SELECTED_BLOCKED_TOOLS : []
+                    }
                   />
                 </div>
               )}
@@ -4003,6 +4176,16 @@ export default function Home() {
                 onRemoveReference={handleRemoveReference}
                 onMoveReference={handleMoveReference}
                 onReferenceOpacityChange={(id, opacity) => updateReferenceLayer(id, { opacity })}
+                stickerLayers={stickerLayers}
+                selectedStickerId={selectedStickerId}
+                onSelectSticker={setSelectedStickerId}
+                onToggleStickerVisible={handleToggleStickerVisible}
+                onToggleStickerLocked={handleToggleStickerLocked}
+                onDuplicateSticker={handleDuplicateSticker}
+                onRemoveSticker={handleRemoveSticker}
+                onMoveSticker={handleMoveSticker}
+                onStickerOpacityChange={handleStickerOpacityChange}
+                onStickerShapeChange={handleStickerShapeChange}
               />
               </div>
 
@@ -4449,7 +4632,7 @@ export default function Home() {
         onOptionsChange={setDownloadOptions}
         onDownload={handleDownloadRequest}
         shareCode={shareCode}
-        patternData={mappedPixelData}
+        patternData={compositeGrid}
         patternDims={gridDimensions}
         watermark={watermarkConfig}
         onWatermarkChange={setWatermarkConfig}

@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useRef } from 'react';
+import { STICKER_SHAPES, STICKER_STYLES, type StickerShape, type StickerStyle } from '../../utils/gridShapes';
+import type { StickerLayer } from '../../utils/layers';
 
 export interface ReferenceLayer {
   id: string;
@@ -26,6 +28,21 @@ interface LayersCardProps {
   /** 图层上移 / 下移 */
   onMoveReference: (id: string, direction: 'up' | 'down') => void;
   onReferenceOpacityChange: (id: string, opacity: number) => void;
+  /** 贴纸层（形状盖章生成，可显隐 / 锁定 / 复制 / 上下移 / 删除） */
+  stickerLayers: StickerLayer[];
+  selectedStickerId: string | null;
+  onSelectSticker: (id: string | null) => void;
+  onToggleStickerVisible: (id: string) => void;
+  onToggleStickerLocked: (id: string) => void;
+  onDuplicateSticker: (id: string) => void;
+  onRemoveSticker: (id: string) => void;
+  onMoveSticker: (id: string, direction: 'up' | 'down') => void;
+  onStickerOpacityChange: (id: string, opacity: number) => void;
+  /** 贴纸设置区：改形状 / 风格 / 大小 / 颜色 */
+  onStickerShapeChange: (
+    id: string,
+    patch: Partial<Pick<StickerLayer, 'shape' | 'style' | 'size' | 'color' | 'key'>>
+  ) => void;
 }
 
 function IconButton({
@@ -123,15 +140,26 @@ export default function LayersCard({
   onRemoveReference,
   onMoveReference,
   onReferenceOpacityChange,
+  stickerLayers,
+  selectedStickerId,
+  onSelectSticker,
+  onToggleStickerVisible,
+  onToggleStickerLocked,
+  onDuplicateSticker,
+  onRemoveSticker,
+  onMoveSticker,
+  onStickerOpacityChange,
+  onStickerShapeChange,
 }: LayersCardProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const selectedSticker = stickerLayers.find((l) => l.id === selectedStickerId) || null;
 
   return (
     <section className="w-full rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100">图层</h2>
         <span className="text-[11px] text-gray-400 dark:text-gray-500">
-          {1 + referenceLayers.length} 层
+          {1 + stickerLayers.length + referenceLayers.length} 层
         </span>
       </div>
 
@@ -151,6 +179,161 @@ export default function LayersCard({
           <LockIcon open={!mainLocked} />
         </IconButton>
       </div>
+
+      {/* 贴纸图层（形状盖章生成，可整体管理） */}
+      {stickerLayers.length > 0 && (
+        <div className="mt-2 space-y-2">
+          {stickerLayers.map((layer, index) => {
+            const shapeMeta = STICKER_SHAPES.find((s) => s.key === layer.shape);
+            const selected = layer.id === selectedStickerId;
+            return (
+              <div
+                key={layer.id}
+                className={`rounded-lg border px-2 py-2 dark:border-gray-600 ${
+                  selected ? 'border-blue-400 bg-blue-50/50 dark:bg-blue-900/20' : 'border-gray-200'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSelectSticker(selected ? null : layer.id)}
+                    title="选中后可编辑形状"
+                    className="grid h-7 w-7 flex-shrink-0 place-items-center rounded border border-gray-200 bg-white text-sm leading-none text-gray-600 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+                  >
+                    {shapeMeta?.icon ?? '◆'}
+                  </button>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs text-gray-800 dark:text-gray-100">{layer.name}</span>
+                    <span className="block text-[10px] text-gray-400 dark:text-gray-500">
+                      贴纸 · {shapeMeta?.label ?? layer.shape} · {layer.cells.length} 格
+                    </span>
+                  </span>
+                  <IconButton
+                    label={layer.visible ? '隐藏贴纸' : '显示贴纸'}
+                    onClick={() => onToggleStickerVisible(layer.id)}
+                    active={!layer.visible}
+                  >
+                    <EyeIcon off={!layer.visible} />
+                  </IconButton>
+                  <IconButton
+                    label={layer.locked ? '解锁贴纸' : '锁定贴纸'}
+                    onClick={() => onToggleStickerLocked(layer.id)}
+                    active={layer.locked}
+                  >
+                    <LockIcon open={!layer.locked} />
+                  </IconButton>
+                  <IconButton label="复制贴纸" onClick={() => onDuplicateSticker(layer.id)}>
+                    <CopyIcon />
+                  </IconButton>
+                  <IconButton
+                    label="上移贴纸"
+                    onClick={() => onMoveSticker(layer.id, 'up')}
+                    disabled={index === stickerLayers.length - 1}
+                  >
+                    <ArrowUpIcon />
+                  </IconButton>
+                  <IconButton
+                    label="下移贴纸"
+                    onClick={() => onMoveSticker(layer.id, 'down')}
+                    disabled={index === 0}
+                  >
+                    <ArrowDownIcon />
+                  </IconButton>
+                  <IconButton
+                    label="删除贴纸"
+                    onClick={() => onRemoveSticker(layer.id)}
+                    disabled={layer.locked}
+                  >
+                    <TrashIcon />
+                  </IconButton>
+                </div>
+                <div className="mt-1.5 flex items-center gap-2 pl-9">
+                  <span className="text-[10px] text-gray-400 dark:text-gray-500">透明度</span>
+                  <input
+                    type="range"
+                    min="0.1"
+                    max="1"
+                    step="0.05"
+                    value={layer.opacity}
+                    onChange={(event) => onStickerOpacityChange(layer.id, Number(event.target.value))}
+                    className="h-1 flex-1 cursor-pointer appearance-none rounded bg-gray-200 dark:bg-gray-600"
+                    aria-label="贴纸透明度"
+                  />
+                  <span className="w-8 text-right text-[10px] tabular-nums text-gray-400 dark:text-gray-500">
+                    {Math.round(layer.opacity * 100)}%
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 贴纸设置区：选中某个贴纸后可改形状 / 风格 / 大小 / 颜色 */}
+      {selectedSticker && (
+        <div className="mt-2 space-y-2 rounded-lg border border-blue-200 bg-blue-50/60 p-2 dark:border-blue-800 dark:bg-blue-900/20">
+          <p className="text-[10px] font-medium text-gray-600 dark:text-gray-300">贴纸设置</p>
+          <div className="grid grid-cols-4 gap-1">
+            {STICKER_SHAPES.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => onStickerShapeChange(selectedSticker.id, { shape: s.key as StickerShape })}
+                className={`rounded border py-1 text-center text-xs transition-colors ${
+                  selectedSticker.shape === s.key
+                    ? 'border-blue-500 bg-white text-blue-600 dark:bg-gray-800 dark:text-blue-300'
+                    : 'border-gray-200 bg-white/70 text-gray-500 dark:border-gray-600 dark:text-gray-300'
+                }`}
+              >
+                <span className="block text-sm leading-none">{s.icon}</span>
+                <span className="mt-0.5 block text-[9px]">{s.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            {STICKER_STYLES.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => onStickerShapeChange(selectedSticker.id, { style: s.key as StickerStyle })}
+                className={`h-7 rounded border text-[10px] transition-colors ${
+                  selectedSticker.style === s.key
+                    ? 'border-blue-500 bg-white text-blue-600 dark:bg-gray-800 dark:text-blue-300'
+                    : 'border-gray-200 bg-white/70 text-gray-500 dark:border-gray-600 dark:text-gray-300'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-gray-500 dark:text-gray-400">大小</span>
+            <input
+              type="range"
+              min="5"
+              max="31"
+              step="2"
+              value={selectedSticker.size}
+              onChange={(event) =>
+                onStickerShapeChange(selectedSticker.id, { size: Number(event.target.value) })
+              }
+              className="h-1 flex-1 cursor-pointer appearance-none rounded bg-gray-200 dark:bg-gray-600"
+              aria-label="贴纸大小"
+            />
+            <span className="w-8 text-right text-[10px] tabular-nums text-gray-500 dark:text-gray-400">
+              {selectedSticker.size}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-gray-500 dark:text-gray-400">颜色</span>
+            <span
+              className="inline-block h-4 w-4 rounded border border-gray-300 dark:border-gray-500"
+              style={{ backgroundColor: selectedSticker.color }}
+            />
+            <span className="text-[10px] text-gray-500 dark:text-gray-400">{selectedSticker.key}</span>
+          </div>
+        </div>
+      )}
 
       {/* 参考图层 */}
       <div className="mt-2 space-y-2">

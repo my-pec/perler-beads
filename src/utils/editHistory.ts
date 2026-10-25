@@ -12,6 +12,7 @@
  *  - excluded 是色板排除集快照：颜色排除这类「同时改了色板」的操作要一起还原。
  */
 import type { MappedPixel } from './pixelation';
+import type { LayerList } from './layers';
 
 export interface CellChange {
   i: number;
@@ -33,6 +34,9 @@ export interface EditEntry {
   /** 色板排除集快照（hex 列表） */
   beforeExcluded?: string[];
   afterExcluded?: string[];
+  /** 贴纸层快照：形状盖章这类只动图层、不动网格的操作靠它撤销 */
+  beforeLayers?: LayerList;
+  afterLayers?: LayerList;
 }
 
 /** 每栈最多 100 条（与对标产品一致） */

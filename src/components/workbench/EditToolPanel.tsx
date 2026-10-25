@@ -15,8 +15,16 @@ export type EditTool =
   | 'shape'
   | 'pan';
 
-export const EDIT_TOOLS: { key: EditTool; label: string; hint: string; shortcut: string }[] = [
-  { key: 'brush', label: '画笔', hint: '按住拖动即可连续上色；笔刷越大盖得越宽。', shortcut: 'B' },
+/** 选中贴纸层时要停用的网格编辑类工具（贴纸是独立层，只能整体管理） */
+export const STICKER_SELECTED_BLOCKED_TOOLS: EditTool[] = [
+  'brush',
+  'eraser',
+  'fill',
+  'line',
+  'rect',
+];
+
+export const EDIT_TOOLS: { key: EditTool; label: string; hint: string; shortcut: string }[] = [  { key: 'brush', label: '画笔', hint: '按住拖动即可连续上色；笔刷越大盖得越宽。', shortcut: 'B' },
   { key: 'eraser', label: '橡皮', hint: '把格子擦成透明（不摆豆子）。', shortcut: 'E' },
   { key: 'picker', label: '取色', hint: '在画布上点击拾取颜色，拾到的颜色会成为当前色。', shortcut: 'I' },
   { key: 'fill', label: '填充', hint: '在画布上点击，用当前色替换该处连通的同色区域。', shortcut: 'F' },
@@ -66,6 +74,8 @@ interface EditToolPanelProps {
   onUndo: () => void;
   canRedo: boolean;
   onRedo: () => void;
+  /** 选中了贴纸层时要停用的工具 */
+  disabledTools?: EditTool[];
 }
 
 const toolButtonClass = (active: boolean) =>
@@ -107,6 +117,7 @@ export default function EditToolPanel({
   onUndo,
   canRedo,
   onRedo,
+  disabledTools = [],
 }: EditToolPanelProps) {
   const active = EDIT_TOOLS.find((t) => t.key === tool);
   const showShapeOptions = tool === 'line' || tool === 'rect';
@@ -139,19 +150,34 @@ export default function EditToolPanel({
 
       {/* 工具网格 */}
       <div className="grid grid-cols-4 gap-1.5">
-        {EDIT_TOOLS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => onToolChange(t.key)}
-            title={`${t.label}（${t.shortcut}）`}
-            className={toolButtonClass(tool === t.key)}
-          >
-            {t.label}
-            <span className="ml-0.5 text-[9px] align-super opacity-60">{t.shortcut}</span>
-          </button>
-        ))}
+        {EDIT_TOOLS.map((t) => {
+          const disabled = disabledTools.includes(t.key);
+          return (
+            <button
+              key={t.key}
+              type="button"
+              disabled={disabled}
+              onClick={() => onToolChange(t.key)}
+              title={
+                disabled
+                  ? `${t.label}（选中贴纸层时不可用）`
+                  : `${t.label}（${t.shortcut}）`
+              }
+              className={`${toolButtonClass(tool === t.key)} ${
+                disabled ? 'cursor-not-allowed opacity-40' : ''
+              }`}
+            >
+              {t.label}
+              <span className="ml-0.5 text-[9px] align-super opacity-60">{t.shortcut}</span>
+            </button>
+          );
+        })}
       </div>
+      {disabledTools.length > 0 && (
+        <p className="mt-1.5 text-[10px] leading-relaxed text-amber-600 dark:text-amber-400">
+          已选中贴纸层：贴纸是独立图层，画笔 / 填充 / 直线 / 矩形暂时不可用。
+        </p>
+      )}
 
       {/* 笔刷大小 */}
       {(tool === 'brush' || tool === 'eraser' || showShapeOptions) && (
