@@ -473,7 +473,7 @@ export default function FocusMode() {
   return (
     <div className="h-screen flex flex-col bg-gray-50">
       {/* 顶部导航栏 */}
-      <header className="h-15 bg-white shadow-sm border-b border-gray-200 px-4 py-3 flex items-center justify-between">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4">
         <button 
           onClick={() => window.history.back()}
           className="flex items-center text-gray-600 hover:text-gray-800"
@@ -483,9 +483,10 @@ export default function FocusMode() {
           </svg>
           返回
         </button>
-        <h1 className="text-lg font-medium text-gray-800 dark:text-gray-100">专心拼豆</h1>
+        <h1 className="text-lg font-medium text-gray-800">专心拼豆</h1>
         <button 
           onClick={() => setFocusState(prev => ({ ...prev, showSettingsPanel: true }))}
+          aria-label="设置"
           className="text-gray-600 hover:text-gray-800"
         >
           <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">

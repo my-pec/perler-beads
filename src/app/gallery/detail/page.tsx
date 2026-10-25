@@ -62,7 +62,7 @@ export default function GalleryDetailPage() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white px-4 py-5 text-gray-900 dark:from-gray-900 dark:to-gray-950 dark:text-gray-100 sm:px-6">
       <div className="mx-auto w-full max-w-4xl">
-        <header className="flex flex-wrap items-center gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
+        <header className="flex flex-wrap items-center gap-2 border-b border-gray-200 pb-3 dark:border-gray-800 sm:gap-3 sm:pb-4">
           <Link href="/" className="flex items-center gap-2" aria-label={brand.name}>
             <span className="grid grid-cols-2 gap-[3px]">
               <span className="h-2 w-2 rounded-full bg-pink-400" />
@@ -81,9 +81,10 @@ export default function GalleryDetailPage() {
             >
               返回画廊
             </Link>
+            {/* 移动端主操作是下方「导入到画布」，这里不再挤第二个返回按钮 */}
             <Link
               href="/"
-              className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-gray-700 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+              className="hidden rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-gray-700 sm:inline-flex dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
             >
               返回编辑器
             </Link>
@@ -103,8 +104,8 @@ export default function GalleryDetailPage() {
           </div>
         ) : work ? (
           <>
-            <div className="mt-6 grid gap-5 sm:grid-cols-[1fr_260px]">
-              <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+            <div className="mt-4 grid gap-4 sm:mt-6 sm:grid-cols-[1fr_260px] sm:gap-5">
+              <div className="flex min-h-[220px] items-center justify-center rounded-2xl border border-gray-200 bg-white p-3 shadow-sm sm:min-h-[320px] sm:p-4 dark:border-gray-800 dark:bg-gray-900">
                 <ProjectPreview preview={work.preview} className="h-full w-full object-contain" />
               </div>
 
@@ -119,6 +120,14 @@ export default function GalleryDetailPage() {
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">作者：{work.author}</p>
                   )}
                 </div>
+
+                {/* 主操作紧跟作品信息，移动端不用先划过分享码才看到 */}
+                <Link
+                  href={work.shareCode ? `/?code=${encodeURIComponent(work.shareCode)}` : '/'}
+                  className="block w-full rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 px-4 py-3 text-center text-sm font-medium text-white shadow transition hover:shadow-lg"
+                >
+                  导入到画布
+                </Link>
 
                 {work.shareCode && (
                   <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
@@ -137,13 +146,6 @@ export default function GalleryDetailPage() {
                     </div>
                   </div>
                 )}
-
-                <Link
-                  href={work.shareCode ? `/?code=${encodeURIComponent(work.shareCode)}` : '/'}
-                  className="block w-full rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 px-4 py-2.5 text-center text-sm font-medium text-white shadow transition hover:shadow-lg"
-                >
-                  导入到画布
-                </Link>
 
                 <p className="text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
                   导入后这张图纸会直接进到画布，可以继续改颜色、换图层、导出施工图。

@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useEffect, useCallback, useMemo, useState } from 'react';
 import { MappedPixel } from '../utils/pixelation';
 
 interface FocusCanvasProps {
@@ -40,8 +40,31 @@ const FocusCanvas: React.FC<FocusCanvasProps> = ({
   const [lastPanPoint, setLastPanPoint] = useState<{ x: number; y: number } | null>(null);
   const [lastPinchDistance, setLastPinchDistance] = useState<number | null>(null);
 
+  // 容器实际尺寸：手机竖屏要靠它做「宽度适配」，否则初始画布比屏幕宽、左右被裁掉
+  const [containerSize, setContainerSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => setContainerSize({ w: el.clientWidth, h: el.clientHeight });
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // 计算格子大小
-  const cellSize = Math.max(15, Math.min(40, 300 / Math.max(gridDimensions.N, gridDimensions.M)));
+  // 桌面沿用原逻辑（固定基准 300/max，下限 15px）；窄屏改为「能整张塞进容器」，下限 8px
+  const cellSize = useMemo(() => {
+    const desktop = Math.max(15, Math.min(40, 300 / Math.max(gridDimensions.N, gridDimensions.M)));
+    const { w, h } = containerSize;
+    if (w > 0 && w < 640) {
+      const fitW = Math.floor((w - 8) / gridDimensions.N);
+      const fitH = h > 0 ? Math.floor((h - 8) / gridDimensions.M) : fitW;
+      return Math.max(8, Math.min(40, Math.min(fitW, fitH)));
+    }
+    return desktop;
+  }, [containerSize, gridDimensions]);
 
   // 渲染画布
   const renderCanvas = useCallback(() => {

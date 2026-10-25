@@ -76,7 +76,7 @@ export default function GalleryPage() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white px-4 py-5 text-gray-900 dark:from-gray-900 dark:to-gray-950 dark:text-gray-100 sm:px-6">
       <div className="mx-auto w-full max-w-6xl">
-        <header className="flex flex-wrap items-center gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
+        <header className="flex flex-wrap items-center gap-2 border-b border-gray-200 pb-3 dark:border-gray-800 sm:gap-3 sm:pb-4">
           <Link href="/" className="flex items-center gap-2" aria-label={brand.name}>
             <span className="grid grid-cols-2 gap-[3px]">
               <span className="h-2 w-2 rounded-full bg-pink-400" />
@@ -88,13 +88,22 @@ export default function GalleryPage() {
           </Link>
           <span className="text-xs text-gray-400 dark:text-gray-500">社区画廊</span>
 
-          <nav className="ml-auto flex items-center gap-1 rounded-full bg-gray-100 p-0.5 dark:bg-gray-800">
+          {/* 移动端把「用分享码导入」提到顶栏右侧，省掉正文里单独一行 */}
+          <Link
+            href="/?share=1"
+            className="ml-auto text-xs text-pink-600 hover:underline sm:ml-0 dark:text-pink-400"
+          >
+            用分享码导入
+          </Link>
+
+          {/* 筛选：移动端独占一行、三个按钮均分（触控目标更大）；桌面回到右上角 pill */}
+          <nav className="order-last flex w-full items-center gap-1 rounded-full bg-gray-100 p-1 dark:bg-gray-800 sm:order-none sm:ml-auto sm:w-auto sm:p-0.5">
             {FILTERS.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setFilter(item.key)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                className={`flex-1 rounded-full px-3 py-2 text-xs font-medium transition sm:flex-none sm:py-1.5 ${
                   filter === item.key
                     ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
                     : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'
@@ -105,31 +114,24 @@ export default function GalleryPage() {
             ))}
           </nav>
 
+          {/* 移动端 logo 本身就是回首页入口，这个按钮只留给桌面 */}
           <Link
             href="/"
-            className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-gray-700 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+            className="hidden rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-gray-700 sm:inline-flex dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
           >
             返回编辑器
           </Link>
         </header>
 
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h1 className="sr-only">社区画廊</h1>
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              公开作品可以直接导入画布；私密作品只有拿到分享码的人能打开。
-            </p>
-          </div>
-          <Link
-            href="/?share=1"
-            className="text-xs text-pink-600 hover:underline dark:text-pink-400"
-          >
-            用分享码导入
-          </Link>
+        <div className="mt-3 sm:mt-4">
+          <h1 className="sr-only">社区画廊</h1>
+          <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+            公开作品可以直接导入画布；私密作品只有拿到分享码的人能打开。
+          </p>
         </div>
 
         {needLogin ? (
-          <div className="mt-10 rounded-2xl border border-dashed border-gray-200 py-16 text-center dark:border-gray-700">
+          <div className="mt-8 rounded-2xl border border-dashed border-gray-200 py-12 text-center dark:border-gray-700 sm:mt-10 sm:py-16">
             <p className="text-sm text-gray-600 dark:text-gray-300">登录后才能查看自己的私密分享</p>
             <Link
               href="/?account=1"
@@ -141,7 +143,7 @@ export default function GalleryPage() {
         ) : loading ? (
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="h-56 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800" />
+              <div key={i} className="h-44 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800 sm:h-56" />
             ))}
           </div>
         ) : error ? (
@@ -149,7 +151,7 @@ export default function GalleryPage() {
             {error}
           </div>
         ) : items.length === 0 ? (
-          <div className="mt-10 rounded-2xl border border-dashed border-gray-200 py-16 text-center dark:border-gray-700">
+          <div className="mt-8 rounded-2xl border border-dashed border-gray-200 py-12 text-center dark:border-gray-700 sm:mt-10 sm:py-16">
             <p className="text-sm text-gray-600 dark:text-gray-300">
               {filter === 'private' ? '还没有私密分享的作品' : '画廊还是空的，来做第一个分享的人'}
             </p>
@@ -169,7 +171,7 @@ export default function GalleryPage() {
                   href={`/gallery/detail?id=${encodeURIComponent(item.id)}`}
                   className="group block overflow-hidden rounded-xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:border-pink-200 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900/60 dark:hover:border-pink-500/40"
                 >
-                  <div className="flex h-40 items-center justify-center bg-gray-50 p-2 dark:bg-gray-900">
+                  <div className="flex h-32 items-center justify-center bg-gray-50 p-2 dark:bg-gray-900 sm:h-40">
                     <ProjectPreview preview={item.preview} className="h-full w-full object-contain" />
                   </div>
                   <div className="px-3 py-2.5">
