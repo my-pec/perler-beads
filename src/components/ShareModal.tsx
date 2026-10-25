@@ -21,13 +21,21 @@ interface Props {
   account: AccountState;
   projectId: string | null;
   onNeedLogin: () => void;
-  onPublished: (result: { projectId: string; shareCode: string; isPublic: boolean }) => void;
+  onPublished: (result: {
+    projectId: string;
+    shareCode: string;
+    fullShareCode: string;
+    isPublic: boolean;
+    passwordRequired: boolean;
+  }) => void;
 }
 
 interface PublishResult {
   projectId: string;
   shareCode: string;
+  fullShareCode: string;
   isPublic: boolean;
+  passwordRequired: boolean;
 }
 
 export default function ShareModal({
@@ -43,6 +51,7 @@ export default function ShareModal({
 }: Props) {
   const [name, setName] = useState(defaultName);
   const [isPublic, setIsPublic] = useState(true);
+  const [lock, setLock] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PublishResult | null>(null);
@@ -52,6 +61,7 @@ export default function ShareModal({
     if (!isOpen) return;
     setName(defaultName);
     setIsPublic(true);
+    setLock(false);
     setBusy(false);
     setError(null);
     setResult(null);
@@ -108,8 +118,14 @@ export default function ShareModal({
         id = created.project.id;
       }
 
-      const published = await publishProject(id, isPublic);
-      const next = { projectId: id, shareCode: published.shareCode, isPublic: published.isPublic };
+      const published = await publishProject(id, isPublic, lock);
+      const next = {
+        projectId: id,
+        shareCode: published.shareCode,
+        fullShareCode: published.fullShareCode || published.shareCode,
+        isPublic: published.isPublic,
+        passwordRequired: !!published.passwordRequired,
+      };
       setResult(next);
       onPublished(next);
     } catch (e) {
@@ -123,7 +139,7 @@ export default function ShareModal({
     }
   };
 
-  const shareLink = result ? `${brand.siteUrl}/?code=${result.shareCode}` : '';
+  const shareLink = result ? `${brand.siteUrl}/?code=${result.fullShareCode}` : '';
 
   return (
     <div
@@ -200,10 +216,23 @@ export default function ShareModal({
                     <span className="mt-0.5 block text-[11px] opacity-70">只有拿到码的人能导入</span>
                   </button>
                 </div>
+
+                {!isPublic && (
+                  <label className="mt-2 flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={lock}
+                      onChange={(e) => setLock(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-pink-500"
+                    />
+                    需要密码才能导入（完整分享码 = 基础码 + 密码段）
+                  </label>
+                )}
               </div>
 
               <p className="rounded-lg bg-gray-50 px-3 py-2 text-[11px] leading-relaxed text-gray-500 dark:bg-gray-900/50 dark:text-gray-400">
                 任何人都能用分享码把作品导入到画布；公开作品也会出现在画廊列表里。
+                私密作品可以选择再加一道密码，只有拿到完整分享码的人才能导入。
               </p>
 
               {error && (
@@ -238,19 +267,26 @@ export default function ShareModal({
               </div>
 
               <div>
-                <p className="mb-1.5 text-xs text-gray-500 dark:text-gray-400">分享码</p>
+                <p className="mb-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  {result.passwordRequired ? '完整分享码（含密码）' : '分享码'}
+                </p>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-center text-lg font-semibold tracking-[0.25em] text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">
-                    {result.shareCode}
+                    {result.passwordRequired ? result.fullShareCode : result.shareCode}
                   </code>
                   <button
                     type="button"
-                    onClick={() => copy(result.shareCode)}
+                    onClick={() => copy(result.passwordRequired ? result.fullShareCode : result.shareCode)}
                     className="h-10 rounded-lg bg-gray-900 px-4 text-xs font-medium text-white transition hover:bg-gray-700 dark:bg-white dark:text-gray-900"
                   >
                     {copied ? '已复制' : '复制'}
                   </button>
                 </div>
+                {result.passwordRequired && (
+                  <p className="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                    基础码 {result.shareCode} 单独使用无法导入，密码段由服务端保管，别单独外传。
+                  </p>
+                )}
               </div>
 
               <div>

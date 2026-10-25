@@ -5,6 +5,7 @@
 import { Hono } from 'hono';
 import { requireAuth } from '../lib/guard';
 import { getUserPlan, planLimits } from '../lib/user';
+import { deriveSharePassword, joinShareCode } from '../lib/shareCode';
 import { fail, newId, now } from '../lib/util';
 import { AppVars, Env } from '../types';
 
@@ -47,6 +48,14 @@ const SHARE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 function generateShareCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
   return Array.from(bytes, (b) => SHARE_ALPHABET[b % SHARE_ALPHABET.length]).join('');
+}
+
+/** 完整分享码（基础码 + 口令段）由共享工具生成，私密口令的派生规则集中在一处 */
+async function buildFullShareCode(code: string, locked: boolean, secret?: string): Promise<string> {
+  if (!locked) return code;
+  if (!secret) return code;
+  const password = await deriveSharePassword(code, secret);
+  return joinShareCode(code, password);
 }
 
 /**
@@ -340,6 +349,8 @@ projectRoutes.patch('/:id', async (c) => {
 
 interface ShareProjectBody {
   isPublic?: boolean;
+  /** 私密作品是否要求口令（只有带口令段的完整码能导入） */
+  lock?: boolean;
 }
 
 /**
@@ -360,6 +371,8 @@ projectRoutes.post('/:id/share', async (c) => {
 
   const body = (await c.req.json().catch(() => ({}))) as ShareProjectBody;
   const isPublic = body.isPublic === true;
+  // 公开作品不需要口令；私密作品按请求决定是否加口令
+  const locked = !isPublic && body.lock === true;
 
   let code = row.share_code;
   if (!code) {
@@ -375,12 +388,20 @@ projectRoutes.post('/:id/share', async (c) => {
 
   const ts = now();
   await c.env.DB.prepare(
-    `UPDATE projects SET share_code = ?1, is_public = ?2, published_at = ?3 WHERE id = ?4 AND user_id = ?5`
+    `UPDATE projects SET share_code = ?1, is_public = ?2, published_at = ?3, share_locked = ?4
+     WHERE id = ?5 AND user_id = ?6`
   )
-    .bind(code, isPublic ? 1 : 0, ts, id, userId)
+    .bind(code, isPublic ? 1 : 0, ts, locked ? 1 : 0, id, userId)
     .run();
 
-  return c.json({ shareCode: code, isPublic, publishedAt: ts });
+  const fullShareCode = await buildFullShareCode(code, locked, c.env.JWT_SECRET);
+  return c.json({
+    shareCode: code,
+    fullShareCode,
+    isPublic,
+    publishedAt: ts,
+    passwordRequired: locked,
+  });
 });
 
 /** 取消发布：保留分享码，但不再出现在公开画廊 */

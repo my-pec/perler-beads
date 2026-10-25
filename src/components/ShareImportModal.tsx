@@ -55,8 +55,9 @@ export default function ShareImportModal({ isOpen, onClose, onImported }: Props)
 
   const handleImport = async () => {
     const normalized = extractCode(code);
-    if (!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/.test(normalized)) {
-      setError('分享码应为 8 位字母或数字（不含 0/O/1/I）');
+    // 私密作品用「基础码-密码段」的完整码
+    if (!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}(-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6})?$/.test(normalized)) {
+      setError('分享码应为 8 位字母或数字（私密作品请输入完整分享码）');
       return;
     }
     setBusy(true);
@@ -116,7 +117,7 @@ export default function ShareImportModal({ isOpen, onClose, onImported }: Props)
 
         <div className="space-y-4 px-5 py-4">
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            输入别人分享的 8 位码，或直接粘贴分享链接。
+            输入别人分享的 8 位码，或直接粘贴分享链接；私密作品请输入带密码段的完整码。
           </p>
           <input
             autoFocus
@@ -125,7 +126,7 @@ export default function ShareImportModal({ isOpen, onClose, onImported }: Props)
             onKeyDown={(e) => {
               if (e.key === 'Enter') void handleImport();
             }}
-            placeholder="例如 7K3M9Q2A"
+            placeholder="例如 7K3M9Q2A / 7K3M9Q2A-AB3XYZ"
             maxLength={200}
             className="h-11 w-full rounded-lg border border-gray-200 px-3 text-center text-lg font-semibold tracking-[0.2em] text-gray-900 outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
           />

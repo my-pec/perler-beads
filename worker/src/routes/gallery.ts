@@ -8,6 +8,7 @@
  */
 import { Hono, type Context } from 'hono';
 import { verifyJwt } from '../lib/auth';
+import { deriveSharePassword, parseShareInput, SHARE_CODE_RE } from '../lib/shareCode';
 import { fail } from '../lib/util';
 import { AppVars, Env } from '../types';
 
@@ -29,10 +30,13 @@ interface GalleryRow {
 interface SharedRow extends GalleryRow {
   kind: string;
   data: string | null;
+  user_id: string;
+  is_hidden: number;
+  share_locked: number;
 }
 
 const SHARE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-const SHARE_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/;
+const SHARE_RE = SHARE_CODE_RE;
 
 /** 可选登录：带了合法 token 就返回 userId，否则返回 null（不报错） */
 async function optionalUserId(c: Context<Bindings>): Promise<string | null> {
@@ -110,7 +114,7 @@ galleryRoutes.get('/', async (c) => {
     rows = await c.env.DB.prepare(
       `SELECT id, name, grid_size, palette, preview, share_code, is_public, published_at, created_at, updated_at
        FROM projects
-       WHERE is_public = 1 AND published_at IS NOT NULL AND published_at < ?1
+       WHERE is_public = 1 AND is_hidden = 0 AND published_at IS NOT NULL AND published_at < ?1
        ORDER BY published_at DESC
        LIMIT ?2`
     )
@@ -129,19 +133,40 @@ galleryRoutes.get('/', async (c) => {
 export const shareRoutes = new Hono<Bindings>();
 
 shareRoutes.get('/:code', async (c) => {
-  const code = (c.req.param('code') || '').toUpperCase();
+  // 允许「基础码」与「基础码-口令段」两种形式
+  const { code, password } = parseShareInput(c.req.param('code') || '');
   if (!SHARE_RE.test(code)) {
     return fail(c, 400, 'invalid_share_code', '分享码应为 8 位字母或数字');
   }
 
   const row = await c.env.DB.prepare(
-    `SELECT id, name, kind, grid_size, palette, data, preview, share_code, is_public, published_at, created_at, updated_at
+    `SELECT id, user_id, name, kind, grid_size, palette, data, preview, share_code, is_public, is_hidden, share_locked, published_at, created_at, updated_at
      FROM projects WHERE share_code = ?1`
   )
     .bind(code)
     .first<SharedRow>();
 
   if (!row || !row.data) return fail(c, 404, 'share_not_found', '分享码不存在或已失效');
+
+  const requesterId = await optionalUserId(c);
+
+  // 被管理后台隐藏的作品：作者本人仍可取回，其他人拿码也取不到
+  if (row.is_hidden === 1 && requesterId !== row.user_id) {
+    return fail(c, 404, 'share_not_found', '分享码不存在或已失效');
+  }
+
+  // 私密作品的口令校验：口令段由服务端密钥派生，不落库
+  if (row.share_locked === 1 && requesterId !== row.user_id) {
+    if (!password) {
+      return fail(c, 403, 'password_required', '此作品为私密作品，需要密码才能导入');
+    }
+    const expected = c.env.JWT_SECRET
+      ? await deriveSharePassword(row.share_code ?? code, c.env.JWT_SECRET)
+      : '';
+    if (!expected || password !== expected) {
+      return fail(c, 403, 'bad_password', '密码错误，请向作者确认');
+    }
+  }
 
   let data: unknown = null;
   try {

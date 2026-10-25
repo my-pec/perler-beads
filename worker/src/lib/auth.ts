@@ -99,6 +99,8 @@ export interface JwtPayload {
   email: string;
   iat: number;
   exp: number;
+  /** 权限域：普通用户为空；管理后台为 'admin' */
+  scope?: string;
 }
 
 async function hmacKey(secret: string): Promise<CryptoKey> {

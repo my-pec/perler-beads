@@ -16,6 +16,7 @@ import { galleryRoutes, shareRoutes } from './routes/gallery';
 import { billingRoutes } from './routes/billing';
 import { webhookRoutes } from './routes/webhooks';
 import { healthRoutes } from './routes/health';
+import { adminRoutes } from './routes/admin';
 import { AppVars, Env } from './types';
 
 const app = new Hono<{ Bindings: Env; Variables: AppVars }>();
@@ -48,6 +49,7 @@ app.route('/api/gallery', galleryRoutes);
 app.route('/api/share', shareRoutes);
 app.route('/api/billing', billingRoutes);
 app.route('/api/webhook', webhookRoutes);
+app.route('/api/admin', adminRoutes);
 
 app.notFound((c) => c.json({ error: 'not_found', path: c.req.path }, 404));
 

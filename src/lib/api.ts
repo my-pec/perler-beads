@@ -148,17 +148,21 @@ interface RequestOptions {
   body?: unknown;
   /** 覆盖默认的登录态 */
   auth?: boolean;
+  /** 指定要用的 token（管理后台用独立的 token，不占用用户登录态） */
+  token?: string;
   signal?: AbortSignal;
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, auth = true, signal } = options;
+  const { method = 'GET', body, auth = true, token, signal } = options;
   const headers: Record<string, string> = {};
 
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (auth) {
-    const token = getToken();
+  if (token !== undefined) {
     if (token) headers['Authorization'] = `Bearer ${token}`;
+  } else if (auth) {
+    const userToken = getToken();
+    if (userToken) headers['Authorization'] = `Bearer ${userToken}`;
   }
 
   let res: Response;
@@ -193,7 +197,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     const payload = (data ?? {}) as { error?: string; message?: string };
     const code = payload.error || 'http_error';
     const message = payload.message || payload.error || `请求失败（${res.status}）`;
-    if (res.status === 401) clearToken(); // 登录态过期，直接清掉
+    // 401 时清掉对应的登录态：用户态清用户 token，管理态清管理 token
+    if (res.status === 401) {
+      if (token !== undefined) clearAdminToken();
+      else clearToken();
+    }
     throw new ApiError(message, res.status, code);
   }
 
@@ -275,12 +283,18 @@ export function deleteProject(id: string) {
   return request<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' });
 }
 
-/** 发布/取消发布到画廊；首次调用会生成分享码，之后重复调用不换码 */
-export function publishProject(id: string, isPublic: boolean) {
-  return request<{ shareCode: string; isPublic: boolean; publishedAt: number }>(
-    `/api/projects/${id}/share`,
-    { method: 'POST', body: { isPublic } }
-  );
+/**
+ * 发布/取消发布到画廊；首次调用会生成分享码，之后重复调用不换码。
+ * 私密作品传 lock=true 时会返回带口令段的完整分享码（fullShareCode）。
+ */
+export function publishProject(id: string, isPublic: boolean, lock = false) {
+  return request<{
+    shareCode: string;
+    fullShareCode: string;
+    isPublic: boolean;
+    publishedAt: number;
+    passwordRequired: boolean;
+  }>(`/api/projects/${id}/share`, { method: 'POST', body: { isPublic, lock } });
 }
 
 export function unpublishProject(id: string) {
@@ -303,6 +317,124 @@ export function getSharedProject(code: string) {
 
 export function fetchPlans() {
   return request<{ plans: (PlanLimits & { id: Plan })[] }>('/api/billing/plans', { auth: false });
+}
+
+// ---------------- 管理后台 ----------------
+
+const ADMIN_TOKEN_KEY = 'perler.admin.token';
+
+export function getAdminToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(ADMIN_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAdminToken(token: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ADMIN_TOKEN_KEY, token);
+  } catch {
+    /* 忽略 */
+  }
+}
+
+export function clearAdminToken(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    /* 忽略 */
+  }
+}
+
+export function adminLogin(password: string) {
+  return request<{ ok: boolean; token: string; expiresAt: number }>('/api/admin/login', {
+    method: 'POST',
+    auth: false,
+    body: { password },
+  });
+}
+
+export function adminSession() {
+  return request<{ ok: boolean }>('/api/admin/session', {
+    auth: false,
+    token: getAdminToken() || '',
+  });
+}
+
+export interface AdminStats {
+  users: number;
+  projects: number;
+  published: number;
+  hidden: number;
+  newThisWeek: number;
+}
+
+export function adminStats() {
+  return request<{ stats: AdminStats }>('/api/admin/stats', { token: getAdminToken() || '' });
+}
+
+export interface AdminProject {
+  id: string;
+  name: string;
+  kind: string;
+  gridSize: string | null;
+  palette: string | null;
+  shareCode: string | null;
+  isPublic: boolean;
+  isHidden: boolean;
+  publishedAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+  ownerEmail: string | null;
+  beadCount: number;
+}
+
+export function adminListProjects(q = '', limit = 50, offset = 0) {
+  const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (q) qs.set('q', q);
+  return request<{ items: AdminProject[]; limit: number; offset: number }>(
+    `/api/admin/projects?${qs.toString()}`,
+    { token: getAdminToken() || '' }
+  );
+}
+
+export function adminListUsers(limit = 50) {
+  return request<{
+    items: {
+      id: string;
+      email: string;
+      displayName: string | null;
+      createdAt: number;
+      projectCount: number;
+    }[];
+  }>(`/api/admin/users?limit=${limit}`, { token: getAdminToken() || '' });
+}
+
+export function adminSetVisibility(id: string, isPublic: boolean) {
+  return request<{ ok: boolean }>(`/api/admin/projects/${id}/visibility`, {
+    method: 'POST',
+    token: getAdminToken() || '',
+    body: { isPublic },
+  });
+}
+
+export function adminSetHidden(id: string, hidden: boolean) {
+  return request<{ ok: boolean }>(`/api/admin/projects/${id}/hidden`, {
+    method: 'POST',
+    token: getAdminToken() || '',
+    body: { hidden },
+  });
+}
+
+export function adminDeleteProject(id: string) {
+  return request<{ ok: boolean }>(`/api/admin/projects/${id}`, {
+    method: 'DELETE',
+    token: getAdminToken() || '',
+  });
 }
 
 export function fetchSubscription() {

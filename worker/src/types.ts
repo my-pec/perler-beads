@@ -12,6 +12,8 @@ export interface Env {
   JWT_SECRET?: string;
   /** 支付平台 webhook 签名密钥 */
   WEBHOOK_SECRET?: string;
+  /** 管理后台密码（wrangler secret put ADMIN_PASSWORD 设置，勿写进代码库） */
+  ADMIN_PASSWORD?: string;
 }
 
 /** 计划定义：与前端的权益判断保持一致 */
