@@ -468,6 +468,37 @@ Cloudflare 内网到内网的转发目标，不再暴露给用户。
 
 ---
 
+## T-27 · 部署后偶发 React hydration 报错（#418）【P2 · 已定位为部署传播期的瞬时现象】
+
+**现象**：2026-10-25 多次「跑线上验证」时，脚本偶尔捕获到
+`Minified React error #418`（Hydration failed because the server rendered HTML didn't match the client）。
+同样一份代码大多数时候**不复现**，功能也不受影响（React 会自动改成客户端整树重绘）。
+
+**排查过程（2026-10-25 晚）**：
+
+| 手段 | 结果 |
+| --- | --- |
+| `verify/hydration-check.mjs`（只加载首页） | 干净 |
+| dev 模式（`npm run dev`）连跑 3 次 | 干净，**prod 静态导出才会出现** |
+| 线上静态导出连跑 10+ 次 | 约 1/4 的概率出现 |
+| 用 CDP `Network.setBlockedURLs` 屏蔽 `/sw.js` 后连跑 4 次 | 干净（提示与 Service Worker 相关） |
+| `curl` 连取 10 次首页，比对 HTML 里引用的 chunk 名单 | 10 次完全一致（边缘节点没有混版本） |
+| 捕获到的 console 全文 | 只有 React 的 minified 错误，没有更细的 diff |
+
+**当前判断**：不是稳定复现的代码缺陷，更像是 **prod 静态导出 + Service Worker 预缓存** 组合下的
+偶发版本不一致（SW 缓存的 HTML/静态资源与当次加载的版本对不上），React 发现首屏与服务端渲染不一致就报 #418。
+因为只在 prod 静态导出出现、dev 与本地预览都不出现，且 HTML 的 `Cache-Control` 已经是
+`public, max-age=0, must-revalidate`，暂时按「已知的瞬时现象」记录。
+
+**若要彻底消除**：给每次构建写一个 build id（已存在于 SW 的 cache fingerprint 里），
+在 HTML 里输出 `<meta name="build-id">`，SW 命中缓存的 HTML 时比对 build id，不一致就强制走网络。
+
+**回归工具**：`node verify/hydration-check.mjs [url]` —— 只加载页面并汇总
+`Runtime.exceptionThrown` 与 `console.error`，用于发版后快速确认首屏是否干净；
+`node verify/hydration-hunt.mjs` 会把 console 全文与网络请求（含是否由 SW 提供）一起打出来。
+
+---
+
 ## 上线前自检清单
 
 ```
@@ -506,3 +537,23 @@ Cloudflare 内网到内网的转发目标，不再暴露给用户。
 | 线上 precache 清单可用性 | 构建后逐条请求本地 + 线上 curl | 通过（37/37 全 200） |
 | 同源 API 代理（Pages Functions → Worker） | 线上跑 67 项 smoke + 无头 Chrome 真实界面 | 通过（`verify/live-list.png`，0 控制台报错） |
 | 自定义域名接入 | `pindou.showai.online` → CNAME → Pages，等证书 | 通过（active，证书 WE1 至 2027-01-22；域名上 smoke 67/67） |
+
+## T-28 · 验证脚本在水合前取 DOM，导致线上复跑大面积「假失败」【P1 · 已修】
+
+**现象（2026-10-25 复核）**：对线上复跑 `verify/inventory-check.mjs` 与 `verify/home-reset-check.mjs`，
+出现整片 ✖：「点拼豆 false」「预检弹窗不出现」「上传后仍停在欢迎页」，但控制台**零异常**。
+同一时刻用 CDP 手工上传同一张图，5 秒后正常进入工作台（出现「横轴切割数量」），说明线上功能正常。
+
+**根因**：脚本把 `document.querySelectorAll('button').length > 3` 当成「页面就绪」信号，
+该条件在服务端渲染的 HTML 上就已成立（水合未完成）。此时 `DOM.getDocument` 取到的
+`input[type=file]` 节点会在水合后被 React 替换，`DOM.setFileInputFiles` 设到了已废弃节点，
+React 收不到 change 事件 → 上传静默失败，后续断言全部连带失败。
+此前把这类失败归因为「T-27 部署传播期」，并不准确（T-27 是 React #418，与此无关）。
+
+**修复**：`verify/*.mjs` 共 12 个脚本的就绪条件统一改为
+`document.documentElement.getAttribute('data-app-hydrated')==='true' && button 数 > 3`
+（该标记由 `PwaRegister` 在水合完成后写入，`ResourceGuard` 也用它做超时判定）。
+
+**复验**：修复后线上直接复跑——库存回归 10/10、回到首页 9/9 全绿，无假失败。
+
+**教训**：验证脚本自身也要有「就绪信号」，不能用手写选择器猜；否则会把脚本竞态误判成产品故障。
