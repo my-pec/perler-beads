@@ -159,6 +159,46 @@ check('150 列时按 6px/格放大，且受视口与 1200 上限约束', () => {
   eq(huge.width, 1200);
 });
 
+console.log('\n[缩放]');
+check('缩放 1 倍等于基准尺寸', () => {
+  const base = ops.computeCanvasPixelSize(100, 100, 1440);
+  const z = ops.computeZoomedCanvasSize(100, 100, 1440, 1);
+  eq(z.cssW, base.width);
+  eq(z.cssH, base.height);
+});
+check('缩放 2 倍宽高都翻倍，位图与 CSS 1:1', () => {
+  const z = ops.computeZoomedCanvasSize(100, 100, 1440, 2);
+  eq(z.cssW, 1000);
+  eq(z.cssH, 1000);
+  eq(z.bitmapW, z.cssW);
+  eq(z.bitmapH, z.cssH);
+});
+check('缩放 0.5 倍宽高减半', () => {
+  const z = ops.computeZoomedCanvasSize(100, 100, 1440, 0.5);
+  eq(z.cssW, 250);
+  eq(z.cssH, 250);
+});
+check('容器比基准窄时按容器收（保持原来的自适应观感）', () => {
+  const z = ops.computeZoomedCanvasSize(300, 300, 1440, 1, 400);
+  eq(z.cssW, 400);
+});
+check('容器窄 + 放大 2 倍 = 容器宽 × 2', () => {
+  const z = ops.computeZoomedCanvasSize(300, 300, 1440, 2, 400);
+  eq(z.cssW, 800);
+});
+check('位图最长边不超过 2400（超出等比缩小）', () => {
+  const z = ops.computeZoomedCanvasSize(100, 100, 1440, 8);
+  eq(z.cssW, 4000);
+  if (z.bitmapW > ops.MAX_CANVAS_BITMAP_PX) throw new Error('位图宽度 ' + z.bitmapW);
+  if (z.bitmapH > ops.MAX_CANVAS_BITMAP_PX) throw new Error('位图高度 ' + z.bitmapH);
+});
+check('clampZoom 夹在 0.3–8', () => {
+  eq(ops.clampZoom(0.01), 0.3);
+  eq(ops.clampZoom(99), 8);
+  eq(ops.clampZoom(1.5), 1.5);
+  eq(ops.clampZoom(Number.NaN), 1);
+});
+
 console.log('\n[镜像]');
 check('水平镜像不修改原数组', () => {
   const src = numbered(2, 3);
