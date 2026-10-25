@@ -13,3 +13,9 @@ const path = require('path');
 const OUT = path.resolve(__dirname, '../out');
 fs.rmSync(OUT, { recursive: true, force: true });
 console.log('✔ 已清空 out/');
+
+// .next 也要清：Next 15 在增量构建时可能因为上次的 diagnostics 目录被删而报
+// "ENOENT: .next/diagnostics/build-diagnostics.json"，整个构建直接失败。
+const NEXT = path.resolve(__dirname, '../.next');
+fs.rmSync(NEXT, { recursive: true, force: true });
+console.log('✔ 已清空 .next/');
