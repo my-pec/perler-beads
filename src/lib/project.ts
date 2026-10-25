@@ -34,8 +34,11 @@ export interface SaveBundle {
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
-/** 整张网格 → 云端 payload + 缩略图 */
-export function serializeGrid(rows: MappedPixel[][] | null | undefined): SaveBundle | null {
+/**
+ * 整张网格 → 云端 payload（不含缩略图）。
+ * 本地草稿存储复用同一格式（见 src/utils/draftStore.ts），只是不要缩略图。
+ */
+export function serializeGridData(rows: MappedPixel[][] | null | undefined): GridPayload | null {
   if (!rows || rows.length === 0) return null;
   const h = rows.length;
   const w = rows[0]?.length ?? 0;
@@ -68,10 +71,18 @@ export function serializeGrid(rows: MappedPixel[][] | null | undefined): SaveBun
 
   if (filled === 0) return null;
 
+  return { v: GRID_VERSION, w, h, colors, keys, cells };
+}
+
+/** 整张网格 → 云端 payload + 缩略图 */
+export function serializeGrid(rows: MappedPixel[][] | null | undefined): SaveBundle | null {
+  const data = serializeGridData(rows);
+  if (!data || !rows) return null;
+
   const preview = buildPreview(rows, 32);
   if (!preview) return null;
 
-  return { data: { v: GRID_VERSION, w, h, colors, keys, cells }, preview };
+  return { data, preview };
 }
 
 export interface DeserializedGrid {

@@ -8,7 +8,7 @@ import CloudProjectsModal, { type LoadedProject } from '../components/CloudProje
 import ShareModal from '../components/ShareModal';
 import ShareImportModal from '../components/ShareImportModal';
 import { useAccount } from '../hooks/useAccount';
-import { serializeGrid, deserializeGrid, type SaveBundle } from '../lib/project';
+import { serializeGrid, serializeGridData, deserializeGrid, type SaveBundle } from '../lib/project';
 import { ApiError, getSharedProject } from '../lib/api';
 
 // 导入像素化工具和类型
@@ -53,9 +53,19 @@ const floatAnimation = `
   }
 `;
 
+/** 把时间戳说成「多久之前」，用于草稿恢复提示 */
+function formatAgo(ts: number): string {
+  const diff = Math.max(0, Date.now() - ts);
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return '刚刚';
+  if (min < 60) return `${min} 分钟前`;
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return `${hour} 小时前`;
+  return `${Math.floor(hour / 24)} 天前`;
+}
+
 // Helper function for sorting color keys - 保留原有实现，因为未在utils中导出
-function sortColorKeys(a: string, b: string): number {
-  const regex = /^([A-Z]+)(\d+)$/;
+function sortColorKeys(a: string, b: string): number {  const regex = /^([A-Z]+)(\d+)$/;
   const matchA = a.match(regex);
   const matchB = b.match(regex);
 
@@ -102,6 +112,15 @@ import FloatingToolbar from '../components/FloatingToolbar';
 import MagnifierTool from '../components/MagnifierTool';
 import MagnifierSelectionOverlay from '../components/MagnifierSelectionOverlay';
 import { loadPaletteSelections, savePaletteSelections, presetToSelections, PaletteSelections } from '../utils/localStorageUtils';
+import {
+  clearDraft,
+  isRestoreDeclined,
+  loadDraft,
+  loadDraftMeta,
+  markRestoreDeclined,
+  scheduleSave,
+  type DraftMeta,
+} from '../utils/draftStore';
 import { TRANSPARENT_KEY, transparentColorData, recalculateColorStats } from '../utils/pixelEditingUtils';
 import AdjustCard from '../components/workbench/AdjustCard';
 import ImageEditModal, { type GridAlignment, type ImageEditResult } from '../components/workbench/ImageEditModal';
@@ -210,6 +229,8 @@ export default function Home() {
   const [isInventoryPanelOpen, setIsInventoryPanelOpen] = useState(false);
   // 「回到首页」确认框：有作品时点顶栏首页按钮会先问一句，确认才清空
   const [isHomeConfirmOpen, setIsHomeConfirmOpen] = useState(false);
+  // 本地草稿：刷新页面后提示「恢复上次作品」。内容是草稿摘要（尺寸/颗数/时间）。
+  const [draftPrompt, setDraftPrompt] = useState<DraftMeta | null>(null);
   // 手上有没有作品（有原图或已有网格）：决定顶栏显示哪些内容
   const hasWork = Boolean(originalImageSrc || mappedPixelData);
   // 从云端载入图纸时，不要用合成的原图重新像素化一遍：
@@ -509,6 +530,9 @@ export default function Home() {
       const fill = blankFillFromPalette(activeBeadPalette);
       const rows = createBlankGrid(w, h, fill);
 
+      // 主动开始新作品：旧草稿作废（否则刷新会把上一张捡回来）
+      void clearDraft();
+      setDraftPrompt(null);
       setOriginalImageSrc(null);
       setExcludedColorKeys(new Set());
       setShowExcludedColors(false);
@@ -604,6 +628,9 @@ export default function Home() {
     } catch {
       // localStorage 不可用时忽略
     }
+    // 回首页 = 清空一切，本地草稿也一起删（否则刷新又把它捡回来）
+    void clearDraft();
+    setDraftPrompt(null);
     setIsHomeConfirmOpen(false);
     showToast('已回到首页，当前作品已清除');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1079,7 +1106,11 @@ export default function Home() {
     }
     // 检查文件类型
     const fileExtension = file.name.split('.').pop()?.toLowerCase();
-    
+
+    // 主动开始新作品：旧草稿作废（否则刷新会把上一张捡回来）
+    void clearDraft();
+    setDraftPrompt(null);
+
     if (fileExtension === 'csv') {
       // 处理CSV文件
       console.log('正在导入CSV文件...');
@@ -1618,6 +1649,122 @@ export default function Home() {
     setIsMounted(true);
   }, []);
 
+  /* ---------------- 本地草稿（刷新不丢稿） ---------------- */
+
+  // 草稿读写门控：先读到旧草稿，再允许写入，否则空状态会把旧草稿冲掉
+  const [draftReady, setDraftReady] = useState(false);
+
+  // 挂载后看看有没有上次的草稿，有就问一句要不要恢复
+  useEffect(() => {
+    if (!isMounted) return;
+    let cancelled = false;
+    void (async () => {
+      const meta = await loadDraftMeta();
+      if (cancelled) return;
+      setDraftReady(true);
+      if (!meta || meta.beadCount <= 0) return;
+      // 已经有作品、或者正在按分享码导入，就别打扰
+      if (originalImageSrc || mappedPixelData) return;
+      if (typeof window !== 'undefined' && window.location.search.includes('code=')) return;
+      // 本次会话已经忽略过这份草稿
+      if (isRestoreDeclined(meta.updatedAt)) return;
+      setDraftPrompt(meta);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMounted]);
+
+  // 自动保存：图纸或视图状态变化后去抖 1 秒写一次盘
+  useEffect(() => {
+    if (!isMounted || !draftReady) return;
+    if (!mappedPixelData) return; // 没作品不写（也不删），旧草稿保留
+    scheduleSave(() => {
+      const data = serializeGridData(mappedPixelData);
+      if (!data) return null;
+      return {
+        id: 'draft',
+        v: 1 as const,
+        updatedAt: Date.now(),
+        grid: data,
+        view: {
+          displayMode,
+          selectedColorSystem,
+          isManualColoringMode,
+        },
+        layers: [],
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isMounted,
+    draftReady,
+    mappedPixelData,
+    colorCounts,
+    totalBeadCount,
+    gridDimensions,
+    displayMode,
+    selectedColorSystem,
+    isManualColoringMode,
+  ]);
+
+  // 恢复草稿：把网格灌回画布（和云端载入同一套逻辑：跳过重新像素化）
+  const handleRestoreDraft = useCallback(async () => {
+    const doc = await loadDraft();
+    setDraftPrompt(null);
+    if (!doc) {
+      showToast('草稿读取失败，请重新上传图片');
+      return;
+    }
+    const grid = deserializeGrid(doc.grid);
+    if (!grid) {
+      showToast('草稿已损坏，无法恢复');
+      return;
+    }
+    skipNextRemapRef.current = true;
+    setTimeout(() => {
+      skipNextRemapRef.current = false;
+    }, 800);
+
+    setMappedPixelData(grid.rows);
+    setGridDimensions({ N: grid.w, M: grid.h });
+    const counts: { [key: string]: { count: number; color: string } } = {};
+    let total = 0;
+    grid.rows.forEach((row) =>
+      row.forEach((cell) => {
+        if (cell && !cell.isExternal) {
+          const k = cell.color.toUpperCase();
+          if (counts[k]) counts[k].count++;
+          else counts[k] = { count: 1, color: cell.color };
+          total++;
+        }
+      })
+    );
+    setColorCounts(counts);
+    setTotalBeadCount(total);
+    setInitialGridColorKeys(new Set(Object.keys(counts)));
+    // 草稿里没有原图，用网格合成一张，保证「下载」「编辑」这些功能可用
+    setOriginalImageSrc(generateSyntheticImageFromPixelData(grid.rows, { N: grid.w, M: grid.h }));
+    setGranularity(grid.w);
+    setGranularityInput(String(grid.w));
+    setIsManualColoringMode(false);
+    setSelectedColor(null);
+    setIsEraseMode(false);
+    setReferenceLayers([]);
+    setIsMainVisible(true);
+    setIsMainLocked(false);
+    setDisplayMode((doc.view.displayMode as 'optimize' | 'preview' | 'beads') || 'optimize');
+    showToast('已恢复上次作品');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showToast]);
+
+  // 忽略本次：只写抑制标记，**草稿保留**（误点一次不该丢稿）
+  const handleDeclineDraft = useCallback(() => {
+    if (draftPrompt) markRestoreDeclined(draftPrompt.updatedAt);
+    setDraftPrompt(null);
+  }, [draftPrompt]);
+
   // 上游版本会在非 localhost 主机名强制跳转 perlerbeadsold.zippland.com，
   // 并弹出“专业工作台已上线”的导流弹窗；自有部署下两处都已删除。
 
@@ -1648,6 +1795,9 @@ export default function Home() {
 
     /** 从云端载入：把 MappedPixel[][] 灌回页面状态，走和 CSV 导入一样的恢复流程 */
     const handleCloudLoaded = (p: LoadedProject) => {
+      // 主动开始新作品：旧草稿作废
+      void clearDraft();
+      setDraftPrompt(null);
       // 先挂上「别重新像素化」的开关，再改 originalImageSrc / granularity
       skipNextRemapRef.current = true;
       setTimeout(() => {
@@ -3910,6 +4060,21 @@ export default function Home() {
         danger
         onConfirm={handleConfirmGoHome}
         onCancel={() => setIsHomeConfirmOpen(false)}
+      />
+
+      {/* 本地草稿：刷新后问一句要不要恢复（忽略只写标记，不删草稿） */}
+      <ConfirmDialog
+        isOpen={draftPrompt !== null}
+        title="恢复上次作品"
+        message={
+          draftPrompt
+            ? `检测到${formatAgo(draftPrompt.updatedAt)}的本地草稿（${draftPrompt.w}×${draftPrompt.h} · ${draftPrompt.beadCount.toLocaleString()} 颗 · ${draftPrompt.colorCount} 色）。恢复后会覆盖当前画布；忽略则本次不再提示，草稿仍会保留。`
+            : ''
+        }
+        confirmLabel="恢复"
+        cancelLabel="忽略"
+        onConfirm={handleRestoreDraft}
+        onCancel={handleDeclineDraft}
       />
 
       {/* 云端图纸：保存 / 我的图纸 */}
