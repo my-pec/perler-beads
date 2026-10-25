@@ -4,6 +4,8 @@ import React from 'react';
 import { MappedPixel } from '../utils/pixelation';
 import { ColorSystem } from '../utils/colorSystemUtils';
 import { exportCsvData } from '../utils/imageDownloader';
+import { useModalStack } from '../hooks/useModalStack';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 interface FocusModePreDownloadModalProps {
   isOpen: boolean;
@@ -22,6 +24,8 @@ const FocusModePreDownloadModal: React.FC<FocusModePreDownloadModalProps> = ({
   gridDimensions,
   selectedColorSystem
 }) => {
+  useModalStack(isOpen);
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen) return null;
 
   const handleDownloadAndProceed = () => {

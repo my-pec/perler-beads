@@ -12,8 +12,11 @@ interface AdjustCardProps {
   pixelationMode: PixelationMode;
   onModeChange: (mode: PixelationMode) => void;
   onRemoveBackground: () => void;
-  onUndoBgRemoval: () => void;
-  canUndoBg: boolean;
+  /** 撤销 / 重做（编辑历史双栈） */
+  onUndo: () => void;
+  canUndo: boolean;
+  onRedo: () => void;
+  canRedo: boolean;
   canRemoveBackground: boolean;
   /** 打开「编辑图片」弹窗（裁剪 / 格子对齐） */
   onOpenImageEdit?: () => void;
@@ -33,8 +36,10 @@ export default function AdjustCard({
   pixelationMode,
   onModeChange,
   onRemoveBackground,
-  onUndoBgRemoval,
-  canUndoBg,
+  onUndo,
+  canUndo,
+  onRedo,
+  canRedo,
   canRemoveBackground,
   onOpenImageEdit,
   canEditImage,
@@ -125,22 +130,33 @@ export default function AdjustCard({
           </div>
         </div>
 
+        <button
+          type="button"
+          onClick={onRemoveBackground}
+          disabled={!canRemoveBackground}
+          className="h-9 w-full rounded-lg border border-blue-200 bg-blue-50 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50"
+        >
+          一键去背景
+        </button>
+
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={onRemoveBackground}
-            disabled={!canRemoveBackground}
-            className="h-9 rounded-lg border border-blue-200 bg-blue-50 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50"
+            onClick={onUndo}
+            disabled={!canUndo}
+            title="撤销（Ctrl+Z）"
+            className="h-9 rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
           >
-            一键去背景
+            撤销
           </button>
           <button
             type="button"
-            onClick={onUndoBgRemoval}
-            disabled={!canUndoBg}
+            onClick={onRedo}
+            disabled={!canRedo}
+            title="重做（Ctrl+Shift+Z）"
             className="h-9 rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
           >
-            回撤上一步
+            重做
           </button>
         </div>
 

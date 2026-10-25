@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { InventoryCheckResult } from '../utils/inventory';
+import { useModalStack } from '../hooks/useModalStack';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 /**
  * 库存预检弹窗：进入拼豆（施工）前对一遍豆库库存。
@@ -60,6 +62,8 @@ export default function InventoryCheckModal({
   onSkip,
   onCancel,
 }: InventoryCheckModalProps) {
+  useModalStack(isOpen);
+  useEscapeToClose(isOpen, onCancel);
   if (!isOpen || !result) return null;
 
   const { sufficient, items, totalRequired, totalDeficit } = result;

@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { clampSide, MAX_CANVAS_SIDE, MIN_CANVAS_SIDE } from '../../utils/canvasOps';
+import { useModalStack } from '../../hooks/useModalStack';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 
 interface CanvasSizeDialogProps {
   isOpen: boolean;
@@ -31,6 +33,8 @@ export default function CanvasSizeDialog({
   onApply,
   onStartCrop,
 }: CanvasSizeDialogProps) {
+  useModalStack(isOpen);
+  useEscapeToClose(isOpen, onClose);
   const [widthInput, setWidthInput] = useState('29');
   const [heightInput, setHeightInput] = useState('29');
   const [anchor, setAnchor] = useState(4);

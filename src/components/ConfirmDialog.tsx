@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import { useModalStack } from '../hooks/useModalStack';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 /**
  * 通用确认弹窗。
@@ -31,6 +33,8 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  useModalStack(isOpen);
+  useEscapeToClose(isOpen, onCancel);
   if (!isOpen) return null;
 
   return (

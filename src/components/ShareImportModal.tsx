@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { ApiError, getSharedProject } from '../lib/api';
 import { deserializeGrid } from '../lib/project';
 import type { LoadedProject } from './CloudProjectsModal';
+import { useModalStack } from '../hooks/useModalStack';
 
 interface Props {
   isOpen: boolean;
@@ -31,6 +32,7 @@ function extractCode(input: string): string {
 }
 
 export default function ShareImportModal({ isOpen, onClose, onImported }: Props) {
+  useModalStack(isOpen);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

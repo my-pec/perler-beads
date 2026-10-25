@@ -6,15 +6,15 @@ import { STICKER_SHAPES, STICKER_STYLES, type StickerShape, type StickerStyle } 
 /** 编辑工具种类（与参考站的工具网格一致：画笔 / 橡皮 / 取色 / 填充 / 直线 / 矩形 / 选区 + 形状） */
 export type EditTool = 'brush' | 'eraser' | 'picker' | 'fill' | 'line' | 'rect' | 'select' | 'shape';
 
-export const EDIT_TOOLS: { key: EditTool; label: string; hint: string }[] = [
-  { key: 'brush', label: '画笔', hint: '按住拖动即可连续上色；笔刷越大盖得越宽。' },
-  { key: 'eraser', label: '橡皮', hint: '把格子擦成透明（不摆豆子）。' },
-  { key: 'picker', label: '取色', hint: '在画布上点击拾取颜色，拾到的颜色会成为当前色。' },
-  { key: 'fill', label: '填充', hint: '在画布上点击，用当前色替换该处连通的同色区域。' },
-  { key: 'line', label: '直线', hint: '按住拖出一条直线。' },
-  { key: 'rect', label: '矩形', hint: '按住拖出一个矩形；关掉「实心填充」就只画边框。' },
-  { key: 'select', label: '选区', hint: '框选后在选区内拖动即移动内容；复制 / 剪切会进入连续粘贴态。' },
-  { key: 'shape', label: '形状', hint: '选好形状与风格后，在画布上点击盖章（用当前色）。' },
+export const EDIT_TOOLS: { key: EditTool; label: string; hint: string; shortcut: string }[] = [
+  { key: 'brush', label: '画笔', hint: '按住拖动即可连续上色；笔刷越大盖得越宽。', shortcut: 'B' },
+  { key: 'eraser', label: '橡皮', hint: '把格子擦成透明（不摆豆子）。', shortcut: 'E' },
+  { key: 'picker', label: '取色', hint: '在画布上点击拾取颜色，拾到的颜色会成为当前色。', shortcut: 'I' },
+  { key: 'fill', label: '填充', hint: '在画布上点击，用当前色替换该处连通的同色区域。', shortcut: 'F' },
+  { key: 'line', label: '直线', hint: '按住拖出一条直线。', shortcut: 'L' },
+  { key: 'rect', label: '矩形', hint: '按住拖出一个矩形；关掉「实心填充」就只画边框。', shortcut: 'R' },
+  { key: 'select', label: '选区', hint: '框选后在选区内拖动即移动内容；复制 / 剪切会进入连续粘贴态。', shortcut: 'S' },
+  { key: 'shape', label: '形状', hint: '选好形状与风格后，在画布上点击盖章（用当前色）。', shortcut: 'G' },
 ];
 
 interface EditToolPanelProps {
@@ -51,9 +51,11 @@ interface EditToolPanelProps {
   onStickerStyleChange: (style: StickerStyle) => void;
   stickerSize: number;
   onStickerSizeChange: (size: number) => void;
-  /** 撤销 */
+  /** 撤销 / 重做 */
   canUndo: boolean;
   onUndo: () => void;
+  canRedo: boolean;
+  onRedo: () => void;
 }
 
 const toolButtonClass = (active: boolean) =>
@@ -93,22 +95,36 @@ export default function EditToolPanel({
   onStickerSizeChange,
   canUndo,
   onUndo,
+  canRedo,
+  onRedo,
 }: EditToolPanelProps) {
   const active = EDIT_TOOLS.find((t) => t.key === tool);
   const showShapeOptions = tool === 'line' || tool === 'rect';
 
   return (
     <section className="w-full rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100">编辑工具</h2>
-        <button
-          type="button"
-          onClick={onUndo}
-          disabled={!canUndo}
-          className="rounded-md border border-gray-200 px-2 py-1 text-[11px] text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300"
-        >
-          撤销
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={!canUndo}
+            title="撤销（Ctrl+Z）"
+            className="rounded-md border border-gray-200 px-2 py-1 text-[11px] text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300"
+          >
+            撤销
+          </button>
+          <button
+            type="button"
+            onClick={onRedo}
+            disabled={!canRedo}
+            title="重做（Ctrl+Shift+Z）"
+            className="rounded-md border border-gray-200 px-2 py-1 text-[11px] text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300"
+          >
+            重做
+          </button>
+        </div>
       </div>
 
       {/* 工具网格 */}
@@ -118,9 +134,11 @@ export default function EditToolPanel({
             key={t.key}
             type="button"
             onClick={() => onToolChange(t.key)}
+            title={`${t.label}（${t.shortcut}）`}
             className={toolButtonClass(tool === t.key)}
           >
             {t.label}
+            <span className="ml-0.5 text-[9px] align-super opacity-60">{t.shortcut}</span>
           </button>
         ))}
       </div>

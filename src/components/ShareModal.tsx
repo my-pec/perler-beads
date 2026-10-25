@@ -11,6 +11,7 @@ import { ApiError, createProject, publishProject, updateProject } from '../lib/a
 import type { AccountState } from '../hooks/useAccount';
 import type { SaveBundle } from '../lib/project';
 import { brand } from '../config/brand';
+import { useModalStack } from '../hooks/useModalStack';
 
 interface Props {
   isOpen: boolean;
@@ -49,6 +50,7 @@ export default function ShareModal({
   onNeedLogin,
   onPublished,
 }: Props) {
+  useModalStack(isOpen);
   const [name, setName] = useState(defaultName);
   const [isPublic, setIsPublic] = useState(true);
   const [lock, setLock] = useState(false);

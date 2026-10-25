@@ -1,4 +1,6 @@
 import React from 'react';
+import { useModalStack } from '../hooks/useModalStack';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 interface DonationModalProps {
   isOpen: boolean;
@@ -6,6 +8,8 @@ interface DonationModalProps {
 }
 
 const DonationModal: React.FC<DonationModalProps> = ({ isOpen, onClose }) => {
+  useModalStack(isOpen);
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen) {
     return null;
   }

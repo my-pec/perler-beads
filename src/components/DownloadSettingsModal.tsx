@@ -7,6 +7,8 @@ import {
   IronedPreviewOptions,
   downloadIronedPreview,
 } from '../utils/ironedPreview';
+import { useModalStack } from '../hooks/useModalStack';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 // 定义可选的网格线颜色
 const gridLineColorOptions = [
@@ -50,6 +52,8 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
   watermark: watermarkConfig,
   onWatermarkChange: setWatermarkConfig,
 }) => {
+  useModalStack(isOpen);
+  useEscapeToClose(isOpen, onClose);
   // 将useState移到顶层，不管isOpen是什么值
   const [tempOptions, setTempOptions] = useState<GridDownloadOptions>({...options});
   const [codeCopied, setCodeCopied] = useState(false);

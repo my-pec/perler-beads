@@ -20,6 +20,7 @@ import {
 import type { AccountState } from '../hooks/useAccount';
 import type { MappedPixel } from '../utils/pixelation';
 import { gridStats, deserializeGrid, type SaveBundle } from '../lib/project';
+import { useModalStack } from '../hooks/useModalStack';
 
 export interface LoadedProject {
   projectId: string;
@@ -58,6 +59,7 @@ export default function CloudProjectsModal({
   onLoaded,
   onSaved,
 }: Props) {
+  useModalStack(isOpen);
   const [mode, setMode] = useState<'save' | 'list'>(initialMode);
   const [name, setName] = useState(defaultName);
   const [saving, setSaving] = useState(false);

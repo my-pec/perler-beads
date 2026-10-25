@@ -35,6 +35,8 @@ export interface DraftMeta {
   h: number;
   beadCount: number;
   colorCount: number;
+  /** 网格内容指纹：内容没变就不重写草稿（时间戳保持不变） */
+  signature?: string;
 }
 
 export interface DraftView {
@@ -130,13 +132,51 @@ export async function loadDraft(): Promise<DraftDocument | null> {
 }
 
 /**
+ * 网格内容指纹（只看内容，不看时间）。
+ *
+ * 为什么要它：页面切后台 / 关闭前会强制 flush 一次草稿，如果不判断内容是否变，
+ * 每次 flush 都会把草稿的 updatedAt 顶到新时间——用户点过「忽略本次」后，
+ * 抑制标记（记的是旧时间戳）就失效了，刷新又会弹恢复框。
+ * 内容一样就不重写，时间戳保持原样，抑制标记才不会白写。
+ */
+function gridSignature(doc: DraftDocument): string {
+  const grid = doc.grid;
+  let h = 2166136261;
+  const cells = grid.cells;
+  for (let i = 0; i < cells.length; i++) {
+    h ^= cells[i] + 0x9e3779b9;
+    h = Math.imul(h, 16777619);
+  }
+  let hc = 2166136261;
+  for (let i = 0; i < grid.colors.length; i++) {
+    hc ^= grid.colors[i].charCodeAt(0) + i;
+    hc = Math.imul(hc, 16777619);
+  }
+  const view = `${doc.view?.displayMode || ''}|${doc.view?.selectedColorSystem || ''}|${
+    doc.view?.isManualColoringMode ? 1 : 0
+  }`;
+  return `${grid.w}x${grid.h}:${cells.length}:${grid.colors.length}:${(h >>> 0).toString(36)}${(hc >>> 0).toString(
+    36
+  )}:${view}`;
+}
+
+/**
  * 写入草稿。配额超限先删再重试一次，仍失败就放弃（返回 false）。
  * 失败不影响出图，只是不再自动保存。
+ *
+ * 内容与已存草稿完全一致时直接跳过写入：updatedAt 保持不变，
+ * 「忽略本次」的抑制标记才不会因为一次无意义的 flush 而失效。
  */
 export async function saveDraft(doc: DraftDocument): Promise<boolean> {
   const db = await openDb();
   if (!db) return false;
   try {
+    const signature = gridSignature(doc);
+    const oldMeta = await tx<DraftMeta>(db, STORE_META, 'readonly', (s) => s.get(DRAFT_ID));
+    if (oldMeta && oldMeta.signature === signature) {
+      // 内容没变：草稿已经是最新的，别动时间戳
+      return true;
+    }
     const ok = await tx<IDBValidKey>(db, STORE_DOCS, 'readwrite', (s) => s.put(doc));
     if (ok) {
       const meta: DraftMeta = {
@@ -146,6 +186,7 @@ export async function saveDraft(doc: DraftDocument): Promise<boolean> {
         h: doc.grid.h,
         beadCount: doc.grid.cells.filter((c) => c >= 0).length,
         colorCount: doc.grid.colors.length,
+        signature,
       };
       await tx(db, STORE_META, 'readwrite', (s) => s.put(meta));
       return true;

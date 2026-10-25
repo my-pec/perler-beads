@@ -9,6 +9,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AccountState } from '../hooks/useAccount';
 import { Plan } from '../lib/api';
+import { useModalStack } from '../hooks/useModalStack';
 
 const PLAN_LABEL: Record<Plan, string> = {
   free: '免费版',
@@ -31,6 +32,7 @@ interface Props {
 }
 
 export default function AccountPanel({ account, open, onOpenChange }: Props) {
+  useModalStack(open);
   const { user, loading, backendOnline, error, submitting, login, register, logout, clearError } =
     account;
   const [mode, setMode] = useState<'login' | 'register'>('login');

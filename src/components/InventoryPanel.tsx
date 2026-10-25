@@ -5,6 +5,8 @@ import { PaletteColor } from '../utils/pixelation';
 import { ColorSystem, getDisplayColorKey } from '../utils/colorSystemUtils';
 import { Inventory, inventoryTotal } from '../utils/inventory';
 import ConfirmDialog from './ConfirmDialog';
+import { useModalStack } from '../hooks/useModalStack';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 /**
  * 豆库：登记每个色号还剩多少颗豆子。
@@ -30,9 +32,12 @@ export default function InventoryPanel({
   onClose,
   selectedColorSystem,
 }: InventoryPanelProps) {
+  useModalStack(isOpen);
   const [search, setSearch] = useState('');
   // 「清空全部」一键抹掉所有库存记录，先确认一次
   const [confirmClear, setConfirmClear] = useState(false);
+  // 二次确认框开着时，Esc 只关确认框（由 ConfirmDialog 自己处理），不再关面板
+  useEscapeToClose(isOpen && !confirmClear, onClose);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

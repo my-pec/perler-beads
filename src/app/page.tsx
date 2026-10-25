@@ -127,6 +127,7 @@ import ImageEditModal, { type GridAlignment, type ImageEditResult } from '../com
 import InventoryCheckModal from '../components/InventoryCheckModal';
 import InventoryPanel from '../components/InventoryPanel';
 import ConfirmDialog from '../components/ConfirmDialog';
+import ModalGuard from '../components/ModalGuard';
 import {
   type Inventory,
   type InventoryCheckResult,
@@ -164,6 +165,14 @@ import {
   type StickerStyle,
 } from '../utils/gridShapes';
 import {
+  applyChanges,
+  diffGrids,
+  pushWithLimits,
+  type EditEntry,
+} from '../utils/editHistory';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useModalCount } from '../hooks/useModalStack';
+import {
   applyCanvasPixelSize,
   aspectPresets,
   blankFillFromPalette,
@@ -178,6 +187,8 @@ import DonationModal from '../components/DonationModal';
 import FocusModePreDownloadModal from '../components/FocusModePreDownloadModal';
 
 export default function Home() {
+  // 当前打开的弹窗数：>0 时全局快捷键全部让位给弹窗自己处理
+  const modalCount = useModalCount();
   const [originalImageSrc, setOriginalImageSrc] = useState<string | null>(null);
   const [granularity, setGranularity] = useState<number>(50);
   const [granularityInput, setGranularityInput] = useState<string>("50");
@@ -367,13 +378,19 @@ export default function Home() {
   const [stickerSize, setStickerSize] = useState(15);
   const [clipboard, setClipboard] = useState<MappedPixel[][] | null>(null);
   const [isPasteMode, setIsPasteMode] = useState(false);
+  /** 切换编辑工具（工具面板点击与键盘快捷键共用，避免两处逻辑漂移） */
+  const handleEditToolChange = useCallback((tool: EditTool) => {
+    setEditTool(tool);
+    if (tool !== 'select') {
+      setIsPasteMode(false);
+    }
+    if (tool === 'brush' || tool === 'fill' || tool === 'line' || tool === 'rect') {
+      setIsEraseMode(false);
+    }
+  }, []);
   // 拖拽期间的起点 / 拖拽前的数据快照（形状预览与单步撤销都用它）
   const dragStartRef = useRef<{ i: number; j: number } | null>(null);
   const dragBaseRef = useRef<MappedPixel[][] | null>(null);
-  const dragBaseStatsRef = useRef<{
-    colorCounts: { [key: string]: { count: number; color: string } };
-    totalBeadCount: number;
-  } | null>(null);
   // 最新的网格数据（拖拽时避免用到过期的 state）
   const dataRef = useRef<MappedPixel[][] | null>(null);
   useEffect(() => {
@@ -403,16 +420,15 @@ export default function Home() {
 
   // 新增：横屏设备弹窗状态
 
-  // 新增：编辑撤回历史栈（多步）
-  interface EditSnapshot {
-    mappedPixelData: MappedPixel[][];
-    colorCounts: { [key: string]: { count: number; color: string } };
-    totalBeadCount: number;
-  }
-  const [editHistory, setEditHistory] = useState<EditSnapshot[]>([]);
-
-  // 新增：一键去背景撤回快照（单步）
-  const [bgRemovalSnapshot, setBgRemovalSnapshot] = useState<EditSnapshot | null>(null);
+  // 编辑历史：撤销 / 重做双栈（按操作分组的差分，不是整图快照）
+  const [undoStack, setUndoStack] = useState<EditEntry[]>([]);
+  const [redoStack, setRedoStack] = useState<EditEntry[]>([]);
+  // 「颜色恢复」会触发一次异步重映射：先记下改之前的网格与色板，等重映射完再记成可撤销操作
+  const pendingExcludeRef = useRef<{
+    before: MappedPixel[][] | null;
+    beforeExcluded: string[];
+    afterExcluded: string[];
+  } | null>(null);
 
   // 新增：轻量提示
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -462,44 +478,103 @@ export default function Home() {
     setActiveFloatingTool('magnifier');
   };
 
-  // --- 撤回功能 ---
+  // --- 撤销 / 重做（差分栈） ---
 
-  // 保存编辑快照到历史栈
-  const saveEditSnapshot = useCallback(() => {
-    if (!mappedPixelData || !colorCounts) return;
-    const snapshot: EditSnapshot = {
-      mappedPixelData: mappedPixelData.map(row => row.map(cell => ({ ...cell }))),
-      colorCounts: { ...colorCounts },
-      totalBeadCount,
-    };
-    setEditHistory(prev => [...prev.slice(-49), snapshot]);
-  }, [mappedPixelData, colorCounts, totalBeadCount]);
+  /**
+   * 记一次编辑。before/after 是同一尺寸网格的前后状态。
+   * 一次拖拽 = 一条记录（before 取拖拽前的快照）。
+   * extra 用来同时记录「色板排除集」——颜色排除会改色板，撤销时要一起还原。
+   */
+  const commitEdit = useCallback(
+    (
+      label: string,
+      before: MappedPixel[][] | null,
+      after: MappedPixel[][] | null,
+      extra?: { beforeExcluded?: string[]; afterExcluded?: string[] }
+    ) => {
+      if (!before || !after) return;
+      const changes = diffGrids(before, after);
+      if (changes.length === 0) return;
+      const beforeStats = recalculateColorStats(before);
+      const afterStats = recalculateColorStats(after);
+      const entry: EditEntry = {
+        label,
+        changes,
+        beforeStats: {
+          colorCounts: beforeStats.colorCounts,
+          totalBeadCount: beforeStats.totalCount,
+        },
+        afterStats: {
+          colorCounts: afterStats.colorCounts,
+          totalBeadCount: afterStats.totalCount,
+        },
+        beforeExcluded: extra?.beforeExcluded,
+        afterExcluded: extra?.afterExcluded,
+      };
+      setUndoStack((prev) => {
+        const { stack, dropped } = pushWithLimits(prev, entry);
+        if (dropped) {
+          setTimeout(() => showToast('撤销历史已达上限，较早的步骤将被丢弃'), 0);
+        }
+        return stack;
+      });
+      // 新操作会清空重做栈
+      setRedoStack([]);
+    },
+    [showToast]
+  );
 
-  // 编辑模式多步撤回
+  // 撤销一步
   const handleUndoEdit = useCallback(() => {
-    if (editHistory.length === 0) return;
-    const snapshot = editHistory[editHistory.length - 1];
-    setMappedPixelData(snapshot.mappedPixelData);
-    setColorCounts(snapshot.colorCounts);
-    setTotalBeadCount(snapshot.totalBeadCount);
-    setEditHistory(prev => prev.slice(0, -1));
-    showToast('已撤回上一步');
-  }, [editHistory, showToast]);
+    if (undoStack.length === 0) return;
+    const entry = undoStack[undoStack.length - 1];
+    const rows = dataRef.current;
+    if (!rows) return;
+    const restored = applyChanges(rows, entry.changes, 'before');
+    dataRef.current = restored;
+    setMappedPixelData(restored);
+    setColorCounts(entry.beforeStats.colorCounts);
+    setTotalBeadCount(entry.beforeStats.totalBeadCount);
+    if (entry.beforeExcluded) setExcludedColorKeys(new Set(entry.beforeExcluded));
+    setUndoStack((prev) => prev.slice(0, -1));
+    setRedoStack((prev) => [...prev, entry]);
+    showToast(`已撤回：${entry.label}`);
+  }, [undoStack, showToast]);
 
-  // 一键去背景单步撤回
-  const handleUndoBgRemoval = useCallback(() => {
-    if (!bgRemovalSnapshot) return;
-    setMappedPixelData(bgRemovalSnapshot.mappedPixelData);
-    setColorCounts(bgRemovalSnapshot.colorCounts);
-    setTotalBeadCount(bgRemovalSnapshot.totalBeadCount);
-    setBgRemovalSnapshot(null);
-    showToast('已撤回背景去除');
-  }, [bgRemovalSnapshot, showToast]);
+  // 重做一步
+  const handleRedoEdit = useCallback(() => {
+    if (redoStack.length === 0) return;
+    const entry = redoStack[redoStack.length - 1];
+    const rows = dataRef.current;
+    if (!rows) return;
+    const redone = applyChanges(rows, entry.changes, 'after');
+    dataRef.current = redone;
+    setMappedPixelData(redone);
+    setColorCounts(entry.afterStats.colorCounts);
+    setTotalBeadCount(entry.afterStats.totalBeadCount);
+    if (entry.afterExcluded) setExcludedColorKeys(new Set(entry.afterExcluded));
+    setRedoStack((prev) => prev.slice(0, -1));
+    setUndoStack((prev) => [...prev, entry]);
+    showToast(`已重做：${entry.label}`);
+  }, [redoStack, showToast]);
 
-  // 清空编辑历史（参数变化、退出编辑模式等时调用）
+  // 清空编辑历史（换图、改尺寸这类「网格整体换了」的操作）
   const clearEditHistory = useCallback(() => {
-    setEditHistory([]);
+    setUndoStack([]);
+    setRedoStack([]);
   }, []);
+
+  // 颜色恢复后的异步重映射完成 → 记成一条可撤销操作（连同色板排除集一起还原）
+  useEffect(() => {
+    const pending = pendingExcludeRef.current;
+    if (!pending) return;
+    pendingExcludeRef.current = null;
+    if (!pending.before || !mappedPixelData) return;
+    commitEdit('恢复颜色', pending.before, mappedPixelData, {
+      beforeExcluded: pending.beforeExcluded,
+      afterExcluded: pending.afterExcluded,
+    });
+  }, [mappedPixelData, commitEdit]);
 
   /** 空白画布：没有原始图片，只有一张白豆网格 */
   const isBlankCanvas = !originalImageSrc && Boolean(mappedPixelData);
@@ -518,7 +593,6 @@ export default function Home() {
       setInitialGridColorKeys(new Set(Object.keys(stats.colorCounts)));
       applyCanvasPixelSize(pixelatedCanvasRef.current, width, height);
       clearEditHistory();
-      setBgRemovalSnapshot(null);
     },
     [clearEditHistory]
   );
@@ -594,8 +668,7 @@ export default function Home() {
     setClipboard(null);
     setIsPasteMode(false);
     setColorReplaceState({ isActive: false, step: 'select-source' });
-    setEditHistory([]);
-    setBgRemovalSnapshot(null);
+    clearEditHistory();
     // 拼豆（施工）状态
     setBeadPlaced(new Set());
     setBeadCurrentKey(null);
@@ -774,7 +847,7 @@ export default function Home() {
       })
     );
 
-    saveEditSnapshot();
+    commitEdit('放大镜上色', mappedPixelData, newMappedPixelData);
     setMappedPixelData(newMappedPixelData);
 
     // 更新颜色统计
@@ -1193,6 +1266,7 @@ export default function Home() {
         setGranularity(defaultGranularity);
         setGranularityInput(defaultGranularity.toString());
         setRemapTrigger(prev => prev + 1); // Trigger full remap for new image
+        clearEditHistory(); // 整图换掉，旧的编辑历史不再适用
       };
 
       const isGif = file.type === 'image/gif' || file.name.toLowerCase().endsWith('.gif');
@@ -1277,6 +1351,7 @@ export default function Home() {
       setGranularityInput(String(count));
     }
     setRemapTrigger((prev) => prev + 1);
+    clearEditHistory(); // 整图换掉，旧的编辑历史不再适用
     setIsImageEditOpen(false);
     setIsManualColoringMode(false);
     setSelectedColor(null);
@@ -1323,6 +1398,7 @@ export default function Home() {
     // 只有在有值变化时才触发重映射
     if (granularityChanged || similarityChanged) {
       setRemapTrigger(prev => prev + 1);
+      clearEditHistory(); // 整图换掉，旧的编辑历史不再适用
       // 退出手动上色模式
       setIsManualColoringMode(false);
       setSelectedColor(null);
@@ -1588,12 +1664,8 @@ export default function Home() {
     setSelectedColor(null);
   }; // 正确闭合 pixelateImage 函数
 
-  // 当 remapTrigger 变化时清空撤回历史（参数调整/颜色排除/新图上传等均会触发 remap）
-  useEffect(() => {
-    clearEditHistory();
-    setBgRemovalSnapshot(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remapTrigger]);
+  // 整图换掉的操作（换图 / 改参数 / 换色卡 / 换处理模式）在各自位置显式 clearEditHistory()；
+  // 颜色排除/恢复是「可撤销」操作，不在这里清栈（见 handleToggleExcludeColor）。
 
   // 修改useEffect中的pixelateImage调用，加入模式参数
   useEffect(() => {
@@ -2013,6 +2085,11 @@ export default function Home() {
             });
             setColorCounts(newCounts);
             setTotalBeadCount(newTotalCount);
+            // 记成一条可撤销的操作（连同色板排除集一起还原）
+            commitEdit('颜色排除', mappedPixelData, newMappedData, {
+              beforeExcluded: Array.from(currentExcluded),
+              afterExcluded: Array.from(nextExcludedKeys),
+            });
             console.log("State updated after exclusion and local remap based on initial grid colors.");
             console.log("---------");
 
@@ -2031,6 +2108,12 @@ export default function Home() {
             const nextExcludedKeys = new Set(currentExcluded);
             nextExcludedKeys.delete(hexKey);
             setExcludedColorKeys(nextExcludedKeys);
+            // 重新映射是异步的：先记住改之前的网格与色板状态，等重映射完成后记成一条可撤销操作
+            pendingExcludeRef.current = {
+              before: mappedPixelData,
+              beforeExcluded: Array.from(currentExcluded),
+              afterExcluded: Array.from(nextExcludedKeys),
+            };
             // 此处无需重置 initialGridColorKeys，完全重映射会通过 pixelateImage 重新计算它
             setRemapTrigger(prev => prev + 1); // *** KEPT setRemapTrigger here for re-inclusion ***
             console.log("---------");
@@ -2038,8 +2121,6 @@ export default function Home() {
         // ++ Exit manual mode if colors are excluded/included ++
         setIsManualColoringMode(false);
         setSelectedColor(null);
-        clearEditHistory();
-        setBgRemovalSnapshot(null);
     };
 
   // 一键去背景：识别边缘主色并洪水填充去除
@@ -2048,15 +2129,6 @@ export default function Home() {
       alert('请先生成图纸后再使用一键去背景。');
       return;
     }
-
-    // 保存快照用于单步撤回
-    setBgRemovalSnapshot({
-      mappedPixelData: mappedPixelData.map(row => row.map(cell => ({ ...cell }))),
-      colorCounts: colorCounts ? { ...colorCounts } : {},
-      totalBeadCount,
-    });
-    // 去背景会大幅改变数据，清空编辑撤回历史
-    setEditHistory([]);
 
     const { N, M } = gridDimensions;
     const borderCounts = new Map<string, number>();
@@ -2196,7 +2268,7 @@ export default function Home() {
     }
     
     // 更新状态
-    saveEditSnapshot();
+    commitEdit('擦除', mappedPixelData, newPixelData);
     setMappedPixelData(newPixelData);
 
     // 重新计算颜色统计
@@ -2298,12 +2370,10 @@ export default function Home() {
       // 编辑工具：填充 → 用当前色替换连通同色区域
       if (isClick && isManualColoringMode && editTool === 'fill' && selectedColor && cellData) {
         const cells = floodFillCells(mappedPixelData, i, j, gridDimensions);
-        pushUndoSnapshot({
-          mappedPixelData,
-          colorCounts: colorCounts ?? {},
-          totalBeadCount,
-        });
+        // 改动前的快照：paintCells 会把 dataRef.current 换成新网格
+        const before = dataRef.current;
         if (paintCells(cells, selectedColor)) {
+          commitEdit('填充', before, dataRef.current);
           showToast(`已填充 ${cells.length} 格`);
         }
         return;
@@ -2320,35 +2390,26 @@ export default function Home() {
           editTool === 'line'
             ? lineCells(i, j, i, j)
             : rectCells(i, j, i, j, rectFilled, gridDimensions, mirrorX, mirrorY);
-        pushUndoSnapshot({
-          mappedPixelData,
-          colorCounts: colorCounts ?? {},
-          totalBeadCount,
-        });
+        const before = dataRef.current;
         paintCells(cells, selectedColor);
+        commitEdit(editTool === 'line' ? '直线' : '矩形', before, dataRef.current);
         return;
       }
 
       // 编辑工具：形状盖章
       if (isClick && isManualColoringMode && editTool === 'shape' && selectedColor) {
-        pushUndoSnapshot({
-          mappedPixelData,
-          colorCounts: colorCounts ?? {},
-          totalBeadCount,
-        });
         const cells = stickerCells(stickerShape, stickerStyle, stickerSize, i, j, gridDimensions);
+        const before = dataRef.current;
         paintCells(cells, selectedColor);
+        commitEdit('形状盖章', before, dataRef.current);
         return;
       }
 
       // 编辑工具：橡皮（点一下擦一格）
       if (isClick && isManualColoringMode && editTool === 'eraser') {
-        pushUndoSnapshot({
-          mappedPixelData,
-          colorCounts: colorCounts ?? {},
-          totalBeadCount,
-        });
+        const before = dataRef.current;
         paintCells(brushCells(i, j, brushSize, gridDimensions), transparentColorData);
+        commitEdit('橡皮', before, dataRef.current);
         return;
       }
 
@@ -2398,8 +2459,8 @@ export default function Home() {
 
         // Only update if state changes
         if (newCellData.key !== previousKey || newCellData.isExternal !== wasExternal) {
-          saveEditSnapshot();
           newPixelData[j][i] = newCellData;
+          commitEdit('上色', mappedPixelData, newPixelData);
           setMappedPixelData(newPixelData);
 
           // Update color counts
@@ -2574,33 +2635,17 @@ export default function Home() {
     setTotalBeadCount(stats.totalCount);
   };
 
-  /** 把拖拽前的状态压进撤回栈（一次拖拽 = 一步） */
-  const pushUndoSnapshot = (
-    snapshot: { mappedPixelData: MappedPixel[][]; colorCounts: { [k: string]: { count: number; color: string } }; totalBeadCount: number }
-  ) => {
-    setEditHistory((prev) => [...prev.slice(-49), snapshot]);
-  };
-
-  /** 画布拖拽事件（直线 / 矩形 / 选区 / 连续画笔） */
-  const handleCanvasDragEvent = (
+  /** 拖拽过程中的绘制（画笔 / 橡皮 / 形状 / 直线矩形 / 选区） */
+  const applyDragPaint = (
     phase: 'start' | 'move' | 'end',
-    clientX: number,
-    clientY: number
+    cell: { i: number; j: number },
+    dims: { N: number; M: number }
   ) => {
-    if (!isManualColoringMode || !gridDimensions) return;
-    const cell = cellFromClient(clientX, clientY);
-    if (!cell) return;
-
     if (phase === 'start') {
       dragStartRef.current = cell;
       const base = dataRef.current;
       if (base) {
         dragBaseRef.current = base.map((row) => row.map((c) => ({ ...c })));
-        const stats = recalculateColorStats(base);
-        dragBaseStatsRef.current = {
-          colorCounts: stats.colorCounts,
-          totalBeadCount: stats.totalCount,
-        };
       }
       if (editTool === 'select') {
         setSelection({ startI: cell.i, startJ: cell.j, endI: cell.i, endJ: cell.j });
@@ -2617,7 +2662,7 @@ export default function Home() {
           ? transparentColorData
           : selectedColor ?? transparentColorData;
       if (paint.key === TRANSPARENT_KEY && editTool === 'brush') return;
-      paintCells(brushCells(cell.i, cell.j, brushSize, gridDimensions), paint);
+      paintCells(brushCells(cell.i, cell.j, brushSize, dims), paint);
       return;
     }
 
@@ -2625,7 +2670,7 @@ export default function Home() {
       // 拖动时连续盖章
       if (selectedColor) {
         paintCells(
-          stickerCells(stickerShape, stickerStyle, stickerSize, cell.i, cell.j, gridDimensions),
+          stickerCells(stickerShape, stickerStyle, stickerSize, cell.i, cell.j, dims),
           selectedColor
         );
       }
@@ -2644,7 +2689,21 @@ export default function Home() {
           : { startI: cell.i, startJ: cell.j, endI: cell.i, endJ: cell.j }
       );
     }
+  };
 
+  /** 画布拖拽事件（直线 / 矩形 / 选区 / 连续画笔） */
+  const handleCanvasDragEvent = (
+    phase: 'start' | 'move' | 'end',
+    clientX: number,
+    clientY: number
+  ) => {
+    if (!isManualColoringMode || !gridDimensions) return;
+    const cell = cellFromClient(clientX, clientY);
+    if (!cell) return;
+
+    applyDragPaint(phase, cell, gridDimensions);
+
+    // 收尾：整段拖拽记成一步撤销（画笔 / 橡皮 / 形状 / 直线 / 矩形都算一步）
     if (phase === 'end') {
       handleCanvasDragEnd();
     }
@@ -2652,20 +2711,23 @@ export default function Home() {
 
   /** 拖拽结束：形状类工具记一步撤回 */
   const handleCanvasDragEnd = () => {
-    if (editTool === 'line' || editTool === 'rect') {
-      const base = dragBaseRef.current;
-      const stats = dragBaseStatsRef.current;
-      if (base && stats) {
-        pushUndoSnapshot({
-          mappedPixelData: base,
-          colorCounts: stats.colorCounts,
-          totalBeadCount: stats.totalBeadCount,
-        });
-      }
+    const base = dragBaseRef.current;
+    if (base && dataRef.current) {
+      const label =
+        editTool === 'line'
+          ? '直线'
+          : editTool === 'rect'
+            ? '矩形'
+            : editTool === 'shape'
+              ? '形状盖章'
+              : editTool === 'eraser'
+                ? '橡皮'
+                : '画笔';
+      // 一次拖拽 = 一步撤销
+      commitEdit(label, base, dataRef.current);
     }
     dragStartRef.current = null;
     dragBaseRef.current = null;
-    dragBaseStatsRef.current = null;
   };
 
   /** 选区相关操作 */
@@ -2697,12 +2759,8 @@ export default function Home() {
     for (const [i, j] of regionCells(selection)) {
       if (next[j]?.[i]) next[j][i] = { ...transparentColorData };
     }
-    pushUndoSnapshot({
-      mappedPixelData: data,
-      colorCounts: colorCounts ?? {},
-      totalBeadCount,
-    });
     dataRef.current = next;
+    commitEdit('删除选区', data, next);
     setMappedPixelData(next);
     const stats = recalculateColorStats(next);
     setColorCounts(stats.colorCounts);
@@ -2729,12 +2787,8 @@ export default function Home() {
         next[y][x] = { ...clipboard[r][c] };
       }
     }
-    pushUndoSnapshot({
-      mappedPixelData: data,
-      colorCounts: colorCounts ?? {},
-      totalBeadCount,
-    });
     dataRef.current = next;
+    commitEdit('粘贴', data, next);
     setMappedPixelData(next);
     const stats = recalculateColorStats(next);
     setColorCounts(stats.colorCounts);
@@ -2760,6 +2814,7 @@ export default function Home() {
     setIsCustomPaletteEditorOpen(false);
     // 触发图像重新处理
     setRemapTrigger(prev => prev + 1);
+    clearEditHistory(); // 整图重映射，旧的编辑历史不再适用
     // 退出手动上色模式
     setIsManualColoringMode(false);
     setSelectedColor(null);
@@ -2971,7 +3026,7 @@ export default function Home() {
 
     if (replaceCount > 0) {
       // 更新像素数据
-      saveEditSnapshot();
+      commitEdit('替换颜色', mappedPixelData, newPixelData);
       setMappedPixelData(newPixelData);
 
       // 重新计算颜色统计
@@ -3091,7 +3146,6 @@ export default function Home() {
         setHighlightColorKey(null);
         setIsMagnifierActive(false);
         setMagnifierSelectionArea(null);
-        clearEditHistory();
       }
       setDisplayMode(mode === 'optimize' ? 'optimize' : mode);
       // 进入拼豆模式就开始计时（施工用的秒表）
@@ -3149,6 +3203,58 @@ export default function Home() {
     setInventoryCheck(null);
     enterWorkspaceMode('beads');
   }, [enterWorkspaceMode]);
+
+  // ---- 全局键盘快捷键 ----
+  // Esc 的取消优先级（从外到内）：裁剪 > 粘贴 > 选区 > 换色 > 擦除
+  const handleGlobalEscape = useCallback(() => {
+    if (isCanvasCropMode) {
+      setIsCanvasCropMode(false);
+      return;
+    }
+    if (isPasteMode) {
+      setIsPasteMode(false);
+      showToast('已退出粘贴');
+      return;
+    }
+    if (selection) {
+      setSelection(null);
+      return;
+    }
+    if (colorReplaceState.isActive) {
+      setColorReplaceState({ isActive: false, step: 'select-source' });
+      return;
+    }
+    if (isEraseMode) {
+      setIsEraseMode(false);
+    }
+  }, [
+    isCanvasCropMode,
+    isPasteMode,
+    selection,
+    colorReplaceState.isActive,
+    isEraseMode,
+    showToast,
+  ]);
+
+  useKeyboardShortcuts({
+    // 没有作品时只保留 Esc（其余键位无意义）
+    enabled: hasWork,
+    // 字母键只在「编辑」态生效，避免在优化/预览/拼豆模式下误切工具
+    toolKeysEnabled: isManualColoringMode,
+    hasSelection: !!selection,
+    hasClipboard: !!clipboard,
+    modalCount,
+    handlers: {
+      onUndo: handleUndoEdit,
+      onRedo: handleRedoEdit,
+      onCopy: () => handleCopySelection(false),
+      onCut: () => handleCopySelection(true),
+      onPaste: handlePasteClipboard,
+      onDelete: handleDeleteSelection,
+      onEscape: handleGlobalEscape,
+      onTool: (tool) => handleEditToolChange(tool as EditTool),
+    },
+  });
 
   return (
     <>
@@ -3406,7 +3512,8 @@ export default function Home() {
                 </div>
               )}
 
-              <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-md dark:border-gray-700 dark:bg-gray-800">
+              {/* 移动端不套卡片：画布直接贴屏幕边缘，可用面积更大；桌面仍保留卡片容器 */}
+              <div className="border-0 bg-transparent p-0 shadow-none lg:rounded-xl lg:border lg:border-gray-100 lg:bg-white lg:p-4 lg:shadow-md dark:lg:border-gray-700 dark:lg:bg-gray-800">
                 {gridDimensions && gridDimensions.N > 100 && (
                   <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-2 text-center text-xs text-blue-700 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
                     <div className="flex items-center justify-center gap-1">
@@ -3421,7 +3528,7 @@ export default function Home() {
                 <div className="relative">
                   <div
                     ref={scrollContainerRef}
-                    className="flex max-h-[70vh] justify-center overflow-auto rounded-lg bg-gray-100 p-2 dark:bg-gray-700"
+                    className="flex max-h-[70vh] justify-center overflow-auto lg:rounded-lg lg:bg-gray-100 lg:p-2 dark:lg:bg-gray-700"
                     style={{ minHeight: '150px' }}
                   >
                     <div className="relative inline-block">
@@ -3557,15 +3664,7 @@ export default function Home() {
                 <div id="edit-tool-card" className="scroll-mt-20">
                   <EditToolPanel
                     tool={editTool}
-                    onToolChange={(tool) => {
-                      setEditTool(tool);
-                      if (tool !== 'select') {
-                        setIsPasteMode(false);
-                      }
-                      if (tool === 'brush' || tool === 'fill' || tool === 'line' || tool === 'rect') {
-                        setIsEraseMode(false);
-                      }
-                    }}
+                    onToolChange={handleEditToolChange}
                     brushSize={brushSize}
                     onBrushSizeChange={setBrushSize}
                     rectFilled={rectFilled}
@@ -3597,8 +3696,10 @@ export default function Home() {
                     onStickerStyleChange={setStickerStyle}
                     stickerSize={stickerSize}
                     onStickerSizeChange={setStickerSize}
-                    canUndo={editHistory.length > 0}
+                    canUndo={undoStack.length > 0}
                     onUndo={handleUndoEdit}
+                    canRedo={redoStack.length > 0}
+                    onRedo={handleRedoEdit}
                   />
                 </div>
               )}
@@ -3615,12 +3716,15 @@ export default function Home() {
                   onModeChange={(mode) => {
                     setPixelationMode(mode);
                     setRemapTrigger((prev) => prev + 1);
+                    clearEditHistory(); // 整图重映射，旧的编辑历史不再适用
                     setIsManualColoringMode(false);
                     setSelectedColor(null);
                   }}
                   onRemoveBackground={handleAutoRemoveBackground}
-                  onUndoBgRemoval={handleUndoBgRemoval}
-                  canUndoBg={Boolean(bgRemovalSnapshot)}
+                  onUndo={handleUndoEdit}
+                  canUndo={undoStack.length > 0}
+                  onRedo={handleRedoEdit}
+                  canRedo={redoStack.length > 0}
                   canRemoveBackground={Boolean(mappedPixelData) && Boolean(gridDimensions) && !isBlankCanvas}
                   onOpenImageEdit={() => setIsImageEditOpen(true)}
                   canEditImage={Boolean(originalImageSrc) && !isBlankCanvas}
@@ -3642,6 +3746,12 @@ export default function Home() {
                   setExcludedColorKeys((prev) => {
                     const next = new Set(prev);
                     next.delete(hex);
+                    // 异步重映射：先记下改之前的网格与色板，等重映射完再记成可撤销操作
+                    pendingExcludeRef.current = {
+                      before: mappedPixelData,
+                      beforeExcluded: Array.from(excludedColorKeys),
+                      afterExcluded: Array.from(next),
+                    };
                     return next;
                   });
                   setRemapTrigger((prev) => prev + 1);
@@ -3650,6 +3760,12 @@ export default function Home() {
                 }}
                 onRestoreAll={() => {
                   setExcludedColorKeys(new Set());
+                  // 异步重映射：先记下改之前的网格与色板，等重映射完再记成可撤销操作
+                  pendingExcludeRef.current = {
+                    before: mappedPixelData,
+                    beforeExcluded: Array.from(excludedColorKeys),
+                    afterExcluded: [],
+                  };
                   setRemapTrigger((prev) => prev + 1);
                   setIsManualColoringMode(false);
                   setSelectedColor(null);
@@ -3930,8 +4046,10 @@ export default function Home() {
           onToggleOpen={() => setIsFloatingPaletteOpen(!isFloatingPaletteOpen)}
           isActive={activeFloatingTool === 'palette'}
           onActivate={handleActivatePalette}
-          canUndo={editHistory.length > 0}
+          canUndo={undoStack.length > 0}
           onUndo={handleUndoEdit}
+          canRedo={redoStack.length > 0}
+          onRedo={handleRedoEdit}
         />
       )}
 
@@ -3986,6 +4104,7 @@ export default function Home() {
       <DonationModal isOpen={isDonationModalOpen} onClose={() => setIsDonationModalOpen(false)} />
 
       {/* 自定义色板编辑器 */}
+      <ModalGuard active={isCustomPaletteEditorOpen} />
       {isCustomPaletteEditorOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4 backdrop-blur-sm">
           <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl dark:bg-gray-800">

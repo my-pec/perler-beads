@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useModalStack } from '../../hooks/useModalStack';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 
 /**
  * 编辑图片弹窗：裁剪 + 格子对齐。
@@ -87,6 +89,8 @@ export default function ImageEditModal({
   onConfirm,
   onCancel,
 }: ImageEditModalProps) {
+  useModalStack();
+  useEscapeToClose(true, onCancel);
   const [mode, setMode] = useState<Mode>('crop');
   const [rotation, setRotation] = useState(0);
   const [flipH, setFlipH] = useState(false);

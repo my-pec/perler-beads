@@ -13,6 +13,7 @@ import {
   type PosterStyle,
 } from '../utils/checkInPoster';
 import { brand } from '../config/brand';
+import { useModalStack } from '../hooks/useModalStack';
 
 interface Props {
   isOpen: boolean;
@@ -53,6 +54,7 @@ export default function CheckInModal({
   title,
   totalBeadCount,
 }: Props) {
+  useModalStack(isOpen);
   const [style, setStyle] = useState<PosterStyle>('simple');
   const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
   const [photoName, setPhotoName] = useState<string>('');
