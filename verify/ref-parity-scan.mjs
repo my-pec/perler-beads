@@ -6,11 +6,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { ensureRefBundle } from './ref-bundle.mjs';
 
 const REF = process.argv[2] || 'verify/ref-page.js';
 const SRC_DIR = path.resolve('src');
 
-const src = fs.readFileSync(REF, 'utf8');
+const src = fs.readFileSync(await ensureRefBundle(REF), 'utf8');
 
 // 1. 抠出所有中文字符串（手写扫描，避免正则被压缩代码里的转义搞坏）
 const labels = new Set();

@@ -4,11 +4,12 @@
  * 输出两段：① 区间原文（写到 <file>.region.txt）② 区间里的中文字符串（手动扫描引号，不用正则）
  */
 import fs from 'node:fs';
+import { ensureRefBundle } from './ref-bundle.mjs';
 
-const file = process.argv[2];
+const file = process.argv[2] || 'verify/ref-page.js';
 const start = Number(process.argv[3] || 0);
 const end = Number(process.argv[4] || 0);
-const src = fs.readFileSync(file, 'utf8');
+const src = fs.readFileSync(await ensureRefBundle(file), 'utf8');
 const seg = src.slice(start, end);
 
 fs.writeFileSync(file + '.region.txt', seg);

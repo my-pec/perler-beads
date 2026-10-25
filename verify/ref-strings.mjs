@@ -3,11 +3,12 @@
  * 用法：node verify/ref-strings.mjs <file> [start] [end]
  */
 import fs from 'node:fs';
+import { ensureRefBundle } from './ref-bundle.mjs';
 
-const file = process.argv[2] || '/tmp/ref-page.js';
+const file = process.argv[2] || 'verify/ref-page.js';
 const start = Number(process.argv[3] || 0);
 const end = Number(process.argv[4] || file.length);
-const src = fs.readFileSync(file, 'utf8').slice(start, end);
+const src = fs.readFileSync(await ensureRefBundle(file), 'utf8').slice(start, end);
 
 const re = /"([^"\\]{1,60})"|'([^'\\]{1,60})'/g;
 const out = [];
