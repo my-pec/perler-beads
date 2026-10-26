@@ -17,6 +17,9 @@
 /.next/
 /.nextdev/
 /out/
+# clean-out.cjs 的兜底产物：目录删不掉（文件占用 / 批量删除限制）时改名弃置
+/.next.stale-*/
+/out.stale-*/
 
 # production
 /build

@@ -41,12 +41,27 @@ const proxyAlive = await new Promise((resolve) => {
   setTimeout(() => { s.destroy(); resolve(false); }, 1200);
 });
 
+// Chrome 的 profile 目录必须显式清理：单次 60~75MB，跑十几轮就能吃满 C 盘。
+const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'doge-audit-'));
+
+/** 尽力删除 profile 目录。Windows 下 Chrome 退出后仍会短暂占用文件，所以要重试。 */
+async function cleanupProfile() {
+  for (let i = 0; i < 8; i++) {
+    try {
+      fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 2 });
+      return;
+    } catch {
+      await sleep(400);
+    }
+  }
+}
+
 const chromeArgs = [
   '--headless=new',
   '--disable-gpu',
   '--hide-scrollbars',
   `--remote-debugging-port=${PORT}`,
-  `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'doge-audit-'))}`,
+  `--user-data-dir=${profileDir}`,
   `--window-size=${W},${H}`,
   'about:blank',
 ];
@@ -55,6 +70,13 @@ if (proxyAlive) {
   chromeArgs.unshift('--proxy-server=http://127.0.0.1:59656');
 }
 const child = spawn(CHROME, chromeArgs, { stdio: 'ignore' });
+
+// Ctrl-C 中断时也要清，否则半途退出又会留一个 70MB 的 profile
+process.on('SIGINT', () => {
+  try { child.kill(); } catch {}
+  try { fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 1 }); } catch {}
+  process.exit(130);
+});
 
 let wsUrl;
 for (let i = 0; i < 80 && !wsUrl; i++) {
@@ -67,6 +89,7 @@ for (let i = 0; i < 80 && !wsUrl; i++) {
 if (!wsUrl) {
   console.error('连不上 Chrome 调试端口');
   child.kill();
+  await cleanupProfile();
   process.exit(1);
 }
 
@@ -323,3 +346,12 @@ if (edit) {
 }
 sock.close();
 child.kill();
+// 等 Chrome 真正退出再删，否则 Windows 会以文件占用拒绝删除。
+await new Promise((resolve) => {
+  const timer = setTimeout(resolve, 3000);
+  child.once('exit', () => {
+    clearTimeout(timer);
+    resolve();
+  });
+});
+await cleanupProfile();

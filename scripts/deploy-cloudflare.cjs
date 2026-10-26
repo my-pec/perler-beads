@@ -284,10 +284,9 @@ function printAuthHelp() {
 
   // 2. 构建
   console.log('▶ 构建中 (npm run export) ...');
-  fs.rmSync(OUT_DIR, { recursive: true, force: true });
-  // 连 .next 一起清掉：服务端模式与静态导出共用同一份 .next 时，
-  // Next 会拿旧 manifest 去解析 /_document，报 PageNotFoundError 直接构建失败。
-  fs.rmSync(path.join(ROOT, '.next'), { recursive: true, force: true });
+  // out/ 与 .next/ 的清理由 export 链路里的 scripts/clean-out.cjs 负责：
+  // 那边有「删不掉就改名弃置」的兜底，能扛住 Windows 文件占用与受限环境的批量删除限制。
+  // 这里再删一遍只会让部署在构建前就挂掉，且删不掉时同样没有退路。
   const build = spawnSync('npm', ['run', 'export'], { cwd: ROOT, stdio: 'inherit', shell: true });
   if (build.status !== 0) {
     restoreConfig();
