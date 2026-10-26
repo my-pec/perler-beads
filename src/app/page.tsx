@@ -3866,7 +3866,7 @@ export default function Home() {
         pb-24 只在有作品时需要（那是给 64px 底栏留的 96px）；落地页没有底栏，
         留 24px + 安全区就够，原来那 96px 是死区。 */}
     <div
-      className={`p-4 sm:p-6 lg:pb-6 flex flex-1 flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 font-[family-name:var(--font-geist-sans)] overflow-x-hidden ${
+      className={`p-4 sm:p-6 lg:pb-6 flex flex-1 flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 overflow-x-hidden ${
         hasWork ? 'pb-24' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
       }`}
     >

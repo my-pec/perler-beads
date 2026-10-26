@@ -1,19 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { brand } from "../config/brand";
-import { Geist, Geist_Mono } from "next/font/google";
 import PwaRegister from "../components/PwaRegister";
 import ResourceGuard from "../components/ResourceGuard";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   // 品牌名 + 品类词两层，和参考站「七卡瓦拼豆底稿生成器 2.0 | …」同构
@@ -58,7 +47,7 @@ export default function RootLayout({
   return (
     <html lang="zh-CN" className="">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased overflow-x-hidden bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100`}
+        className="antialiased overflow-x-hidden bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100"
       >
         <ResourceGuard />
         {children}
