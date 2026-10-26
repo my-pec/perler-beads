@@ -105,7 +105,7 @@ export default function ShareImportModal({ isOpen, onClose, onImported }: Props)
             aria-label="关闭"
             onClick={onClose}
             disabled={busy}
-            className="grid h-9 w-9 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+            className="grid h-10 w-10 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40 dark:hover:bg-gray-700 dark:hover:text-gray-200"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
               <path
@@ -143,7 +143,7 @@ export default function ShareImportModal({ isOpen, onClose, onImported }: Props)
               type="button"
               onClick={onClose}
               disabled={busy}
-              className="rounded-lg px-4 py-2 text-sm text-gray-600 transition hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700"
+              className="inline-flex min-h-[40px] items-center rounded-lg px-4 text-sm text-gray-600 transition hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700"
             >
               取消
             </button>
@@ -151,7 +151,7 @@ export default function ShareImportModal({ isOpen, onClose, onImported }: Props)
               type="button"
               onClick={handleImport}
               disabled={busy}
-              className="rounded-lg bg-gradient-to-r from-pink-500 to-rose-500 px-5 py-2 text-sm font-medium text-white shadow transition hover:shadow-lg disabled:opacity-50"
+              className="inline-flex min-h-[40px] items-center rounded-lg bg-gradient-to-r from-pink-500 to-rose-500 px-5 text-sm font-medium text-white shadow transition hover:shadow-lg disabled:opacity-50"
             >
               {busy ? '导入中…' : '导入'}
             </button>

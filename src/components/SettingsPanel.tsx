@@ -48,7 +48,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             type="button"
             onClick={onClose}
             aria-label="关闭"
-            className="grid h-9 w-9 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+            className="grid h-10 w-10 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -160,7 +160,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         <button
                           key={colorOption.color}
                           onClick={() => onSectionLineColorChange(colorOption.color)}
-                          className={`h-8 w-8 rounded-full border-2 transition-all ${
+                          className={`h-10 w-10 rounded-full border-2 transition-all ${
                             sectionLineColor === colorOption.color
                               ? 'border-gray-800 scale-110 dark:border-gray-300'
                               : 'border-gray-300 hover:border-gray-500 dark:border-gray-600'
@@ -196,11 +196,11 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <div>
             <h3 className="text-base font-medium text-gray-800 mb-3 dark:text-gray-100">数据管理</h3>
             <div className="space-y-3">
-              <button className="w-full py-2 px-4 bg-orange-100 text-orange-700 rounded-lg hover:bg-orange-200 transition-colors text-sm">
+              <button className="flex min-h-[40px] w-full items-center justify-center rounded-lg bg-orange-100 px-4 text-sm text-orange-700 transition-colors hover:bg-orange-200">
                 导出进度数据
               </button>
               
-              <button className="w-full py-2 px-4 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition-colors text-sm">
+              <button className="flex min-h-[40px] w-full items-center justify-center rounded-lg bg-red-100 px-4 text-sm text-red-700 transition-colors hover:bg-red-200">
                 重置所有进度
               </button>
             </div>

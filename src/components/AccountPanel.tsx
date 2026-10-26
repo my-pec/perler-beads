@@ -149,7 +149,7 @@ export default function AccountPanel({ account, open, onOpenChange }: Props) {
                   setMode(m);
                   clearError();
                 }}
-                className={`flex-1 rounded-full py-1.5 text-sm transition ${
+                className={`flex min-h-[40px] flex-1 items-center justify-center rounded-full text-sm transition ${
                   mode === m
                     ? 'bg-white font-medium text-gray-900 shadow dark:bg-gray-900 dark:text-gray-100'
                     : 'text-gray-500 dark:text-gray-400'
@@ -167,7 +167,7 @@ export default function AccountPanel({ account, open, onOpenChange }: Props) {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="昵称（选填）"
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-900"
+                className="min-h-[44px] w-full rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-900"
               />
             )}
             <input
@@ -176,7 +176,7 @@ export default function AccountPanel({ account, open, onOpenChange }: Props) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="邮箱"
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-900"
+              className="min-h-[44px] w-full rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-900"
             />
             <input
               type="password"
@@ -185,7 +185,7 @@ export default function AccountPanel({ account, open, onOpenChange }: Props) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="密码（至少 8 位）"
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-900"
+              className="min-h-[44px] w-full rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-900"
             />
 
             {error && (
@@ -197,7 +197,7 @@ export default function AccountPanel({ account, open, onOpenChange }: Props) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-gradient-to-r from-pink-500 to-rose-500 py-2 text-sm font-medium text-white transition disabled:opacity-60"
+              className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-gradient-to-r from-pink-500 to-rose-500 text-sm font-medium text-white transition disabled:opacity-60"
             >
               {submitting ? '处理中…' : mode === 'login' ? '登录' : '注册并登录'}
             </button>

@@ -76,7 +76,7 @@ export default function CanvasSizeDialog({
           <button
             type="button"
             onClick={onClose}
-            className="grid h-9 w-9 place-items-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+            className="grid h-10 w-10 place-items-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
             aria-label="关闭"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -117,7 +117,7 @@ export default function CanvasSizeDialog({
                 max={MAX_CANVAS_SIDE}
                 value={widthInput}
                 onChange={(event) => setWidthInput(event.target.value)}
-                className="h-9 w-full rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+                className="h-11 w-full rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
               />
             </label>
             <label className="block">
@@ -128,7 +128,7 @@ export default function CanvasSizeDialog({
                 max={MAX_CANVAS_SIDE}
                 value={heightInput}
                 onChange={(event) => setHeightInput(event.target.value)}
-                className="h-9 w-full rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+                className="h-11 w-full rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
               />
             </label>
           </div>
@@ -143,7 +143,7 @@ export default function CanvasSizeDialog({
                   aria-label={label}
                   title={label}
                   onClick={() => setAnchor(index)}
-                  className={`grid h-9 place-items-center rounded border transition-colors ${
+                  className={`grid h-10 place-items-center rounded border transition-colors ${
                     anchor === index
                       ? 'border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-900/40 dark:text-blue-200'
                       : 'border-gray-200 bg-white text-gray-300 hover:border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-500'
@@ -172,7 +172,7 @@ export default function CanvasSizeDialog({
             <button
               type="button"
               onClick={onStartCrop}
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
+              className="flex min-h-[40px] w-full items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
             >
               框选裁剪画布（只保留选中的区域）
             </button>
@@ -183,7 +183,7 @@ export default function CanvasSizeDialog({
           <button
             type="button"
             onClick={onClose}
-            className="h-9 rounded-lg bg-gray-100 px-4 text-xs text-gray-700 transition-colors hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+            className="inline-flex min-h-[40px] items-center rounded-lg bg-gray-100 px-4 text-xs text-gray-700 transition-colors hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
           >
             取消
           </button>
@@ -191,7 +191,7 @@ export default function CanvasSizeDialog({
             type="button"
             disabled={!parsed.valid}
             onClick={() => onApply(parsed.w, parsed.h, anchor)}
-            className="h-9 rounded-lg bg-gray-900 px-4 text-xs font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+            className="inline-flex min-h-[40px] items-center rounded-lg bg-gray-900 px-4 text-xs font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
           >
             应用
           </button>

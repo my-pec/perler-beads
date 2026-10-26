@@ -131,7 +131,7 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
                 value={tempOptions.authorName ?? ''}
                 onChange={(e) => handleOptionChange('authorName', e.target.value)}
                 placeholder="@你的社交账号（可留空）"
-                className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+                className="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
               />
             </div>
 
@@ -219,14 +219,14 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
                         key={colorOpt.value}
                         type="button"
                         onClick={() => handleOptionChange('gridLineColor', colorOpt.value)}
-                        className={`w-8 h-8 rounded-full border-2 transition-all duration-150 flex items-center justify-center 
+                        className={`h-10 w-10 rounded-full border-2 transition-all duration-150 flex items-center justify-center 
                                     ${tempOptions.gridLineColor === colorOpt.value 
                                       ? 'border-blue-500 ring-2 ring-blue-500 ring-offset-1 dark:ring-offset-gray-800' 
                                       : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500'}`}
                         title={colorOpt.name}
                       >
                         <span 
-                          className="block w-6 h-6 rounded-full"
+                          className="block h-8 w-8 rounded-full"
                           style={{ backgroundColor: colorOpt.value }}
                         ></span>
                       </button>
@@ -388,7 +388,7 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
                       value={watermarkConfig.text}
                       onChange={(e) => setWatermarkConfig((prev) => ({ ...prev, text: e.target.value }))}
                       placeholder="自定义水印内容，如 @你的昵称"
-                      className="mt-1 h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+                      className="mt-1 h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
                     />
                   </div>
                 </div>
@@ -415,7 +415,7 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
                       key={m.key}
                       type="button"
                       onClick={() => setPreviewOptions((prev) => ({ ...prev, material: m.key }))}
-                      className={`py-1.5 text-xs rounded-lg border transition-colors ${
+                      className={`inline-flex min-h-[40px] items-center justify-center rounded-lg border text-xs transition-colors ${
                         previewOptions.material === m.key
                           ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-300'
                           : 'border-gray-200 text-gray-600 hover:border-gray-300 dark:border-gray-600 dark:text-gray-300'
@@ -532,7 +532,7 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
                   const result = await downloadIronedPreview(patternData, patternDims, previewOptions);
                   setPreviewPhase(result === 'error' ? 'error' : 'ready');
                 }}
-                className="w-full py-2 rounded-lg border border-blue-300 text-xs text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-60 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-500/10"
+                className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-blue-300 text-xs text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-60 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-500/10"
               >
                 {previewPhase === 'generating' ? '正在生成烫豆预览图…' : '生成并下载预览图'}
               </button>
