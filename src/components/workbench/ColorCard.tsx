@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { ColorSystem } from '../../utils/pixelation';
-import { colorSystemOptions, getColorKeyByHex } from '../../utils/colorSystemUtils';
+import { colorSystemOptions, getColorKeyByHex, sortColorsByHue } from '../../utils/colorSystemUtils';
 
 export interface ColorCountMap {
   [hex: string]: { count: number; color: string };
@@ -47,7 +47,21 @@ export default function ColorCard({
   isCustomPalette,
   sortColorKeys,
 }: ColorCardProps) {
-  const keys = colorCounts ? Object.keys(colorCounts).sort(sortColorKeys) : [];
+  // 默认「色号」＝改造前的行为，视觉零变化；「色相」把相近颜色排到一起，
+  // 上色时找同一色系更快。色相序直接复用调色盘在用的 sortColorsByHue，
+  // 不另写一套自然序比较（sortColorKeys 已经把 A1 < A2 < A10 处理好了）。
+  const [sortMode, setSortMode] = useState<'key' | 'hue'>('key');
+
+  const sortHexes = useMemo(() => {
+    const byKey = (list: string[]) => list.sort(sortColorKeys);
+    const byHue = (list: string[]) =>
+      sortColorsByHue(list.map((hex) => ({ hex, color: colorCounts?.[hex]?.color || hex }))).map(
+        (item) => item.hex
+      );
+    return (list: string[]) => (sortMode === 'hue' ? byHue(list) : byKey(list));
+  }, [colorCounts, sortMode, sortColorKeys]);
+
+  const keys = colorCounts ? sortHexes(Object.keys(colorCounts)) : [];
 
   return (
     <section className="w-full rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
@@ -59,6 +73,33 @@ export default function ColorCard({
       <p className="mb-3 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
         点击色号将它排除，该颜色的豆子会自动替换为最接近的颜色。
       </p>
+
+      {keys.length > 1 && (
+        <div className="mb-2 flex items-center justify-end gap-1 text-[11px]">
+          <span className="mr-0.5 text-gray-400 dark:text-gray-500">排序</span>
+          {(
+            [
+              ['key', '色号'],
+              ['hue', '色相'],
+            ] as const
+          ).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setSortMode(mode)}
+              aria-pressed={sortMode === mode}
+              // 视觉 32 高，靠伪元素把命中区补到 40（这一行在手机上位于抽屉里，高度紧张）
+              className={`relative inline-flex h-8 items-center rounded-full px-2.5 transition-colors after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] ${
+                sortMode === mode
+                  ? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900'
+                  : 'text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {keys.length === 0 ? (
         <p className="rounded-lg bg-gray-50 px-3 py-6 text-center text-xs text-gray-400 dark:bg-gray-900/40 dark:text-gray-500">
@@ -135,8 +176,7 @@ export default function ColorCard({
           {showExcludedColors && (
             <div className="mt-2 rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-900/40">
               <ul className="max-h-40 space-y-1 overflow-y-auto overscroll-contain">
-                {Array.from(excludedColorKeys)
-                  .sort(sortColorKeys)
+                {sortHexes(Array.from(excludedColorKeys))
                   .map((hexKey) => (
                     <li key={hexKey} className="flex items-center justify-between gap-2 px-1 py-0.5">
                       <span className="flex min-w-0 items-center gap-2">
