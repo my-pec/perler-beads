@@ -673,3 +673,16 @@ React 收不到 change 事件 → 上传静默失败，后续断言全部连带�
 另一个不是脚本 bug 但值得记的：画布用的是 `onMouseDown/onMouseUp`，
 CDP 的 `Input.dispatchMouseEvent` 在无头模式下偶尔丢事件，改成页面内
 `dispatchEvent(new MouseEvent(...))` 才稳定；同时用 `elementFromPoint` 确认没被覆盖层挡住。
+
+### T-33 补充（2026-10-26 二次确认）：EPERM 就是「有进程占着 out/」
+
+又一次连跑 5 次全卡在 `out/404.html`。用 `Get-Process node | 查 CommandLine`
+发现三条**上一轮遗留的静态服务**（`scripts/dev-server.cjs 5174`、
+`server.cjs 5175`、`repo-root-server.cjs 5181`）在服务 `out/`，
+加上本地 `wrangler dev` 一起占着文件句柄。全部结束后：
+
+- `fs.rmSync('out')` 与 `.next` 立刻成功；
+- 同一条 `npm run export` **0 次重试**直接通过（之前是 3~5 次）。
+
+所以判别顺序应该是：① `clean-out` 是否报「改名弃置」→ ② 有没有 node 进程在服务 out/
+→ ③ 都没有才可能是瞬时竞争。重试只是兜底，不是解法。
