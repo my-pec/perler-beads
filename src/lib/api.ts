@@ -53,6 +53,8 @@ export interface Project {
   publishedAt?: number | null;
   createdAt: number;
   updatedAt: number;
+  /** 分享时填的联系方式（微信 / QQ / 邮箱），未填为 null */
+  contact?: string | null;
   data?: unknown;
 }
 
@@ -293,14 +295,26 @@ export function deleteProject(id: string) {
  * 发布/取消发布到画廊；首次调用会生成分享码，之后重复调用不换码。
  * 私密作品传 lock=true 时会返回带口令段的完整分享码（fullShareCode）。
  */
-export function publishProject(id: string, isPublic: boolean, lock = false) {
+export function publishProject(
+  id: string,
+  isPublic: boolean,
+  lock = false,
+  /**
+   * 可选的联系方式。传字符串＝写入，传 null＝清空，**不传＝保持库里的原值**
+   * （服务端按字段是否存在判断），所以切换公开/私密时不用把联系方式一起带上。
+   */
+  contact?: string | null
+) {
+  const body: Record<string, unknown> = { isPublic, lock };
+  if (contact !== undefined) body.contact = contact;
   return request<{
     shareCode: string;
     fullShareCode: string;
     isPublic: boolean;
     publishedAt: number;
     passwordRequired: boolean;
-  }>(`/api/projects/${id}/share`, { method: 'POST', body: { isPublic, lock } });
+    contact: string | null;
+  }>(`/api/projects/${id}/share`, { method: 'POST', body });
 }
 
 export function unpublishProject(id: string) {
@@ -324,6 +338,8 @@ export function getSharedProject(code: string) {
 /** 画廊作品详情（只对公开作品开放） */
 export interface GalleryWork extends GalleryItem {
   author: string | null;
+  /** 作者留下的联系方式（微信 / QQ / 邮箱），未填为 null */
+  contact: string | null;
 }
 
 export function getGalleryWork(id: string) {

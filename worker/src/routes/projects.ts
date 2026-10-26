@@ -40,6 +40,8 @@ interface ProjectRow {
   published_at?: number | null;
   created_at: number;
   updated_at: number;
+  /** 分享时留下的联系方式，只有详情查询会用 SELECT * 带出来 */
+  contact?: string | null;
 }
 
 /** 去掉 0/O/1/I 等易混字符，方便口头/截图分享 */
@@ -159,6 +161,7 @@ function toProjectDto(row: ProjectRow, withData = false) {
     publishedAt: row.published_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    contact: row.contact ?? null,
     ...(withData ? { data } : {}),
   };
 }
@@ -351,6 +354,17 @@ interface ShareProjectBody {
   isPublic?: boolean;
   /** 私密作品是否要求口令（只有带口令段的完整码能导入） */
   lock?: boolean;
+  /** 可选的联系方式（微信 / QQ / 邮箱）。只在公开作品详情页展示，列表不返回 */
+  contact?: string | null;
+}
+
+/** 联系方式最多 64 字符，去掉控制字符与首尾空白 */
+const CONTACT_MAX = 64;
+function normalizeContact(input: unknown): string | null {
+  if (typeof input !== 'string') return null;
+  const cleaned = input.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (!cleaned) return null;
+  return cleaned.slice(0, CONTACT_MAX);
 }
 
 /**
@@ -387,12 +401,31 @@ projectRoutes.post('/:id/share', async (c) => {
   }
 
   const ts = now();
-  await c.env.DB.prepare(
-    `UPDATE projects SET share_code = ?1, is_public = ?2, published_at = ?3, share_locked = ?4
-     WHERE id = ?5 AND user_id = ?6`
-  )
-    .bind(code, isPublic ? 1 : 0, ts, locked ? 1 : 0, id, userId)
-    .run();
+  // 没传 contact 就不动库里的值（改公开/私密时不该把已填的联系方式冲掉）；
+  // 显式传 null 或空串才是「清空」。
+  const hasContactField = Object.prototype.hasOwnProperty.call(body, 'contact');
+  const contact = hasContactField ? normalizeContact(body.contact) : undefined;
+
+  if (hasContactField) {
+    await c.env.DB.prepare(
+      `UPDATE projects SET share_code = ?1, is_public = ?2, published_at = ?3, share_locked = ?4, contact = ?5
+       WHERE id = ?6 AND user_id = ?7`
+    )
+      .bind(code, isPublic ? 1 : 0, ts, locked ? 1 : 0, contact ?? null, id, userId)
+      .run();
+  } else {
+    await c.env.DB.prepare(
+      `UPDATE projects SET share_code = ?1, is_public = ?2, published_at = ?3, share_locked = ?4
+       WHERE id = ?5 AND user_id = ?6`
+    )
+      .bind(code, isPublic ? 1 : 0, ts, locked ? 1 : 0, id, userId)
+      .run();
+  }
+
+  // 公开作品才对外给联系方式；私密作品即使填了也不回传，避免误展示
+  const stored = await c.env.DB.prepare(`SELECT contact FROM projects WHERE id = ?1 AND user_id = ?2`)
+    .bind(id, userId)
+    .first<{ contact: string | null }>();
 
   const fullShareCode = await buildFullShareCode(code, locked, c.env.JWT_SECRET);
   return c.json({
@@ -401,6 +434,7 @@ projectRoutes.post('/:id/share', async (c) => {
     isPublic,
     publishedAt: ts,
     passwordRequired: locked,
+    contact: isPublic ? stored?.contact ?? null : null,
   });
 });
 

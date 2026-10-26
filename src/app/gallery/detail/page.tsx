@@ -126,6 +126,11 @@ export default function GalleryDetailPage() {
                   {work.author && (
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">作者：{work.author}</p>
                   )}
+                  {work.contact && (
+                    <p className="mt-1 break-words text-xs text-gray-500 dark:text-gray-400">
+                      联系方式：<span className="select-all text-gray-700 dark:text-gray-200">{work.contact}</span>
+                    </p>
+                  )}
                 </div>
 
                 {/* 主操作紧跟作品信息，移动端不用先划过分享码才看到 */}

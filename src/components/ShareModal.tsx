@@ -7,7 +7,7 @@
  * 避免每分享一次就多占一个云端额度。
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { ApiError, createProject, publishProject, updateProject } from '../lib/api';
+import { ApiError, createProject, getProject, publishProject, updateProject } from '../lib/api';
 import type { AccountState } from '../hooks/useAccount';
 import type { SaveBundle } from '../lib/project';
 import { brand } from '../config/brand';
@@ -54,6 +54,7 @@ export default function ShareModal({
   const [name, setName] = useState(defaultName);
   const [isPublic, setIsPublic] = useState(true);
   const [lock, setLock] = useState(false);
+  const [contact, setContact] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PublishResult | null>(null);
@@ -64,11 +65,30 @@ export default function ShareModal({
     setName(defaultName);
     setIsPublic(true);
     setLock(false);
+    setContact('');
     setBusy(false);
     setError(null);
     setResult(null);
     setCopied(false);
   }, [isOpen, defaultName]);
+
+  // 已发布过的作品再打开分享面板时，把之前填的联系方式带出来，
+  // 否则用户一保存就把原来的清空了（输入框看着是空的）。拉取失败就留空，不打扰。
+  useEffect(() => {
+    if (!isOpen || !projectId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await getProject(projectId);
+        if (!cancelled) setContact(res.project.contact ?? '');
+      } catch {
+        /* 拉不到就按空处理 */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, projectId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -120,7 +140,9 @@ export default function ShareModal({
         id = created.project.id;
       }
 
-      const published = await publishProject(id, isPublic, lock);
+      // 输入框里是什么就存什么（空串＝清空）。私密作品不展示，但保留在库里，
+      // 以后改回公开时不用重填。
+      const published = await publishProject(id, isPublic, lock, contact.trim());
       const next = {
         projectId: id,
         shareCode: published.shareCode,
@@ -231,6 +253,23 @@ export default function ShareModal({
                   </label>
                 )}
               </div>
+
+              {isPublic && (
+                <label className="block text-sm text-gray-700 dark:text-gray-200">
+                  联系方式（可选）
+                  <input
+                    type="text"
+                    value={contact}
+                    onChange={(e) => setContact(e.target.value)}
+                    maxLength={64}
+                    placeholder="微信 / QQ / 邮箱，会显示在作品详情页"
+                    className="mt-1.5 h-10 w-full rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-900"
+                  />
+                  <span className="mt-1 block text-[11px] text-gray-400 dark:text-gray-500">
+                    只有公开作品会展示，方便别人找到你；留空则不显示。
+                  </span>
+                </label>
+              )}
 
               <p className="rounded-lg bg-gray-50 px-3 py-2 text-[11px] leading-relaxed text-gray-500 dark:bg-gray-900/50 dark:text-gray-400">
                 任何人都能用分享码把作品导入到画布；公开作品也会出现在画廊列表里。

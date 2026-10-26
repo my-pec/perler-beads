@@ -25,6 +25,8 @@ interface GalleryRow {
   published_at: number | null;
   created_at: number;
   updated_at: number;
+  /** 作者留下的联系方式，只有详情接口会查这一列 */
+  contact?: string | null;
 }
 
 interface SharedRow extends GalleryRow {
@@ -140,7 +142,7 @@ galleryRoutes.get('/:id', async (c) => {
 
   const row = await c.env.DB.prepare(
     `SELECT p.id, p.name, p.grid_size, p.palette, p.preview, p.share_code, p.is_public, p.published_at, p.created_at, p.updated_at,
-            u.display_name AS author
+            p.contact, u.display_name AS author
      FROM projects p
      LEFT JOIN users u ON u.id = p.user_id
      WHERE p.id = ?1 AND p.is_public = 1 AND p.is_hidden = 0`
@@ -150,7 +152,14 @@ galleryRoutes.get('/:id', async (c) => {
 
   if (!row) return fail(c, 404, 'work_not_found', '作品不存在或已下架');
 
-  return c.json({ work: { ...toCard(row), author: row.author || null } });
+  return c.json({
+    work: {
+      ...toCard(row),
+      author: row.author || null,
+      // 只有公开作品会走到这里；联系方式为空就是 null
+      contact: row.contact ?? null,
+    },
+  });
 });
 
 export const shareRoutes = new Hono<Bindings>();
