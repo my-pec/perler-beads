@@ -154,10 +154,13 @@ ok('A7c', '404 页有内容且不是空白', notFoundText.length > 10, notFoundT
 await shot(path.join(OUTDIR, 'after-404.png'));
 
 // ── A3 专注拼豆已下线 ──
+// 线上 /focus 由 _redirects 302 回首页；本地静态服务走 404.html。
+// 两种都算对：只要页面里没有「专心拼豆」，且最终落在首页或 404 页。
 await goto(BASE + '/focus');
 const focusText = await bodyText();
-const focusGone = !/专心拼豆/.test(focusText) && (/404|不存在|回到首页|没找到|页面/.test(focusText) || focusText.length < 40);
-ok('A3', '/focus 已下线（走 404，无「专心拼豆」）', focusGone, focusText.slice(0, 50));
+const focusPath = await ev('location.pathname');
+const focusGone = !/专心拼豆/.test(focusText) && (focusPath === '/' || /404|不存在|回到首页|没找到|拼不出来/.test(focusText) || focusText.length < 40);
+ok('A3', '/focus 已下线（回首页或 404，无「专心拼豆」）', focusGone, `${focusPath} | ${focusText.slice(0, 40)}`);
 
 await goto(BASE + '/');
 const homeHasFocus = /专心拼豆/.test(await bodyText());
