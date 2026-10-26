@@ -183,7 +183,7 @@ export default function PWADebug() {
   const unsupported = Object.entries(state.cssSupport).filter(([, ok]) => !ok).map(([label]) => label);
 
   return (
-    <div className="min-h-screen bg-gray-50 px-4 py-6 text-gray-900 dark:bg-gray-950 dark:text-gray-100 sm:px-6">
+    <div className="min-h-dvh bg-gray-50 px-4 py-6 text-gray-900 dark:bg-gray-950 dark:text-gray-100 sm:px-6">
       <div className="mx-auto w-full max-w-3xl space-y-4">
         <header className="flex flex-wrap items-center gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
           <h1 className="text-xl font-semibold">浏览器兼容与缓存诊断</h1>
@@ -191,7 +191,7 @@ export default function PWADebug() {
             type="button"
             onClick={() => void collect()}
             disabled={checking}
-            className="ml-auto rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-600 transition hover:border-pink-300 hover:text-pink-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
+            className="ml-auto inline-flex min-h-[40px] items-center rounded-lg border border-gray-200 px-3 text-xs text-gray-600 transition hover:border-pink-300 hover:text-pink-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
           >
             {checking ? '正在收集…' : '刷新诊断'}
           </button>
@@ -266,14 +266,14 @@ export default function PWADebug() {
               type="button"
               onClick={() => void collect()}
               disabled={checking}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 transition hover:border-pink-300 hover:text-pink-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-200"
+              className="inline-flex min-h-[40px] items-center rounded-lg border border-gray-200 px-3 text-xs text-gray-700 transition hover:border-pink-300 hover:text-pink-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-200"
             >
               {checking ? '处理中…' : '刷新诊断'}
             </button>
             <button
               type="button"
               onClick={() => void copyJson()}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+              className="inline-flex min-h-[40px] items-center rounded-lg border border-gray-200 px-3 text-xs text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
             >
               一键复制诊断 JSON
             </button>
@@ -281,7 +281,7 @@ export default function PWADebug() {
               type="button"
               onClick={() => setConfirming(true)}
               disabled={cleaning}
-              className="rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white transition hover:bg-gray-700 disabled:opacity-50 dark:bg-white dark:text-gray-900"
+              className="inline-flex min-h-[40px] items-center rounded-lg bg-gray-900 px-3 text-xs font-medium text-white transition hover:bg-gray-700 disabled:opacity-50 dark:bg-white dark:text-gray-900"
             >
               清除站点旧缓存并刷新
             </button>
@@ -297,14 +297,14 @@ export default function PWADebug() {
                 <button
                   type="button"
                   onClick={() => void clearCache()}
-                  className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white"
+                  className="inline-flex min-h-[40px] items-center rounded-lg bg-amber-600 px-3 text-xs font-medium text-white"
                 >
                   确认清理并刷新
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirming(false)}
-                  className="rounded-lg border border-amber-300 px-3 py-1.5 text-xs"
+                  className="inline-flex min-h-[40px] items-center rounded-lg border border-amber-300 px-3 text-xs"
                 >
                   取消
                 </button>
@@ -321,12 +321,12 @@ export default function PWADebug() {
 
         <details className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
           <summary className="cursor-pointer text-sm font-semibold">诊断 JSON</summary>
-          <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-gray-50 p-3 text-[11px] leading-relaxed text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+          <pre className="mt-2 max-h-80 overflow-auto overscroll-contain whitespace-pre-wrap break-all rounded-lg bg-gray-50 p-3 text-[11px] leading-relaxed text-gray-600 dark:bg-gray-800 dark:text-gray-300">
             {mounted ? JSON.stringify({ ...state, checkedAt: new Date().toISOString() }, null, 2) : ''}
           </pre>
         </details>
 
-        <p className="pb-6 text-[11px] text-gray-400">
+        <p className="pb-[max(1.5rem,env(safe-area-inset-bottom))] text-[11px] text-gray-400">
           如果清理缓存后仍然异常，请把上面的诊断 JSON 发给我们，能省很多来回。
         </p>
       </div>
