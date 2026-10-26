@@ -34,7 +34,7 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
+    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <form
         onSubmit={submit}
         className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900"
@@ -49,7 +49,6 @@ export default function AdminLoginPage() {
           id="admin-password"
           type="password"
           value={password}
-          autoFocus
           onChange={(e) => setPassword(e.target.value)}
           className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-950"
           placeholder="管理员密码"
@@ -64,13 +63,16 @@ export default function AdminLoginPage() {
         <button
           type="submit"
           disabled={busy || !password}
-          className="mt-4 w-full rounded-lg bg-pink-500 px-3 py-2 text-sm font-medium text-white transition hover:bg-pink-600 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-4 min-h-[44px] w-full rounded-lg bg-pink-500 px-3 text-sm font-medium text-white transition hover:bg-pink-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy ? '登录中…' : '登录'}
         </button>
 
         <div className="mt-4 text-center">
-          <Link href="/" className="text-xs text-gray-500 hover:underline dark:text-gray-400">
+          <Link
+            href="/"
+            className="inline-flex min-h-[36px] items-center px-2 text-xs text-gray-500 hover:underline dark:text-gray-400"
+          >
             返回首页
           </Link>
         </div>

@@ -36,6 +36,77 @@ function formatTime(ts: number | null): string {
   return new Date(ts).toLocaleString('zh-CN', { hour12: false });
 }
 
+/**
+ * 作品行的三个治理按钮。表格（桌面）与卡片（手机）共用，避免两套逻辑漂移——
+ * 之前只在最右列、24px 高、要横滚 360px 才够得到。
+ */
+function ProjectActions({
+  project,
+  busy,
+  runAction,
+  stretch,
+}: {
+  project: AdminProject;
+  busy: boolean;
+  runAction: (id: string, action: () => Promise<unknown>, confirmText?: string) => Promise<void>;
+  /** 卡片里用：三个按钮等分通栏；表格里用：按内容宽度 */
+  stretch?: boolean;
+}) {
+  return (
+    <div className={stretch ? 'flex gap-1.5' : 'flex flex-wrap gap-1.5'}>
+      <button
+        disabled={busy}
+        onClick={() => runAction(project.id, () => adminSetVisibility(project.id, !project.isPublic))}
+        className={`rounded-lg border border-gray-200 hover:border-pink-300 hover:text-pink-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 ${
+          stretch ? 'min-h-[44px] flex-1 text-xs' : 'px-2 py-1'
+        }`}
+      >
+        {project.isPublic ? '下架' : '公开'}
+      </button>
+      <button
+        disabled={busy}
+        onClick={() => runAction(project.id, () => adminSetHidden(project.id, !project.isHidden))}
+        className={`rounded-lg border border-gray-200 hover:border-amber-300 hover:text-amber-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 ${
+          stretch ? 'min-h-[44px] flex-1 text-xs' : 'px-2 py-1'
+        }`}
+      >
+        {project.isHidden ? '取消隐藏' : '隐藏'}
+      </button>
+      <button
+        disabled={busy}
+        onClick={() =>
+          runAction(
+            project.id,
+            () => adminDeleteProject(project.id),
+            `确定要删除「${project.name}」吗？此操作不可撤销。`
+          )
+        }
+        className={`rounded-lg border border-gray-200 text-red-600 hover:border-red-300 disabled:opacity-50 dark:border-gray-700 dark:text-red-400 ${
+          stretch ? 'min-h-[44px] flex-1 text-xs' : 'px-2 py-1'
+        }`}
+      >
+        删除
+      </button>
+    </div>
+  );
+}
+
+/** 状态徽标（公开/私密 + 已隐藏），表格与卡片共用 */
+function StatusBadges({ project }: { project: AdminProject }) {
+  return (
+    <>
+      <span className="mr-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+        {project.isPublic ? '公开' : '私密'}
+      </span>
+      {project.isHidden && (
+        <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] text-red-600 dark:bg-red-950 dark:text-red-400">
+          已隐藏
+        </span>
+      )}
+    </>
+  );
+}
+
 export default function AdminPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
@@ -123,14 +194,17 @@ export default function AdminPage() {
   };
 
   if (!ready) {
-    return <main className="flex min-h-screen items-center justify-center text-sm text-gray-500">正在校验管理会话…</main>;
+    return <main className="flex min-h-dvh items-center justify-center text-sm text-gray-500">正在校验管理会话…</main>;
   }
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <header className="flex flex-wrap items-center gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
         <h1 className="text-lg font-semibold">管理员后台</h1>
-        <Link href="/" className="text-xs text-gray-500 hover:underline dark:text-gray-400">
+        <Link
+          href="/"
+          className="inline-flex min-h-[36px] items-center px-1 text-xs text-gray-500 hover:underline dark:text-gray-400"
+        >
           返回首页
         </Link>
         <button
@@ -138,7 +212,7 @@ export default function AdminPage() {
             clearAdminToken();
             router.replace('/admin/login');
           }}
-          className="ml-auto rounded-lg border border-gray-200 px-2.5 py-1 text-xs text-gray-600 hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300"
+          className="ml-auto inline-flex min-h-[36px] items-center rounded-lg border border-gray-200 px-3 text-xs text-gray-600 hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300"
         >
           退出登录
         </button>
@@ -180,7 +254,7 @@ export default function AdminPage() {
           />
           <button
             type="submit"
-            className="rounded-lg bg-gray-900 px-3 py-2 text-xs font-medium text-white dark:bg-gray-100 dark:text-gray-900"
+            className="inline-flex min-h-[40px] items-center rounded-lg bg-gray-900 px-3 text-xs font-medium text-white dark:bg-gray-100 dark:text-gray-900"
           >
             搜索
           </button>
@@ -191,14 +265,15 @@ export default function AdminPage() {
                 setQuery('');
                 void load('');
               }}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 dark:border-gray-700 dark:text-gray-300"
+              className="inline-flex min-h-[40px] items-center rounded-lg border border-gray-200 px-3 text-xs text-gray-600 dark:border-gray-700 dark:text-gray-300"
             >
               清除
             </button>
           )}
         </form>
 
-        <div className="mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
+        {/* 桌面：表格。手机上隐藏——720px 宽的表格在 390 屏上要横滚两倍，操作按钮还在最右列 */}
+        <div className="mt-4 hidden overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm lg:block dark:border-gray-800 dark:bg-gray-900">
           <table className="w-full min-w-[720px] text-left text-xs">
             <thead className="border-b border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400">
               <tr>
@@ -236,53 +311,71 @@ export default function AdminPage() {
                   <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{p.ownerEmail || '—'}</td>
                   <td className="px-3 py-2 font-mono text-gray-600 dark:text-gray-300">{p.shareCode || '—'}</td>
                   <td className="px-3 py-2">
-                    <span className="mr-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                      {p.isPublic ? '公开' : '私密'}
-                    </span>
-                    {p.isHidden && (
-                      <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] text-red-600 dark:bg-red-950 dark:text-red-400">
-                        已隐藏
-                      </span>
-                    )}
+                    <StatusBadges project={p} />
                   </td>
                   <td className="px-3 py-2 text-gray-500">{formatTime(p.createdAt)}</td>
                   <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        disabled={busyId === p.id}
-                        onClick={() => runAction(p.id, () => adminSetVisibility(p.id, !p.isPublic))}
-                        className="rounded-lg border border-gray-200 px-2 py-1 hover:border-pink-300 hover:text-pink-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
-                      >
-                        {p.isPublic ? '下架' : '公开'}
-                      </button>
-                      <button
-                        disabled={busyId === p.id}
-                        onClick={() => runAction(p.id, () => adminSetHidden(p.id, !p.isHidden))}
-                        className="rounded-lg border border-gray-200 px-2 py-1 hover:border-amber-300 hover:text-amber-600 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300"
-                      >
-                        {p.isHidden ? '取消隐藏' : '隐藏'}
-                      </button>
-                      <button
-                        disabled={busyId === p.id}
-                        onClick={() =>
-                          runAction(p.id, () => adminDeleteProject(p.id), `确定要删除「${p.name}」吗？此操作不可撤销。`)
-                        }
-                        className="rounded-lg border border-gray-200 px-2 py-1 text-red-600 hover:border-red-300 disabled:opacity-50 dark:border-gray-700 dark:text-red-400"
-                      >
-                        删除
-                      </button>
-                    </div>
+                    <ProjectActions project={p} busy={busyId === p.id} runAction={runAction} />
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+
+        {/* 手机：卡片列表。作品名 + 状态一行，作者/分享码两列，操作按钮通栏三等分（44 高） */}
+        <div className="mt-4 space-y-2 lg:hidden">
+          {loading && (
+            <p className="rounded-xl border border-gray-200 bg-white py-6 text-center text-xs text-gray-500 dark:border-gray-800 dark:bg-gray-900">
+              加载中…
+            </p>
+          )}
+          {!loading && projects.length === 0 && (
+            <p className="rounded-xl border border-gray-200 bg-white py-6 text-center text-xs text-gray-500 dark:border-gray-800 dark:bg-gray-900">
+              没有符合条件的作品
+            </p>
+          )}
+          {projects.map((p) => (
+            <div
+              key={p.id}
+              className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">{p.name}</p>
+                  <p className="mt-0.5 text-[11px] text-gray-400">
+                    {p.gridSize || '—'} · {p.palette || '无色板'} · {p.beadCount} 颗
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap justify-end">
+                  <StatusBadges project={p} />
+                </div>
+              </div>
+              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+                <div className="min-w-0">
+                  <dt className="text-gray-400">作者</dt>
+                  <dd className="truncate text-gray-600 dark:text-gray-300">{p.ownerEmail || '—'}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-gray-400">分享码</dt>
+                  <dd className="truncate font-mono text-gray-600 dark:text-gray-300">{p.shareCode || '—'}</dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-gray-400">创建时间</dt>
+                  <dd className="text-gray-500">{formatTime(p.createdAt)}</dd>
+                </div>
+              </dl>
+              <div className="mt-2.5">
+                <ProjectActions project={p} busy={busyId === p.id} runAction={runAction} stretch />
+              </div>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="mt-6">
         <h2 className="text-sm font-semibold">注册用户</h2>
-        <div className="mt-3 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
+        <div className="mt-3 hidden overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm lg:block dark:border-gray-800 dark:bg-gray-900">
           <table className="w-full min-w-[520px] text-left text-xs">
             <thead className="border-b border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400">
               <tr>
@@ -310,6 +403,37 @@ export default function AdminPage() {
               ))}
             </tbody>
           </table>
+        </div>
+
+        {/* 手机：用户卡片（邮箱一行、昵称/图纸数/注册时间两列） */}
+        <div className="mt-3 space-y-2 lg:hidden">
+          {users.length === 0 && (
+            <p className="rounded-xl border border-gray-200 bg-white py-6 text-center text-xs text-gray-500 dark:border-gray-800 dark:bg-gray-900">
+              还没有注册用户
+            </p>
+          )}
+          {users.map((u) => (
+            <div
+              key={u.id}
+              className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900"
+            >
+              <p className="truncate text-sm text-gray-700 dark:text-gray-200">{u.email}</p>
+              <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+                <div>
+                  <dt className="text-gray-400">昵称</dt>
+                  <dd className="truncate text-gray-500">{u.displayName || '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-gray-400">图纸数</dt>
+                  <dd className="text-gray-500">{u.projectCount}</dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-gray-400">注册时间</dt>
+                  <dd className="text-gray-500">{formatTime(u.createdAt)}</dd>
+                </div>
+              </dl>
+            </div>
+          ))}
         </div>
       </section>
     </main>
