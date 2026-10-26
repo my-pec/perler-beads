@@ -461,7 +461,7 @@ export default function FocusMode() {
 
   if (!mappedPixelData || !gridDimensions) {
     return (
-      <div className="min-h-screen bg-gray-100 dark:bg-gray-900 flex items-center justify-center">
+      <div className="min-h-dvh bg-gray-100 dark:bg-gray-900 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
           <p className="text-gray-600 dark:text-gray-400">加载中...</p>
@@ -477,10 +477,16 @@ export default function FocusMode() {
   return (
     <div className="h-dvh flex flex-col bg-gray-50 dark:bg-gray-900">
       {/* 顶部导航栏 */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 sm:px-4">
+      <header
+        className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-3 dark:border-gray-700 dark:bg-gray-800 sm:px-4"
+        style={{
+          height: 'calc(3.5rem + env(safe-area-inset-top))',
+          paddingTop: 'env(safe-area-inset-top)',
+        }}
+      >
         <button
           onClick={() => window.history.back()}
-          className="flex min-h-[32px] items-center text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white"
+          className="flex min-h-[40px] items-center pr-2 text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white"
         >
           <svg className="w-6 h-6 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -489,7 +495,11 @@ export default function FocusMode() {
         </button>
         {/* 品牌标识：专心模式是独立全屏页，没有顶栏导航，这里补四色圆点作为唯一品牌锚点 */}
         <div className="flex items-center gap-2">
-          <Link href="/" aria-label={brand.name} className="flex items-center">
+          <Link
+            href="/"
+            aria-label={brand.name}
+            className="relative flex items-center after:absolute after:-inset-x-3 after:-inset-y-3 after:content-['']"
+          >
             <span className="grid grid-cols-2 gap-[3px]">
               <span className="h-2 w-2 rounded-full bg-pink-400" />
               <span className="h-2 w-2 rounded-full bg-amber-400" />
@@ -502,7 +512,7 @@ export default function FocusMode() {
         <button
           onClick={() => setFocusState(prev => ({ ...prev, showSettingsPanel: true }))}
           aria-label="设置"
-          className="grid h-9 w-9 place-items-center rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-800 dark:hover:text-white"
+          className="grid h-10 w-10 place-items-center rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-800 dark:hover:text-white"
         >
           <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />

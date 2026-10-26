@@ -50,7 +50,7 @@ export default function AdminLoginPage() {
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-950"
+          className="mt-1 min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 text-sm outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-950"
           placeholder="管理员密码"
         />
 
@@ -71,7 +71,7 @@ export default function AdminLoginPage() {
         <div className="mt-4 text-center">
           <Link
             href="/"
-            className="inline-flex min-h-[36px] items-center px-2 text-xs text-gray-500 hover:underline dark:text-gray-400"
+            className="inline-flex min-h-[40px] items-center px-2 text-xs text-gray-500 hover:underline dark:text-gray-400"
           >
             返回首页
           </Link>

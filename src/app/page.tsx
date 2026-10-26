@@ -3647,13 +3647,20 @@ export default function Home() {
           : 'flex min-h-dvh flex-col'
       }
     >
-    <header className="sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/85 backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/85">
+    <header
+      className="sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/85 backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/85"
+      // 装到主屏（standalone）时页面从屏幕顶端开始，不补这段 padding 会被刘海/状态栏压住。
+      // 浏览器里这个 env 是 0，不影响现有布局。
+      style={{ paddingTop: 'env(safe-area-inset-top)' }}
+    >
       <div className="mx-auto flex min-h-14 w-full max-w-[1400px] flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:px-5">
         {/* 顶栏左上角：四色圆点 = 「回到首页」（有作品时先确认再清空，对齐参考站） */}
         <button
           type="button"
           onClick={handleGoHome}
-          className="order-1 relative flex shrink-0 items-center gap-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
+          // 视觉仍是 19×19 的四色点，靠伪元素把命中区撑到 43×43。
+          // 原来只扩 -inset-x-2，实测 35×43，宽度差 5px 摸不准。
+          className="order-1 relative flex shrink-0 items-center gap-2 after:absolute after:-inset-x-3 after:-inset-y-3 after:content-['']"
           aria-label="回到首页"
           title="回到首页"
         >
@@ -3686,7 +3693,7 @@ export default function Home() {
                 <button
                   key={key}
                   onClick={() => switchWorkspaceMode(key)}
-                  className={`whitespace-nowrap rounded-full px-3 py-2 text-xs font-medium transition-colors ${
+                  className={`min-h-[40px] whitespace-nowrap rounded-full px-3 py-2 text-xs font-medium transition-colors ${
                     active
                       ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
                       : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'
@@ -3751,7 +3758,7 @@ export default function Home() {
                 setIsMobileMenuOpen(false);
                 setIsMoreMenuOpen((v) => !v);
               }}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-gray-600 transition hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               {/* 竖三点 = 「更多」，和参考站顶栏同一符号。原来这里是「∨」，
                   紧贴在「登录 / 注册」粉色胶囊右边，读起来像「展开登录面板」。 */}

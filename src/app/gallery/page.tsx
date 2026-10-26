@@ -74,10 +74,17 @@ export default function GalleryPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white px-4 py-5 text-gray-900 dark:from-gray-900 dark:to-gray-950 dark:text-gray-100 sm:px-6">
+    <div
+      className="min-h-dvh bg-gradient-to-b from-gray-50 to-white px-4 py-5 text-gray-900 dark:from-gray-900 dark:to-gray-950 dark:text-gray-100 sm:px-6"
+      style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
+    >
       <div className="mx-auto w-full max-w-6xl">
         <header className="flex flex-wrap items-center gap-2 border-b border-gray-200 pb-3 dark:border-gray-800 sm:gap-3 sm:pb-4">
-          <Link href="/" className="flex items-center gap-2" aria-label={brand.name}>
+          <Link
+            href="/"
+            className="relative flex items-center gap-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
+            aria-label={brand.name}
+          >
             <span className="grid grid-cols-2 gap-[3px]">
               <span className="h-2 w-2 rounded-full bg-pink-400" />
               <span className="h-2 w-2 rounded-full bg-amber-400" />
@@ -91,7 +98,7 @@ export default function GalleryPage() {
           {/* 移动端把「用分享码导入」提到顶栏右侧，省掉正文里单独一行 */}
           <Link
             href="/?share=1"
-            className="ml-auto text-xs text-pink-600 hover:underline sm:ml-0 dark:text-pink-400"
+            className="ml-auto inline-flex min-h-[40px] items-center text-xs text-pink-600 hover:underline sm:ml-0 dark:text-pink-400"
           >
             用分享码导入
           </Link>
@@ -103,7 +110,7 @@ export default function GalleryPage() {
                 key={item.key}
                 type="button"
                 onClick={() => setFilter(item.key)}
-                className={`flex-1 rounded-full px-3 py-2 text-xs font-medium transition sm:flex-none sm:py-1.5 ${
+                className={`flex min-h-[40px] flex-1 items-center justify-center rounded-full px-3 text-xs font-medium transition sm:min-h-0 sm:flex-none sm:py-1.5 ${
                   filter === item.key
                     ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
                     : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'

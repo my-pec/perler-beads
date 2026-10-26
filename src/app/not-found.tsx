@@ -19,7 +19,10 @@ const DOT_COLORS = ['bg-orange-400', 'bg-pink-400', 'bg-violet-400'];
 
 export default function NotFound() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-gray-50 px-6 py-16 text-center dark:bg-gray-900">
+    <main
+      className="flex min-h-dvh flex-col items-center justify-center bg-gray-50 px-6 py-16 text-center dark:bg-gray-900"
+      style={{ paddingTop: 'max(4rem, env(safe-area-inset-top))', paddingBottom: 'max(4rem, env(safe-area-inset-bottom))' }}
+    >
       <div className="flex flex-col items-center gap-8">
         {/* 点阵 404 */}
         <div

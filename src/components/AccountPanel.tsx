@@ -134,7 +134,7 @@ export default function AccountPanel({ account, open, onOpenChange }: Props) {
           clearError();
           setOpen(!open);
         }}
-        className="rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow-lg transition hover:shadow-xl hover:-translate-y-0.5"
+        className="inline-flex min-h-[40px] items-center rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 text-sm font-medium text-white shadow-lg transition hover:shadow-xl hover:-translate-y-0.5"
       >
         登录 / 注册
       </button>

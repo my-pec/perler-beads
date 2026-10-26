@@ -60,10 +60,17 @@ export default function GalleryDetailPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white px-4 py-5 text-gray-900 dark:from-gray-900 dark:to-gray-950 dark:text-gray-100 sm:px-6">
+    <div
+      className="min-h-dvh bg-gradient-to-b from-gray-50 to-white px-4 py-5 text-gray-900 dark:from-gray-900 dark:to-gray-950 dark:text-gray-100 sm:px-6"
+      style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
+    >
       <div className="mx-auto w-full max-w-4xl">
         <header className="flex flex-wrap items-center gap-2 border-b border-gray-200 pb-3 dark:border-gray-800 sm:gap-3 sm:pb-4">
-          <Link href="/" className="flex items-center gap-2" aria-label={brand.name}>
+          <Link
+            href="/"
+            className="relative flex items-center gap-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
+            aria-label={brand.name}
+          >
             <span className="grid grid-cols-2 gap-[3px]">
               <span className="h-2 w-2 rounded-full bg-pink-400" />
               <span className="h-2 w-2 rounded-full bg-amber-400" />
@@ -77,7 +84,7 @@ export default function GalleryDetailPage() {
           <div className="ml-auto flex items-center gap-2">
             <Link
               href="/gallery"
-              className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300"
+              className="inline-flex min-h-[40px] items-center rounded-lg border border-gray-200 px-3 text-xs font-medium text-gray-600 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-300"
             >
               返回画廊
             </Link>
@@ -139,7 +146,7 @@ export default function GalleryDetailPage() {
                       <button
                         type="button"
                         onClick={copyCode}
-                        className="h-9 rounded-lg bg-gray-900 px-3 text-xs font-medium text-white transition hover:bg-gray-700 dark:bg-white dark:text-gray-900"
+                        className="inline-flex min-h-[40px] items-center rounded-lg bg-gray-900 px-3 text-xs font-medium text-white transition hover:bg-gray-700 dark:bg-white dark:text-gray-900"
                       >
                         {copied ? '已复制' : '复制'}
                       </button>

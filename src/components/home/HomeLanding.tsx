@@ -89,13 +89,13 @@ export default function HomeLanding(props: HomeLandingProps) {
       <div className="mt-3 flex gap-2">
         <button
           onClick={onOpenCloudList}
-          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-200"
+          className="flex min-h-[40px] flex-1 items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-700 hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-200"
         >
           我的图纸
         </button>
         <button
           onClick={onOpenAccount}
-          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:text-gray-200"
+          className="flex min-h-[40px] flex-1 items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-700 hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:text-gray-200"
         >
           {hasAccount ? '账号' : '登录 / 注册'}
         </button>
@@ -183,18 +183,18 @@ export default function HomeLanding(props: HomeLandingProps) {
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-gray-500 lg:mt-5 lg:justify-start dark:text-gray-400">
           <button
             onClick={onToggleBlankRatios}
-            className="transition-colors hover:text-orange-600 dark:hover:text-orange-400"
+            className="relative after:absolute after:inset-x-0 after:-inset-y-3 after:content-[''] transition-colors hover:text-orange-600 dark:hover:text-orange-400"
           >
             空白画布创建
           </button>
           <span className="text-gray-300 dark:text-gray-600">·</span>
-          <a href="/gallery" className="transition-colors hover:text-orange-600 dark:hover:text-orange-400">
+          <a href="/gallery" className="relative after:absolute after:inset-x-0 after:-inset-y-3 after:content-[''] transition-colors hover:text-orange-600 dark:hover:text-orange-400">
             社区画廊
           </a>
           <span className="text-gray-300 dark:text-gray-600">·</span>
           <button
             onClick={onOpenShareImport}
-            className="transition-colors hover:text-orange-600 dark:hover:text-orange-400"
+            className="relative after:absolute after:inset-x-0 after:-inset-y-3 after:content-[''] transition-colors hover:text-orange-600 dark:hover:text-orange-400"
           >
             分享码导入
           </button>
@@ -209,7 +209,7 @@ export default function HomeLanding(props: HomeLandingProps) {
                 key={preset.key}
                 type="button"
                 onClick={() => onCreateBlank(preset.w, preset.h)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-700 transition-colors hover:border-orange-300 hover:text-orange-600 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:border-orange-500/60 dark:hover:text-orange-300"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-700 transition-colors hover:border-orange-300 hover:text-orange-600 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:border-orange-500/60 dark:hover:text-orange-300"
               >
                 <span className="font-medium">{preset.label}</span>
                 <span className="text-[10px] text-gray-400 dark:text-gray-500">
