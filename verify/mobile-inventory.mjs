@@ -73,6 +73,7 @@ const mockGalleryWork = () => {
               createdAt: Date.now(),
               updatedAt: Date.now(),
               author: '一个名字也偏长的作者昵称',
+              contact: '微信 pindou_demo888（工作日晚上在线）',
             },
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
