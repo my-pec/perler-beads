@@ -2,14 +2,15 @@ import { transparentColorData } from './pixelEditingUtils';
 
 // 定义像素化模式
 export enum PixelationMode {
-  Dominant = 'dominant', // 卡通模式（主色）
-  Average = 'average',   // 真实模式（平均色）
+  Dominant = 'dominant', // 卡通模式（色块干净：一块一块的平整色块）
+  Average = 'average',   // 真实模式（写实还原：尽量贴近原图）
 }
 
 // 定义色号系统类型
 export type ColorSystem = 'MARD' | 'COCO' | '漫漫' | '盼盼' | '咪小窝';
 
 // --- 必要的类型定义 ---
+
 export interface RgbColor {
   r: number;
   g: number;
@@ -87,6 +88,26 @@ function getOklabColor(rgb: RgbColor): OklabColor {
   return oklab;
 }
 
+// Oklab 逆变换（Oklab → sRGB），用于「感知均值」回到可显示的颜色
+function oklabToRgb(o: OklabColor): RgbColor {
+  const l_ = o.l + 0.3963377774 * o.a + 0.2158037573 * o.b;
+  const m_ = o.l - 0.1055613458 * o.a - 0.0638541728 * o.b;
+  const s_ = o.l - 0.0894841775 * o.a - 1.2914855480 * o.b;
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+
+  const lr = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const lb = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+
+  const encode = (v: number) => {
+    const c = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(Math.max(v, 0), 1 / 2.4) - 0.055;
+    return Math.max(0, Math.min(255, Math.round(c * 255)));
+  };
+  return { r: encode(lr), g: encode(lg), b: encode(lb) };
+}
+
 // 使用 Oklab 空间计算颜色距离，并保持与现有 0-100 阈值输入兼容。
 export function colorDistance(rgb1: RgbColor, rgb2: RgbColor): number {
   const oklab1 = getOklabColor(rgb1);
@@ -124,78 +145,161 @@ export function findClosestPaletteColor(
   return closestColor;
 }
 
+// --- 块内取色策略 ---
+//
+// 三个策略的分工（见 RESEARCH-2026-10-26.md / ALIGNMENT-PLAN）：
+//   1) 精确 RGB 众数 —— 旧实现。照片上「精确 RGB 众数」几乎不存在（两个像素
+//      RGB 完全相同的概率极低），众数会退化成「块内第一个不透明像素」≈ 随机取样，
+//      这就是成品发花、颗粒感重的根因。保留它只为兼容旧数据，不再用于新生成。
+//   2) 分箱众数 —— 把 RGB 各通道按 16 级分箱后统计众数，再取箱内均值。
+//      照片上不会退化，颜色又稳，是「卡通（色块干净）」模式的块内代表色。
+//   3) 最小感知误差 —— 在色板里挑一个「让块内所有像素的平均感知色差最小」的珠子色。
+//      相比「先算均值再找最近色」，它直接优化最终误差（均值色可能根本不在色板上），
+//      是「真实（写实还原）」模式的块内代表色。
 
-// --- 核心像素化计算逻辑 ---
+/** 分箱众数：RGB 各通道 16 级分箱 → 众数箱 → 箱内感知均值 */
+function binnedDominantColor(pixels: RgbColor[]): RgbColor {
+  const counts = new Map<string, number>();
+  let bestKey = '';
+  let bestCount = -1;
+  for (const p of pixels) {
+    const key = `${p.r >> 4},${p.g >> 4},${p.b >> 4}`;
+    const c = (counts.get(key) || 0) + 1;
+    counts.set(key, c);
+    if (c > bestCount) {
+      bestCount = c;
+      bestKey = key;
+    }
+  }
+  const [kr, kg, kb] = bestKey.split(',').map(Number);
+  let lr = 0, la = 0, lb = 0, n = 0;
+  for (const p of pixels) {
+    if ((p.r >> 4) === kr && (p.g >> 4) === kg && (p.b >> 4) === kb) {
+      const o = getOklabColor(p);
+      lr += o.l; la += o.a; lb += o.b; n++;
+    }
+  }
+  if (n === 0) return pixels[0];
+  return oklabToRgb({ l: lr / n, a: la / n, b: lb / n });
+}
 
 /**
- * 计算图像指定区域的代表色（根据所选模式）
- * @param imageData 包含像素数据的 ImageData 对象
- * @param startX 区域起始 X 坐标
- * @param startY 区域起始 Y 坐标
- * @param width 区域宽度
- * @param height 区域高度
- * @param mode 计算模式 ('dominant' 或 'average')
- * @returns 代表色的 RGB 对象，或 null（如果区域无效或全透明）
+ * 精确 RGB 众数（旧实现，仅保留供对照/实验使用）。
+ *
+ * ⚠️ 不要用于新生成：照片上「精确 RGB 众数」几乎不存在（两个像素 RGB 完全相同
+ * 的概率极低），众数会退化成「块内第一个不透明像素」≈ 随机取样，
+ * 这正是成品发花、颗粒感重的根因。现由分箱众数取代。
  */
-function calculateCellRepresentativeColor(
+export function exactDominantColor(pixels: RgbColor[]): RgbColor {
+  const counts = new Map<string, number>();
+  let best: RgbColor | null = null;
+  let bestCount = 0;
+  for (const p of pixels) {
+    const key = `${p.r},${p.g},${p.b}`;
+    const c = (counts.get(key) || 0) + 1;
+    counts.set(key, c);
+    if (c > bestCount) {
+      bestCount = c;
+      best = p;
+    }
+  }
+  return best || pixels[0];
+}
+
+/**
+ * sRGB 均值（旧实现，仅保留供对照/实验使用）。
+ *
+ * ⚠️ 不要用于新生成：sRGB 空间做平均感知上不正确（该在 Oklab / 线性空间平均）。
+ * 现由「最小感知误差选色」取代。
+ */
+export function srgbAverageColor(pixels: RgbColor[]): RgbColor {
+  let r = 0, g = 0, b = 0;
+  for (const p of pixels) { r += p.r; g += p.g; b += p.b; }
+  const n = pixels.length;
+  return { r: Math.round(r / n), g: Math.round(g / n), b: Math.round(b / n) };
+}
+
+/**
+ * 最小感知误差选色：在 palette 里挑一个「使块内所有像素的平均 Oklab 色差最小」的色。
+ *
+ * 直接在整块像素上算，代价较高；用两点优化：
+ *   ① 先按「到块感知均值的距离」粗筛出 topK 个候选（均值色附近才是最优解）；
+ *   ② 候选与块内像素的 Oklab 预先算好，避免在双重循环里反复 cbrt。
+ */
+export function pickLowestErrorPaletteColor(
+  pixels: RgbColor[],
+  palette: PaletteColor[],
+  topK = 24
+): PaletteColor {
+  if (palette.length === 0) {
+    return { key: 'ERR', hex: '#000000', rgb: { r: 0, g: 0, b: 0 } };
+  }
+  if (pixels.length === 0) return palette[0];
+
+  // 候选粗筛：以块感知均值为中心取最近的 topK 个色
+  let lr = 0, la = 0, lb = 0;
+  for (const p of pixels) {
+    const o = getOklabColor(p);
+    lr += o.l; la += o.a; lb += o.b;
+  }
+  const n = pixels.length;
+  const meanLab = { l: lr / n, a: la / n, b: lb / n };
+
+  const candidates = palette
+    .map((p) => {
+      const o = getOklabColor(p.rgb);
+      const dl = o.l - meanLab.l, da = o.a - meanLab.a, db = o.b - meanLab.b;
+      return { p, d: dl * dl + da * da + db * db };
+    })
+    .sort((a, b) => a.d - b.d)
+    .slice(0, Math.max(1, Math.min(topK, palette.length)))
+    .map((x) => x.p);
+
+  // 块内像素的 Oklab 只算一次
+  const labs = pixels.map((p) => getOklabColor(p));
+
+  let best = candidates[0];
+  let bestErr = Infinity;
+  for (const c of candidates) {
+    const co = getOklabColor(c.rgb);
+    let sum = 0;
+    for (const o of labs) {
+      const dl = co.l - o.l, da = co.a - o.a, db = co.b - o.b;
+      sum += dl * dl + da * da + db * db;
+    }
+    const meanErr = sum / labs.length;
+    if (meanErr < bestErr) {
+      bestErr = meanErr;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/**
+ * 收集一个格子内的所有不透明像素。
+ */
+function collectCellPixels(
     imageData: ImageData,
     startX: number,
     startY: number,
     width: number,
-    height: number,
-    mode: PixelationMode
-): RgbColor | null {
+    height: number
+): RgbColor[] {
     const data = imageData.data;
     const imgWidth = imageData.width;
-    let rSum = 0, gSum = 0, bSum = 0;
-    let pixelCount = 0;
-    const colorCountsInCell: { [key: string]: number } = {};
-    let dominantColorRgb: RgbColor | null = null;
-    let maxCount = 0;
-
+    const pixels: RgbColor[] = [];
     const endX = startX + width;
     const endY = startY + height;
 
     for (let y = startY; y < endY; y++) {
         for (let x = startX; x < endX; x++) {
             const index = (y * imgWidth + x) * 4;
-            // 检查 alpha 通道，忽略完全透明的像素
             if (data[index + 3] < 128) continue;
-
-            const r = data[index];
-            const g = data[index + 1];
-            const b = data[index + 2];
-
-            pixelCount++;
-
-            if (mode === PixelationMode.Average) {
-                rSum += r;
-                gSum += g;
-                bSum += b;
-            } else { // Dominant mode
-                const colorKey = `${r},${g},${b}`;
-                colorCountsInCell[colorKey] = (colorCountsInCell[colorKey] || 0) + 1;
-                if (colorCountsInCell[colorKey] > maxCount) {
-                    maxCount = colorCountsInCell[colorKey];
-                    dominantColorRgb = { r, g, b };
-                }
-            }
+            pixels.push({ r: data[index], g: data[index + 1], b: data[index + 2] });
         }
     }
-
-    if (pixelCount === 0) {
-        return null; // 区域内没有不透明像素
-    }
-
-    if (mode === PixelationMode.Average) {
-        return {
-            r: Math.round(rSum / pixelCount),
-            g: Math.round(gSum / pixelCount),
-            b: Math.round(bSum / pixelCount),
-        };
-    } else { // Dominant mode
-        return dominantColorRgb; // 可能为 null 如果只有一个透明像素
-    }
+    return pixels;
 }
 
 /**
@@ -245,27 +349,93 @@ export function calculatePixelGrid(
             const currentCellWidth = Math.max(1, endXOriginal - startXOriginal);
             const currentCellHeight = Math.max(1, endYOriginal - startYOriginal);
 
-            // 使用提取的函数计算代表色
-            const representativeRgb = calculateCellRepresentativeColor(
+            const cellPixels = collectCellPixels(
                 fullImageData,
                 startXOriginal,
                 startYOriginal,
                 currentCellWidth,
-                currentCellHeight,
-                mode
+                currentCellHeight
             );
 
-            let finalCellColorData: MappedPixel;
-            if (representativeRgb) {
-                const closestBead = findClosestPaletteColor(representativeRgb, palette);
-                finalCellColorData = { key: closestBead.key, color: closestBead.hex };
-            } else {
+            if (cellPixels.length === 0) {
                 // 如果单元格为空或全透明，标记为透明/外部
-                finalCellColorData = { ...transparentColorData };
+                mappedData[j][i] = { ...transparentColorData };
+                continue;
+            }
+
+            let finalCellColorData: MappedPixel;
+            if (mode === PixelationMode.Average) {
+                // 真实模式：最小感知误差选色 —— 尽可能贴近原图
+                const bead = pickLowestErrorPaletteColor(cellPixels, palette);
+                finalCellColorData = { key: bead.key, color: bead.hex };
+            } else {
+                // 卡通模式：分箱众数 —— 块内一个稳定的代表色，色块干净
+                const rep = binnedDominantColor(cellPixels);
+                const closestBead = findClosestPaletteColor(rep, palette);
+                finalCellColorData = { key: closestBead.key, color: closestBead.hex };
             }
             mappedData[j][i] = finalCellColorData;
         }
     }
     console.log(`Pixel grid calculation complete for mode: ${mode}`);
     return mappedData;
-} 
+}
+
+/**
+ * 去杂点（majority filter）：若 4 邻域中有 ≥3 个同色且与自身不同，则替换为该色。
+ *
+ * 用于「卡通模式」：把零散的孤立色块并进周围的大色块，得到干净平整的色块。
+ * 边缘处通常是 2:2，不会被改；真正的孤立噪点会被抹平。
+ *
+ * @param grid 已映射的网格
+ * @param paletteByKey 色号 → PaletteColor 的映射（格子里的 key 就是色号）
+ * @param maxDE 感知距离护栏：只有「跟随色与原色的色差 ≤ maxDE」时才替换，
+ *              避免把高对比的小细节也抹掉（0 = 不限制）。
+ */
+export function despeckleGrid(
+    grid: MappedPixel[][],
+    paletteByKey: Map<string, PaletteColor>,
+    maxDE = 15
+): MappedPixel[][] {
+    const M = grid.length;
+    if (M === 0) return grid;
+    const N = grid[0].length;
+    const out = grid.map((row) => row.map((cell) => ({ ...cell })));
+
+    const dist = (a: string, b: string): number => {
+        const pa = paletteByKey.get(a);
+        const pb = paletteByKey.get(b);
+        if (!pa || !pb) return 0;
+        return colorDistance(pa.rgb, pb.rgb);
+    };
+
+    for (let j = 0; j < M; j++) {
+        for (let i = 0; i < N; i++) {
+            const cell = out[j][i];
+            // 透明格 / 外部格是用户擦掉或抠图的结果，不能动
+            if (!cell || cell.isExternal) continue;
+
+            const neighbors: string[] = [];
+            if (j > 0 && out[j - 1][i] && !out[j - 1][i].isExternal) neighbors.push(out[j - 1][i].key);
+            if (j < M - 1 && out[j + 1][i] && !out[j + 1][i].isExternal) neighbors.push(out[j + 1][i].key);
+            if (i > 0 && out[j][i - 1] && !out[j][i - 1].isExternal) neighbors.push(out[j][i - 1].key);
+            if (i < N - 1 && out[j][i + 1] && !out[j][i + 1].isExternal) neighbors.push(out[j][i + 1].key);
+            if (neighbors.length < 3) continue;
+
+            const tally = new Map<string, number>();
+            for (const k of neighbors) tally.set(k, (tally.get(k) || 0) + 1);
+            let bestKey = '';
+            let bestCount = 0;
+            for (const [k, v] of tally) {
+                if (v > bestCount) { bestCount = v; bestKey = k; }
+            }
+            if (!bestKey || bestKey === cell.key || bestCount < 3) continue;
+            if (maxDE > 0 && dist(cell.key, bestKey) > maxDE) continue;
+
+            const target = paletteByKey.get(bestKey);
+            if (!target) continue;
+            out[j][i] = { key: target.key, color: target.hex, isExternal: false };
+        }
+    }
+    return out;
+}

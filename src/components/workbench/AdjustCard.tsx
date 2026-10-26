@@ -95,7 +95,9 @@ export default function AdjustCard({
             />
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
-            自动合并相近颜色，0 为不合并
+            {pixelationMode === PixelationMode.Dominant
+              ? '合并相近颜色形成大色块，0 为使用卡通推荐的合并强度'
+              : '合并相近颜色，0 为不合并（保留原图层次）'}
           </p>
         </div>
 
@@ -110,24 +112,31 @@ export default function AdjustCard({
         <div>
           <p className="mb-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">处理模式</p>
           <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-900/60">
-            {[
-              [PixelationMode.Dominant, '卡通'],
-              [PixelationMode.Average, '真实'],
-            ].map(([mode, label]) => (
+            {([
+              [PixelationMode.Dominant, '卡通', '色块干净'],
+              [PixelationMode.Average, '真实', '贴近原图'],
+            ] as Array<[PixelationMode, string, string]>).map(([mode, label, sub]) => (
               <button
                 key={mode}
                 type="button"
-                onClick={() => onModeChange(mode as PixelationMode)}
-                className={`h-10 rounded-md text-xs font-medium transition-colors ${
+                onClick={() => onModeChange(mode)}
+                aria-pressed={pixelationMode === mode}
+                className={`flex h-11 flex-col items-center justify-center rounded-md transition-colors ${
                   pixelationMode === mode
                     ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
                     : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'
                 }`}
               >
-                {label}
+                <span className="text-xs font-medium leading-tight">{label}</span>
+                <span className="text-[10px] leading-tight opacity-70">{sub}</span>
               </button>
             ))}
           </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
+            {pixelationMode === PixelationMode.Dominant
+              ? '卡通：一块一块的平整色块，会自动合并相近颜色，适合插画、表情包'
+              : '真实：按原图逐块取最接近的颜色，保留层次与渐变，适合照片'}
+          </p>
         </div>
 
         <button

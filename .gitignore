@@ -60,7 +60,11 @@ public/fallback-*.js
 # 截图 / 日志 / 下载产物 / 参考站前端产物仍不入库
 /verify/*
 !/verify/*.mjs
+!/verify/*.js
 !/verify/sample-gradient.png
+# 参考站前端产物（抓下来的 chunk，仅用于本地分析，不入库）
+/verify/ref-*.js
+/verify/_*.mjs
 
 # 部署脚本临时备份
 next.config.ts.cfdeploy.bak

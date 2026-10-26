@@ -15,6 +15,7 @@ import { ApiError, getSharedProject } from '../lib/api';
 import {
   PixelationMode,
   calculatePixelGrid,
+  despeckleGrid,
   RgbColor,
   PaletteColor,
   MappedPixel,
@@ -64,9 +65,21 @@ function formatAgo(ts: number): string {
   return `${Math.floor(hour / 24)} 天前`;
 }
 
+/**
+ * 「卡通模式」的推荐合并阈值（Oklab 色差×100）。
+ * 卡通模式 = 一块一块的干净色块，必须有较强合并，否则色块碎、边界乱。
+ * 用户手动设置过「颜色合并程度」就以用户的值为准。
+ */
+const CARTOON_DEFAULT_MERGE_THRESHOLD = 12;
+
+/**
+ * 「卡通模式」去杂点时的感知距离护栏（Oklab 色差×100）。
+ * 只有跟随色与原色的色差在护栏内才替换，避免把高对比的小细节也抹平。
+ */
+const CARTOON_DESPECKLE_MAX_DE = 15;
+
 // Helper function for sorting color keys - 保留原有实现，因为未在utils中导出
-function sortColorKeys(a: string, b: string): number {  const regex = /^([A-Z]+)(\d+)$/;
-  const matchA = a.match(regex);
+function sortColorKeys(a: string, b: string): number {  const regex = /^([A-Z]+)(\d+)$/;  const matchA = a.match(regex);
   const matchB = b.match(regex);
 
   if (matchA && matchB) {
@@ -1904,21 +1917,29 @@ export default function Home() {
       const colorsByFrequency = Object.entries(initialColorCounts)
           .sort((a, b) => b[1] - a[1])  // 按频率降序排序
           .map(entry => entry[0]);      // 只保留颜色键
-      
+
       if (colorsByFrequency.length === 0) {
           console.log("No non-background colors found! Skipping merging.");
       }
 
       console.log("Colors sorted by frequency:", colorsByFrequency);
-      
+
       // 4. 复制初始数据，准备合并
-      const mergedData: MappedPixel[][] = initialMappedData.map(row => 
+      const mergedData: MappedPixel[][] = initialMappedData.map(row =>
           row.map(cell => ({ ...cell, isExternal: cell.isExternal ?? false }))
       );
-      
+
       // 5. 处理相似颜色合并
-      const similarityThresholdValue = threshold;
-      
+      //
+      // 「卡通模式」= 一块一块的干净色块 → 必须有较强的合并，否则色块碎、边界乱。
+      //   用户手动设过合并程度就尊重用户的值；否则用卡通模式推荐的默认值（12）。
+      // 「真实模式」= 尽可能贴近原图 → 不做额外合并（保留原图的层次和渐变）。
+      const similarityThresholdValue =
+          mode === PixelationMode.Dominant
+              ? (threshold > 0 ? threshold : CARTOON_DEFAULT_MERGE_THRESHOLD)
+              : threshold;
+      console.log(`Merge threshold in use: ${similarityThresholdValue} (mode=${mode}, user=${threshold})`);
+
       // 已被合并（替换）的颜色集合
       const replacedColors = new Set<string>();
       
@@ -1984,15 +2005,25 @@ export default function Home() {
       }
       // --- 结束新的全局颜色合并逻辑 ---
 
+      // --- 卡通模式：去杂点，把零散孤立格并进周围的大色块 ---
+      // 「真实模式」不做这步：孤立格在照片里往往就是真实细节（毛发、草叶、反光），
+      // 抹掉它们就偏离原图了。
+      let finalData = mergedData;
+      if (mode === PixelationMode.Dominant) {
+          const paletteByHex = new Map<string, PaletteColor>();
+          currentPalette.forEach(p => paletteByHex.set(p.key, p));
+          finalData = despeckleGrid(mergedData, paletteByHex, CARTOON_DESPECKLE_MAX_DE);
+      }
+
       // --- 绘制和状态更新 ---
       if (pixelatedCanvasRef.current) {
-        setMappedPixelData(mergedData);
+        setMappedPixelData(finalData);
         setGridDimensions({ N, M });
 
         const counts: { [key: string]: { count: number; color: string } } = {};
         let totalCount = 0;
-        mergedData.flat().forEach(cell => {
-          if (cell && cell.key && !cell.isExternal) {
+        finalData.flat().forEach(cell => {
+            if (cell && cell.key && !cell.isExternal) {
             // 使用hex值作为统计键值，而不是色号
             const hexKey = cell.color;
             if (!counts[hexKey]) {
