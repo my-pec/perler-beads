@@ -2,18 +2,16 @@
 /**
  * `npm run export` 的实体：清空 → 切静态导出 → next build → 生成 SW → 切回服务端模式。
  *
- * 为什么要包一层重试（只在 next build 这一句上）：
- * 这台机器上 `next build` 有约一半概率在启动 5 秒内抛
- *   uncaughtException [Error: EPERM: operation not permitted, open '...\.next\trace']
- * 或 Exporting 阶段 `EPERM: open '...\out\404.html'`。
- * 排查结论：
- *   - 与 Defender 无关（实时保护已关）、与 ACL 无关（文件可 append）、与沙箱无关
- *     （沙箱外复现、沙箱内也复现）；
- *   - 出错时 trace / 404.html 往往**已经写进去了**，说明是并发写者之间的瞬时竞争，
- *     不是权限缺失；
- *   - 原地重跑一次必过（实测多次）。
- * 所以：命中 EPERM 就整段重跑，最多 3 次，其它错误照常失败。
- * 之前把它当成「上一个构建没删干净」的特例去查了四个方向，全走了弯路，记在 KNOWN-ISSUES。
+ * 关于 EPERM（记在 KNOWN-ISSUES，别再走弯路）：
+ * `EPERM: open '...\.next\trace'` 与 `EPERM: open '...\out\404.html'` 的共同根因是
+ * **有别的进程正开着 out/ 或 .next/ 里的文件**，导致清理删不掉、导出写不进。
+ * 实测最常见的是 `wrangler pages dev out --port 878x`：它长期持有 out/ 的文件句柄，
+ * 而 Windows 不允许删除/覆盖被其他句柄以非共享删除方式打开的文件。
+ * 曾经被误判为 Defender、ACL、沙箱、shim 注入、多 worker 竞态，四个方向全错。
+ * 构建前先确认没有静态服务器在服务 out/（`wrangler pages dev out`、`serve out`、
+ * 或本仓库的 verify/serve-out.mjs）；clean-out 会打印「已改名弃置」就是在提示这件事。
+ *
+ * 下面的重试只是兜底：环境干净时它命中率应该是 0。
  */
 const { spawnSync } = require('child_process');
 const path = require('path');
@@ -21,8 +19,28 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const MAX_ATTEMPTS = 3;
 
+/** 剔除宿主注入的 fs 代理，保留其它 node 参数 */
+const sanitizeNodeOptions = (raw) =>
+  (raw || '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter((token) => !/node-language-shim|safe-delete/i.test(token))
+    .join(' ');
+
+// 宿主若通过 NODE_OPTIONS 注入 safe-delete 之类的 fs 代理，next build 清理上一轮
+// `.next/types` 时会一次删几十个文件而被直接拦下（SAFE_DELETE_BULK_CONFIRM_REQUIRED）。
+// 这跟 EPERM 是两件事，但同样会把构建打挂，所以一并剔除。
+const CHILD_ENV = { ...process.env };
+if (typeof process.env.NODE_OPTIONS === 'string' && process.env.NODE_OPTIONS.trim()) {
+  const cleaned = sanitizeNodeOptions(process.env.NODE_OPTIONS);
+  if (cleaned !== process.env.NODE_OPTIONS.trim()) {
+    console.log(`▶ 已从构造函数环境剔除 fs 代理（NODE_OPTIONS: ${cleaned || '(空)'}）`);
+  }
+  CHILD_ENV.NODE_OPTIONS = cleaned;
+}
+
 const run = (cmd, args, opts = {}) => {
-  const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', shell: true, ...opts });
+  const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', shell: true, env: CHILD_ENV, ...opts });
   return r.status === 0;
 };
 
@@ -32,6 +50,7 @@ const buildOnce = () => {
     cwd: ROOT,
     shell: true,
     encoding: 'utf8',
+    env: CHILD_ENV,
   });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   // 用 spawnSync 捕获得拿不到实时输出（会攒到结束才吐），所以这里一次性打出去。

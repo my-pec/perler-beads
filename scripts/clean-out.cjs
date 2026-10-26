@@ -33,6 +33,12 @@ function clearDir(dir, label) {
       console.log(
         `⚠ ${label} 未能删除（${e.code || e.message}），已改名为 ${path.basename(parked)} 弃置`
       );
+      // 改名成功说明「目录里有文件被别的进程开着」，而导出阶段仍会去写同名文件，
+      // 极可能在 EPERM 上失败。这不是可以静默忽略的情况，必须说清楚。
+      console.log(
+        `   ↳ 通常是有静态服务器正服务该目录（wrangler pages dev out / serve out / verify/serve-out.mjs）。` +
+          `\n     导出阶段大概率报 EPERM，建议先关掉它再构建；弃置目录可稍后手工清理。`
+      );
     } catch (e2) {
       // 改名也失败（目录被占死）：保留原目录继续构建，最坏结果是 SW 多缓存几个死资源
       console.log(`⚠ ${label} 未能清理（${e2.code || e2.message}），继续构建`);
