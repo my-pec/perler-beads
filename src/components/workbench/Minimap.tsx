@@ -32,7 +32,11 @@ export default function Minimap({ rows, dims, scrollRef, className = '' }: Minim
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const isDark = document.documentElement.classList.contains('dark');
+    // 暗色只跟随系统（globals.css 的 prefers-color-scheme），项目从不给 <html> 加 .dark 类，
+    // 所以 classList.contains('dark') 恒为 false —— 深色下地图底色与视口框一直是浅色。
+    const isDark =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
     ctx.fillStyle = isDark ? '#111827' : '#F3F4F6';
@@ -125,6 +129,15 @@ export default function Minimap({ rows, dims, scrollRef, className = '' }: Minim
       window.removeEventListener('resize', scheduleDraw);
     };
   }, [scrollRef, scheduleDraw]);
+
+  // 系统切换深浅色时重绘。判断源换成 matchMedia 之后，监听方式必须跟着换。
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => scheduleDraw();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [scheduleDraw]);
 
   if (!rows || !dims) return null;
 
