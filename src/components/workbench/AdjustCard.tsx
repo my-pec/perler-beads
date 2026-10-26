@@ -95,9 +95,7 @@ export default function AdjustCard({
             />
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
-            {pixelationMode === PixelationMode.Dominant
-              ? '合并相近颜色形成大色块，0 为使用卡通推荐的合并强度'
-              : '合并相近颜色，0 为不合并（保留原图层次）'}
+            自动合并相近颜色，0 为不合并
           </p>
         </div>
 
@@ -111,10 +109,11 @@ export default function AdjustCard({
 
         <div>
           <p className="mb-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">处理模式</p>
+          {/* 原版两个模式：位置按用户要求调换（真实在前，卡通在后） */}
           <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-900/60">
             {([
-              [PixelationMode.Dominant, '卡通', '色块干净'],
-              [PixelationMode.Average, '真实', '贴近原图'],
+              [PixelationMode.Average, '真实', '原版·平均色'],
+              [PixelationMode.Dominant, '卡通', '原版·主色'],
             ] as Array<[PixelationMode, string, string]>).map(([mode, label, sub]) => (
               <button
                 key={mode}
@@ -132,10 +131,42 @@ export default function AdjustCard({
               </button>
             ))}
           </div>
+        </div>
+
+        {/* 实验算法：并排生成图片对比效果用的候选，暂不预设哪个最好 */}
+        <div>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-gray-700 dark:text-gray-300">实验算法</p>
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+              对比用
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            {([
+              [PixelationMode.Binned, '分箱众数', '块内主色·稳'],
+              [PixelationMode.OklabMean, '感知均值', 'Oklab 空间'],
+              [PixelationMode.MinError, '最小误差', '最贴原图'],
+              [PixelationMode.Cluster, '簇内均值', 'k-means 主簇'],
+              [PixelationMode.Median, '中位数', '抗离群'],
+            ] as Array<[PixelationMode, string, string]>).map(([mode, label, sub]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => onModeChange(mode)}
+                aria-pressed={pixelationMode === mode}
+                className={`flex h-11 flex-col items-center justify-center rounded-md border transition-colors ${
+                  pixelationMode === mode
+                    ? 'border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-500/70 dark:bg-amber-900/30 dark:text-amber-200'
+                    : 'border-gray-200 bg-white text-gray-600 hover:border-amber-300 hover:text-amber-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-amber-600/60'
+                }`}
+              >
+                <span className="text-xs font-medium leading-tight">{label}</span>
+                <span className="text-[10px] leading-tight opacity-70">{sub}</span>
+              </button>
+            ))}
+          </div>
           <p className="mt-1.5 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
-            {pixelationMode === PixelationMode.Dominant
-              ? '卡通：一块一块的平整色块，会自动合并相近颜色，适合插画、表情包'
-              : '真实：按原图逐块取最接近的颜色，保留层次与渐变，适合照片'}
+            同一张图切换这些算法并排看效果，选定后再决定保留哪个
           </p>
         </div>
 

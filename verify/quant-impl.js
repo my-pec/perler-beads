@@ -1,5 +1,5 @@
-// 注入浏览器执行：与 src/utils/pixelation.ts + src/app/page.tsx 的生产算法逐行对应的测试版
-// 由 verify/quant-acceptance.mjs 注入
+// 注入浏览器执行：与 src/utils/pixelation.ts 的生产算法逐行对应的测试版
+// 由 verify/quant-ab.mjs 注入
 //
 // 网格表示与生产一致：cell = { key, color, isExternal }
 // 生产里 key 是色号（当前色号系统）、color 是 hex；测试版用 hex 当 key（简化，不影响算法）。
@@ -50,55 +50,110 @@ function buildPalette(hexes) {
   });
 }
 
-// ── 生产算法：分箱众数（卡通模式的块内代表色）──
-function binnedDominantColor(pixels) {
-  const counts = new Map();
-  let bestKey = '', bestCount = -1;
+// ── 块内取色策略（与 pixelation.ts 一一对应）──
+
+// 原版·卡通：精确 RGB 众数
+function exactMode(pixels) {
+  const cnt = new Map(); let best = null, bn = 0;
   for (const p of pixels) {
-    const key = `${p[0] >> 4},${p[1] >> 4},${p[2] >> 4}`;
-    const c = (counts.get(key) || 0) + 1;
-    counts.set(key, c);
-    if (c > bestCount) { bestCount = c; bestKey = key; }
+    const k = `${p[0]},${p[1]},${p[2]}`;
+    const c = (cnt.get(k) || 0) + 1; cnt.set(k, c);
+    if (c > bn) { bn = c; best = p; }
   }
-  const [kr, kg, kb] = bestKey.split(',').map(Number);
-  let lr = 0, la = 0, lb = 0, n = 0;
-  for (const p of pixels) {
-    if ((p[0] >> 4) === kr && (p[1] >> 4) === kg && (p[2] >> 4) === kb) {
-      const o = labOf(p); lr += o.l; la += o.a; lb += o.b; n++;
-    }
-  }
-  if (n === 0) return pixels[0];
-  return oklabToRgb({ l: lr / n, a: la / n, b: lb / n });
+  return best || pixels[0];
 }
 
-// ── 生产算法：最小感知误差选色（真实模式的块内代表色）──
-function pickLowestErrorPaletteColor(pixels, palette, topK = 24) {
-  if (!palette.length) return { hex: '#000000', rgb: [0, 0, 0] };
-  if (!pixels.length) return palette[0];
-  let lr = 0, la = 0, lb = 0;
-  for (const p of pixels) { const o = labOf(p); lr += o.l; la += o.a; lb += o.b; }
+// 原版·真实：sRGB 均值
+function srgbMean(pixels) {
+  let r = 0, g = 0, b = 0;
+  for (const p of pixels) { r += p[0]; g += p[1]; b += p[2]; }
   const n = pixels.length;
-  const meanLab = { l: lr / n, a: la / n, b: lb / n };
-  const candidates = palette
+  return [r / n, g / n, b / n];
+}
+
+// 分箱众数
+function binnedMode(pixels) {
+  const cnt = new Map(); let bk = null, bn = -1;
+  for (const p of pixels) {
+    const k = `${p[0] >> 4},${p[1] >> 4},${p[2] >> 4}`;
+    const c = (cnt.get(k) || 0) + 1; cnt.set(k, c);
+    if (c > bn) { bn = c; bk = k; }
+  }
+  const [kr, kg, kb] = bk.split(',').map(Number);
+  const bin = pixels.filter((p) => (p[0] >> 4) === kr && (p[1] >> 4) === kg && (p[2] >> 4) === kb);
+  return oklabMean(bin.length ? bin : pixels);
+}
+
+// Oklab 感知均值
+function oklabMean(pixels) {
+  let l = 0, a = 0, b = 0;
+  for (const p of pixels) { const o = labOf(p); l += o.l; a += o.a; b += o.b; }
+  const n = pixels.length;
+  return oklabToRgb({ l: l / n, a: a / n, b: b / n });
+}
+
+// 通道中位数
+function median(pixels) {
+  return [0, 1, 2].map((i) => {
+    const arr = pixels.map((p) => p[i]).sort((x, y) => x - y);
+    return arr[arr.length >> 1];
+  });
+}
+
+// Oklab k-means(3) 最大簇均值
+function clusterMean(pixels) {
+  if (pixels.length <= 3) return pixels[0].slice();
+  let centers = [labOf(pixels[0]), labOf(pixels[Math.floor(pixels.length / 2)]), labOf(pixels[pixels.length - 1])];
+  const assign = new Array(pixels.length).fill(0);
+  for (let it = 0; it < 6; it++) {
+    for (let i = 0; i < pixels.length; i++) {
+      const o = labOf(pixels[i]);
+      let bi = 0, bd = Infinity;
+      for (let k = 0; k < centers.length; k++) {
+        const c = centers[k];
+        const d = (o.l - c.l) ** 2 + (o.a - c.a) ** 2 + (o.b - c.b) ** 2;
+        if (d < bd) { bd = d; bi = k; }
+      }
+      assign[i] = bi;
+    }
+    const sum = centers.map(() => ({ l: 0, a: 0, b: 0, n: 0 }));
+    for (let i = 0; i < pixels.length; i++) {
+      const s = sum[assign[i]]; const o = labOf(pixels[i]);
+      s.l += o.l; s.a += o.a; s.b += o.b; s.n++;
+    }
+    centers = centers.map((c, k) => (sum[k].n ? { l: sum[k].l / sum[k].n, a: sum[k].a / sum[k].n, b: sum[k].b / sum[k].n } : c));
+  }
+  const cnt = centers.map(() => 0);
+  for (const a of assign) cnt[a]++;
+  let best = 0;
+  for (let k = 1; k < cnt.length; k++) if (cnt[k] > cnt[best]) best = k;
+  return oklabToRgb(centers[best]);
+}
+
+// 最小感知误差选色
+function argminDE(pixels, pal, topK = 24) {
+  if (!pal.length) return { hex: '#000000', rgb: [0, 0, 0] };
+  if (!pixels.length) return pal[0];
+  let l = 0, a = 0, b = 0;
+  for (const p of pixels) { const o = labOf(p); l += o.l; a += o.a; b += o.b; }
+  const n = pixels.length;
+  const mean = { l: l / n, a: a / n, b: b / n };
+  const cands = pal
     .map((p) => {
       const o = labOf(p.rgb);
-      const dl = o.l - meanLab.l, da = o.a - meanLab.a, db = o.b - meanLab.b;
-      return { p, d: dl * dl + da * da + db * db };
+      return { p, d: (o.l - mean.l) ** 2 + (o.a - mean.a) ** 2 + (o.b - mean.b) ** 2 };
     })
-    .sort((a, b) => a.d - b.d)
-    .slice(0, Math.max(1, Math.min(topK, palette.length)))
+    .sort((x, y) => x.d - y.d)
+    .slice(0, Math.max(1, Math.min(topK, pal.length)))
     .map((x) => x.p);
   const labs = pixels.map((p) => labOf(p));
-  let best = candidates[0], bestErr = Infinity;
-  for (const c of candidates) {
+  let best = cands[0], bestErr = Infinity;
+  for (const c of cands) {
     const co = labOf(c.rgb);
     let sum = 0;
-    for (const o of labs) {
-      const dl = co.l - o.l, da = co.a - o.a, db = co.b - o.b;
-      sum += dl * dl + da * da + db * db;
-    }
-    const meanErr = sum / labs.length;
-    if (meanErr < bestErr) { bestErr = meanErr; best = c; }
+    for (const o of labs) sum += (co.l - o.l) ** 2 + (co.a - o.a) ** 2 + (co.b - o.b) ** 2;
+    const err = sum / labs.length;
+    if (err < bestErr) { bestErr = err; best = c; }
   }
   return best;
 }
@@ -109,7 +164,9 @@ function nearestPal(rgb, pal) {
   return best;
 }
 
-// ── 生产算法：全局颜色合并（page.tsx）──
+const STRATS = { exactMode, srgbMean, binnedMode, oklabMean, median, clusterMean };
+
+// ── 生产算法：全局颜色合并 ──
 function mergeColors(grid, palByKey, threshold) {
   if (!threshold) return grid;
   const cnt = new Map();
@@ -130,51 +187,15 @@ function mergeColors(grid, palByKey, threshold) {
   return grid.map((row) => row.map((c) => (c && !c.isExternal && map.has(c.key) ? { key: map.get(c.key), color: palByKey.get(map.get(c.key)).hex, isExternal: false } : c)));
 }
 
-// ── 生产算法：去杂点（pixelation.ts 的 despeckleGrid）──
-function despeckleGrid(grid, palByKey, maxDE = 15) {
-  const M = grid.length;
-  if (!M) return grid;
-  const N = grid[0].length;
-  const out = grid.map((row) => row.map((c) => ({ ...c })));
-  for (let j = 0; j < M; j++) {
-    for (let i = 0; i < N; i++) {
-      const cell = out[j][i];
-      if (!cell || cell.isExternal) continue;
-      const nb = [];
-      if (j > 0 && out[j - 1][i] && !out[j - 1][i].isExternal) nb.push(out[j - 1][i].key);
-      if (j < M - 1 && out[j + 1][i] && !out[j + 1][i].isExternal) nb.push(out[j + 1][i].key);
-      if (i > 0 && out[j][i - 1] && !out[j][i - 1].isExternal) nb.push(out[j][i - 1].key);
-      if (i < N - 1 && out[j][i + 1] && !out[j][i + 1].isExternal) nb.push(out[j][i + 1].key);
-      if (nb.length < 3) continue;
-      const tally = new Map();
-      for (const k of nb) tally.set(k, (tally.get(k) || 0) + 1);
-      let bestKey = '', bestCount = 0;
-      for (const [k, v] of tally) if (v > bestCount) { bestCount = v; bestKey = k; }
-      if (!bestKey || bestKey === cell.key || bestCount < 3) continue;
-      const pa = palByKey.get(cell.key), pb = palByKey.get(bestKey);
-      if (maxDE > 0 && pa && pb && de(pa.rgb, pb.rgb) > maxDE) continue;
-      const target = palByKey.get(bestKey);
-      if (!target) continue;
-      out[j][i] = { key: target.hex, color: target.hex, isExternal: false };
-    }
-  }
-  return out;
-}
-
-const CARTOON_DEFAULT_MERGE_THRESHOLD = 12;
-const CARTOON_DESPECKLE_MAX_DE = 15;
-
 /**
- * 跑一种模式的全流水线，返回指标。
- * mode='cartoon' → 分箱众数 + 合并(12) + 去杂点
- * mode='real'    → 最小感知误差 + 不合并 + 不去杂点
+ * 跑一种策略的全流水线，返回指标 + 网格。
+ * opts: { strat, merge, despeckle, topK }
  */
-function runMode(data, W, H, N, M, hexes, mode) {
+function runStrategy(data, W, H, N, M, hexes, opts) {
   const t0 = performance.now();
   const pal = buildPalette(hexes);
   const palByKey = new Map(pal.map((p) => [p.hex, p]));
 
-  // 1. 块内取色
   let grid = [];
   const cellPix = [], cellL = [];
   for (let j = 0; j < M; j++) {
@@ -189,25 +210,20 @@ function runMode(data, W, H, N, M, hexes, mode) {
       }
       rowPix.push(px);
       if (!px.length) { row.push(null); rowL.push(null); continue; }
-      if (mode === 'real') {
-        const bead = pickLowestErrorPaletteColor(px, pal);
-        row.push({ key: bead.hex, color: bead.hex, isExternal: false });
+      let hex;
+      if (opts.strat === 'argminDE') {
+        hex = argminDE(px, pal, opts.topK || 24).hex;
       } else {
-        const bead = nearestPal(binnedDominantColor(px), pal);
-        row.push({ key: bead.hex, color: bead.hex, isExternal: false });
+        hex = nearestPal(STRATS[opts.strat](px), pal).hex;
       }
+      row.push({ key: hex, color: hex, isExternal: false });
       let L = 0; for (const p of px) L += labOf(p).l;
       rowL.push(L / px.length);
     }
     grid.push(row); cellPix.push(rowPix); cellL.push(rowL);
   }
 
-  // 2. 颜色合并（真实模式用户阈值为 0 = 不合并）
-  const threshold = mode === 'cartoon' ? CARTOON_DEFAULT_MERGE_THRESHOLD : 0;
-  if (threshold > 0) grid = mergeColors(grid, palByKey, threshold);
-
-  // 3. 去杂点（只卡通模式）
-  if (mode === 'cartoon') grid = despeckleGrid(grid, palByKey, CARTOON_DESPECKLE_MAX_DE);
+  if (opts.merge) grid = mergeColors(grid, palByKey, opts.merge);
 
   // ── 指标 ──
   const colorSet = new Set(grid.flat().filter(Boolean).map((c) => c.key));
