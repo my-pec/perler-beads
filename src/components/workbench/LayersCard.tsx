@@ -1,7 +1,13 @@
 'use client';
 
-import React, { useRef } from 'react';
-import { STICKER_SHAPES, STICKER_STYLES, type StickerShape, type StickerStyle } from '../../utils/gridShapes';
+import React, { useEffect, useRef } from 'react';
+import {
+  STICKER_SHAPES,
+  STICKER_STYLES,
+  stickerCells,
+  type StickerShape,
+  type StickerStyle,
+} from '../../utils/gridShapes';
 import type { StickerLayer } from '../../utils/layers';
 
 export interface ReferenceLayer {
@@ -154,6 +160,49 @@ export default function LayersCard({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectedSticker = stickerLayers.find((l) => l.id === selectedStickerId) || null;
 
+  // 形状盖章预览：160×160 的方格，直接复用真正盖章用的 stickerCells，
+  // 所以看到的形状/风格/大小与点下去画到网格上的完全一致（不是另画的示意图）。
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = previewCanvasRef.current;
+    if (!canvas || !selectedSticker) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const BOX = 160;
+    const dpr = Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1, 2);
+    canvas.width = BOX * dpr;
+    canvas.height = BOX * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, BOX, BOX);
+
+    const size = Math.max(3, Math.round(selectedSticker.size));
+    const cell = BOX / size;
+
+    // 细网格线：浅灰半透明，在明暗两种主题下都看得见
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 1;
+    for (let k = 0; k <= size; k++) {
+      const p = Math.round(k * cell) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, BOX);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(BOX, p);
+      ctx.stroke();
+    }
+
+    const half = (size - 1) / 2;
+    const cells = stickerCells(selectedSticker.shape, selectedSticker.style, size, half, half);
+    ctx.fillStyle = selectedSticker.color || '#EC4899';
+    for (const [i, j] of cells) {
+      const w = Math.max(1, cell - 1);
+      ctx.fillRect(i * cell + 0.5, j * cell + 0.5, w, w);
+    }
+  }, [selectedSticker]);
+
   return (
     <section className="w-full rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
       <div className="mb-3 flex items-center justify-between">
@@ -274,6 +323,15 @@ export default function LayersCard({
       {selectedSticker && (
         <div className="mt-2 space-y-2 rounded-lg border border-blue-200 bg-blue-50/60 p-2 dark:border-blue-800 dark:bg-blue-900/20">
           <p className="text-[10px] font-medium text-gray-600 dark:text-gray-300">贴纸设置</p>
+          <div className="flex justify-center">
+            <canvas
+              ref={previewCanvasRef}
+              width={320}
+              height={320}
+              aria-label="形状盖章预览"
+              className="h-40 w-40 rounded-lg border border-blue-200 bg-white dark:border-blue-800 dark:bg-gray-900"
+            />
+          </div>
           <div className="grid grid-cols-4 gap-1">
             {STICKER_SHAPES.map((s) => (
               <button
