@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 
-const BASE = process.env.BASE || 'http://127.0.0.1:3000';
+const BASE = process.env.BASE || 'http://127.0.0.1:5180';
 const PORT = Number(process.env.CDP_PORT || 9353);
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const IMAGE = process.env.IMG || 'verify/sample-gradient.png';
@@ -113,11 +113,18 @@ const clickText = async (text, last = false) =>
 const clickAria = async (label) =>
   ev(`(()=>{const b=document.querySelector('button[aria-label=${JSON.stringify(label)}]');if(b){b.click();return true}return false})()`);
 const setFileOn = async (selector, file) => {
-  const doc = await send('DOM.getDocument', { depth: -1 });
-  const picked = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector });
-  if (!picked?.nodeId) return false;
-  await send('DOM.setFileInputFiles', { files: [path.resolve(file)], nodeId: picked.nodeId });
-  return true;
+  // 刚导航完时 DOM 代理的节点树可能还没就绪，querySelector 会拿到空 nodeId。
+  // 实测偶发（同一脚本上一次跑通、下一次拿不到），所以重试几次再判失败。
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const doc = await send('DOM.getDocument', { depth: -1 });
+    const picked = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector });
+    if (picked?.nodeId) {
+      await send('DOM.setFileInputFiles', { files: [path.resolve(file)], nodeId: picked.nodeId });
+      return true;
+    }
+    await sleep(300);
+  }
+  return false;
 };
 
 /** 命中区尺寸（含 ::after 伪元素撑开的可点区域） */
@@ -151,13 +158,25 @@ const BOX = (sel) => `(() => {
 /** 上传图片 → 等工作台 → 切编辑态 */
 const enterEdit = async () => {
   await send('Page.navigate', { url: BASE + '/' });
-  await waitFor("document.documentElement.getAttribute('data-app-hydrated')==='true'");
+  const hydrated = await waitFor("document.documentElement.getAttribute('data-app-hydrated')==='true'");
   await sleep(600);
   if (!(await setFileOn('input[type=file]', IMAGE))) {
-    console.warn('⚠ 没找到文件输入框');
+    // 排查用：把页面实际状态打出来，别只留一句「没找到」
+    const dbg = await ev(`JSON.stringify({
+      hydrated: document.documentElement.getAttribute('data-app-hydrated'),
+      inputs: document.querySelectorAll('input').length,
+      files: document.querySelectorAll('input[type=file]').length,
+      url: location.href,
+      text: (document.body.innerText || '').replace(/\\n+/g, ' | ').slice(0, 120),
+    })`);
+    console.warn('⚠ 没找到文件输入框：', hydrated ? '' : '(未水合) ', dbg);
     return false;
   }
-  const ok = await waitFor("document.body.innerText.includes('横轴切割数量')", 120);
+  const ok = await waitFor(
+    // 不能用「横轴切割数量」：手机上那张卡默认 max-lg:hidden，innerText 读不到 display:none。
+    "!!document.querySelector('canvas') && !!document.querySelector('[data-dock-drawer]')",
+    120
+  );
   if (!ok) return false;
   await sleep(800);
   await clickText('编辑');

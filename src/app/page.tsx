@@ -150,6 +150,7 @@ import {
 import { cellKey, computeBeadStats, pickNextColor, sortBeadStats, type BeadGuidanceMode } from '../utils/beadProgress';
 import BeadProgressCard from '../components/workbench/BeadProgressCard';
 import Minimap from '../components/workbench/Minimap';
+import MobileDock, { DOCK_TAB_LABELS } from '../components/workbench/MobileDock';
 import EditToolPanel, {
   STICKER_SELECTED_BLOCKED_TOOLS,
   type EditTool,
@@ -268,54 +269,14 @@ export default function Home() {
   // 否则颜色会被当前色卡再量化一次（换过色卡就会串色），背景也会变成实心白豆。
   const skipNextRemapRef = useRef(false);
   const [isManualColoringMode, setIsManualColoringMode] = useState<boolean>(false);
-  // 移动端底部操作条的高亮项。
-  // 它不是参考站那种「面板切换器」（点了弹面板、选中态常驻），而是滚动锚点，
-  // 所以高亮必须跟着视口里已经滚过顶部的那张卡片走；否则滚到页脚了还亮着「色板」。
-  const [activeBarTab, setActiveBarTab] = useState<string | null>(null);
-  useEffect(() => {
-    if (!hasWork) {
-      setActiveBarTab(null);
-      return;
-    }
-    // 「关于」「下载」是动作不是位置，不参与高亮
-    const anchors: Array<[string, string]> = [
-      [isManualColoringMode ? 'edit-tool-card' : 'adjust-card', '工具'],
-      ['layers-card', '图层'],
-    ];
-    // 编辑态的「色板」是抽屉开关（开/关），不是位置锚点；否则抽屉开着又滚到色板卡，高亮会打架。
-    // color-card 的可达性没丢：顶栏「更多 → 色板设置」就是同一个滚动入口。
-    if (!isManualColoringMode) anchors.push(['color-card', '色板']);
-    let raf = 0;
-    const sync = () => {
-      raf = 0;
-      // 取「已进入视口上半部」且离顶部最近的那张卡：
-      // 原来只判 top <= 140，滚到底部时图层卡 top 还在 370，高亮会卡在色板上不动。
-      let current: string | null = null;
-      let bestDist = Number.POSITIVE_INFINITY;
-      const limit = window.innerHeight * 0.55;
-      for (const [id, label] of anchors) {
-        const el = document.getElementById(id);
-        if (!el) continue;
-        const top = el.getBoundingClientRect().top;
-        if (top > limit) continue;
-        const dist = Math.abs(top - 90);
-        if (dist < bestDist) {
-          bestDist = dist;
-          current = label;
-        }
-      }
-      setActiveBarTab(current);
-    };
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(sync);
-    };
-    sync();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [hasWork, isManualColoringMode]);
+  // 移动端底部浮卡抽屉：null = 收起；其余值是当前显示的那张卡。
+  // 'edit' | 'adjust' | 'colors' | 'layers' | 'beads' | 'preview'
+  //
+  // 这里替掉了原来的 activeBarTab（滚动锚点高亮 + rAF 监听）。
+  // 锁视口之后页面本身不再滚动，window.scroll 永远不触发，那套高亮会一直停在 null，
+  // 还要跟新状态抢「谁是当前项」，所以整段删除。卡片的 id 与 scroll-mt-20 保留——
+  // 桌面「更多 → 色板设置」仍要靠它 scrollIntoView。
+  const [mobileDockTab, setMobileDockTab] = useState<string | null>(null);
   // 工作台视图：优化（出图参数）/ 预览（无网格）/ 拼豆（圆珠示意）。编辑模式由 isManualColoringMode 表示。
   const [displayMode, setDisplayMode] = useState<'optimize' | 'preview' | 'beads'>('optimize');
   // 预览模式的呈现设置（材质 / 阴影 / 背景），对齐参考站预览面板
@@ -493,6 +454,16 @@ export default function Home() {
 
   // 新增：悬浮调色盘状态
   const [isFloatingPaletteOpen, setIsFloatingPaletteOpen] = useState<boolean>(true);
+
+  // 抽屉与调色盘互斥：两者都是贴底浮层，同时开着会互相盖住（调色盘 z-50/60，抽屉 z-35）。
+  // 进裁剪模式时两个都让位：裁剪工具条是 fixed bottom z-30，和抽屉同层，会压住抽屉的关闭条；
+  // 而且裁剪要看清整张画布。
+  // 位置必须在这里：依赖数组在 render 期求值，放到 isCanvasCropMode 声明（约 378 行）之前会踩 TDZ。
+  useEffect(() => {
+    if (!isCanvasCropMode) return;
+    setMobileDockTab(null);
+    setIsFloatingPaletteOpen(false);
+  }, [isCanvasCropMode]);
 
   // 新增：放大镜状态
   const [isMagnifierActive, setIsMagnifierActive] = useState<boolean>(false);
@@ -694,6 +665,8 @@ export default function Home() {
     setHighlightColorKey(null);
     setIsMagnifierActive(false);
     setMagnifierSelectionArea(null);
+    // 退出编辑态后「编辑工具」那张卡不再渲染，抽屉留着就是空的
+    setMobileDockTab(null);
     clearEditHistory();
   }, [clearEditHistory]);
 
@@ -3523,6 +3496,8 @@ export default function Home() {
         // 调色盘的 useState 初值仍是 true（桌面依赖它），按断点在唯一入口处定值：
         // 手机上默认展开会盖住 50%（390）到 82%（320）的画布，等于一进编辑态就看不见自己在画什么。
         setIsFloatingPaletteOpen(window.matchMedia('(min-width: 1024px)').matches);
+        // 换模式时抽屉也跟着收起：从别的模式带过来的 tab（比如「调整」）在编辑态根本不存在
+        setMobileDockTab(null);
         return;
       }
       if (isManualColoringMode) {
@@ -3536,6 +3511,9 @@ export default function Home() {
         setMagnifierSelectionArea(null);
       }
       setDisplayMode(mode === 'optimize' ? 'optimize' : mode);
+      // 每个模式的 tab 组合不同（调整/预览/施工各有一个专属 tab），换模式时抽屉必须收起，
+      // 否则会停在一张当前模式下根本不存在的卡上，抽屉空着。
+      setMobileDockTab(null);
       // 进入拼豆模式就开始计时（施工用的秒表）
       if (mode === 'beads') setBeadTimerRunning(true);
     },
@@ -3660,7 +3638,15 @@ export default function Home() {
     {/* 用 min-h-dvh 的纵向 flex 把 header 与主容器串起来：主容器 flex-1 自动吃掉剩余高度，
         docH 恒等于 100dvh，不再依赖「header 恰好 57px」这个隐含前提。
         有作品时内容更高，min-h 不限制增长，照常滚动。 */}
-    <div className="flex min-h-dvh flex-col">
+    {/* 手机上有作品时要锁视口（h-dvh + overflow-hidden），让画布吃掉剩余高度而不是整页滚动；
+        桌面维持原来的自然高度（lg:h-auto lg:min-h-dvh），一个字节都不改。 */}
+    <div
+      className={
+        hasWork
+          ? 'flex h-dvh flex-col overflow-hidden lg:h-auto lg:min-h-dvh lg:overflow-visible'
+          : 'flex min-h-dvh flex-col'
+      }
+    >
     <header className="sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/85 backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/85">
       <div className="mx-auto flex min-h-14 w-full max-w-[1400px] flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:px-5">
         {/* 顶栏左上角：四色圆点 = 「回到首页」（有作品时先确认再清空，对齐参考站） */}
@@ -3788,7 +3774,13 @@ export default function Home() {
                     type="button"
                     onClick={() => {
                       setIsMoreMenuOpen(false);
-                      document.getElementById('color-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      // ≥1024 还是滚到色板卡；手机没有滚动可言（锁视口），改成开抽屉的色板卡
+                      if (window.matchMedia('(min-width: 1024px)').matches) {
+                        document.getElementById('color-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        return;
+                      }
+                      setIsFloatingPaletteOpen(false);
+                      setMobileDockTab('colors');
                     }}
                     className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
                   >
@@ -3867,17 +3859,20 @@ export default function Home() {
     {/* Apply dark mode styles to the main container */}
     {/* 主容器：flex-1 撑满剩余高度。
         pb-24 只在有作品时需要（那是给 64px 底栏留的 96px）；落地页没有底栏，
-        留 24px + 安全区就够，原来那 96px 是死区。 */}
+        留 24px + 安全区就够，原来那 96px 是死区。
+        手机锁视口后这一层必须是 min-h-0，否则会撑出 100dvh 让页面重新可滚。 */}
     <div
-      className={`p-4 sm:p-6 lg:pb-6 flex flex-1 flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 overflow-x-hidden ${
-        hasWork ? 'pb-24' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
+      className={`p-4 sm:p-6 lg:pb-6 flex flex-1 flex-col items-center bg-gradient-to-b from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 overflow-x-hidden max-lg:min-h-0 max-lg:overflow-hidden ${
+        hasWork
+          ? 'pb-24 max-lg:pb-[calc(4.5rem+env(safe-area-inset-bottom))]'
+          : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
       }`}
     >
 
       {/* Apply dark mode styles to the header */}
 
       {/* Apply dark mode styles to the main section */}
-      <main ref={mainRef} className="w-full flex flex-col items-center gap-4 relative overflow-hidden">
+      <main ref={mainRef} className="w-full flex flex-col items-center gap-4 relative overflow-hidden max-lg:min-h-0 max-lg:flex-1">
         {!hasWork && (
           <HomeLanding
             brandName={brand.name}
@@ -3904,10 +3899,10 @@ export default function Home() {
 
         {/* 工作台：中间画布 + 右侧单栏（结构对齐 2.0，视觉与文案保持自有） */}
         {hasWork && (
-          <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_336px]">
-            <section className="order-1 w-full min-w-0 space-y-3">
+          <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-start gap-4 max-lg:min-h-0 max-lg:flex-1 lg:grid-cols-[minmax(0,1fr)_336px]">
+            <section className="order-1 w-full min-w-0 space-y-3 max-lg:flex max-lg:min-h-0 max-lg:flex-col">
               {isManualColoringMode && mappedPixelData && gridDimensions && (
-                <div className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                <div className="shrink-0 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
                   <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
                     <span>用右侧图层和悬浮调色盘上色</span>
                     <span className="hidden text-gray-300 sm:inline dark:text-gray-600">|</span>
@@ -3917,9 +3912,9 @@ export default function Home() {
               )}
 
               {/* 移动端不套卡片：画布直接贴屏幕边缘，可用面积更大；桌面仍保留卡片容器 */}
-              <div className="border-0 bg-transparent p-0 shadow-none lg:rounded-xl lg:border lg:border-gray-100 lg:bg-white lg:p-4 lg:shadow-md dark:lg:border-gray-700 dark:lg:bg-gray-800">
+              <div className="border-0 bg-transparent p-0 shadow-none max-lg:flex max-lg:min-h-0 max-lg:flex-1 max-lg:flex-col lg:rounded-xl lg:border lg:border-gray-100 lg:bg-white lg:p-4 lg:shadow-md dark:lg:border-gray-700 dark:lg:bg-gray-800">
                 {gridDimensions && gridDimensions.N > 100 && (
-                  <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-2 text-center text-xs text-blue-700 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
+                  <div className="mb-3 shrink-0 rounded-lg border border-blue-200 bg-blue-50 p-2 text-center text-xs text-blue-700 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
                     <div className="flex items-center justify-center gap-1">
                       <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-blue-500 dark:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -3929,13 +3924,14 @@ export default function Home() {
                   </div>
                 )}
 
-                <div className="relative">
+                <div className="relative max-lg:min-h-0 max-lg:flex-1">
                   <div
                     ref={(el) => {
                       scrollContainerRef.current = el;
                       setScrollContainerEl(el);
                     }}
-                    className="max-h-[70vh] overflow-auto lg:rounded-lg lg:bg-gray-100 lg:p-2 dark:lg:bg-gray-700"
+                    data-canvas-scroll
+                    className="max-h-[70vh] overflow-auto overscroll-contain lg:rounded-lg lg:bg-gray-100 lg:p-2 max-lg:h-full max-lg:max-h-none dark:lg:bg-gray-700"
                     style={{ minHeight: '150px' }}
                   >
                     <div className="relative mx-auto w-fit">
@@ -4072,8 +4068,40 @@ export default function Home() {
               </div>
             </section>
 
-            <aside className="order-2 w-full space-y-3 lg:sticky lg:top-16 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:pr-1">
+            {/* 桌面：右侧固定单栏（lg:sticky 原样保留）。
+                手机：同一棵子树原地变成贴底浮卡抽屉——不复制 DOM，避免 id 重复与 70 个 prop 的搬运。
+                z-[35]：要压在底栏（z-30）和裁剪工具条（fixed bottom z-30）之上，
+                又要低于弹层（z-40/50），否则又会重演「调色盘压弹窗」那类事故。 */}
+            <aside
+              id="workbench-drawer"
+              data-dock-drawer
+              data-dock-panel={mobileDockTab ?? ''}
+              className={`order-2 w-full lg:space-y-3 lg:sticky lg:top-16 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:pr-1 ${
+                mobileDockTab
+                  ? 'fixed inset-x-2 bottom-[calc(5rem+max(0.5rem,env(safe-area-inset-bottom)))] z-[35] flex max-h-[min(55dvh,420px)] min-h-[180px] flex-col gap-2.5 overflow-y-auto overscroll-contain rounded-2xl border border-white/50 bg-white/60 p-3 shadow-2xl backdrop-blur-2xl backdrop-saturate-[1.8] dark:border-white/10 dark:bg-gray-900/60'
+                  : 'hidden lg:block'
+              }`}
+            >
+              {/* 抽屉标题条：手机上吸顶，桌面不出现 */}
+              {mobileDockTab && (
+                <div className="sticky -top-3 z-10 -mx-3 -mt-3 flex shrink-0 items-center justify-between gap-2 border-b border-gray-200/70 bg-white/85 px-3 py-1 backdrop-blur dark:border-white/10 dark:bg-gray-900/85 lg:hidden">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
+                    {DOCK_TAB_LABELS[mobileDockTab] ?? '设置'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileDockTab(null)}
+                    aria-label="关闭面板"
+                    className="grid h-11 w-11 place-items-center rounded-lg text-gray-500 transition hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              )}
               {/* 拼豆施工面板（对应参考站「拼豆」模式的 引导 / 显示） */}
+              <div className={mobileDockTab === 'beads' ? '' : 'max-lg:hidden'}>
               {!isManualColoringMode && displayMode === 'beads' && (
                 <BeadProgressCard
                   stats={beadSortedStats}
@@ -4093,8 +4121,10 @@ export default function Home() {
                   onSectionLinesChange={setBeadSectionLines}
                 />
               )}
+              </div>
 
               {/* 预览模式专属设置（对齐参考站的「预览」面板：材质 / 阴影 / 画面） */}
+              <div className={mobileDockTab === 'preview' ? '' : 'max-lg:hidden'}>
               {!isManualColoringMode && displayMode === 'preview' && (
                 <PreviewSettingsCard
                   material={previewMaterial}
@@ -4105,9 +4135,10 @@ export default function Home() {
                   onBackdropChange={setPreviewBackdrop}
                 />
               )}
+              </div>
 
               {isManualColoringMode && (
-                <div id="edit-tool-card" className="scroll-mt-20">
+                <div id="edit-tool-card" className={`scroll-mt-20 ${mobileDockTab === 'edit' ? '' : 'max-lg:hidden'}`}>
                   <EditToolPanel
                     tool={editTool}
                     onToolChange={handleEditToolChange}
@@ -4159,7 +4190,7 @@ export default function Home() {
               )}
 
               {!isManualColoringMode && (
-                <div id="adjust-card" className="scroll-mt-20">
+                <div id="adjust-card" className={`scroll-mt-20 ${mobileDockTab === 'adjust' ? '' : 'max-lg:hidden'}`}>
                 <AdjustCard
                   granularityInput={granularityInput}
                   onGranularityInputChange={handleGranularityInputChange}
@@ -4187,7 +4218,7 @@ export default function Home() {
                 </div>
               )}
 
-              <div id="color-card" className="scroll-mt-20">
+              <div id="color-card" className={`scroll-mt-20 ${mobileDockTab === 'colors' ? '' : 'max-lg:hidden'}`}>
               <ColorCard
                 colorCounts={colorCounts}
                 totalBeadCount={totalBeadCount}
@@ -4247,7 +4278,7 @@ export default function Home() {
                 </button>
               )}
 
-              <div id="layers-card" className="scroll-mt-20">
+              <div id="layers-card" className={`scroll-mt-20 ${mobileDockTab === 'layers' ? '' : 'max-lg:hidden'}`}>
               <LayersCard
                 mainSize={gridDimensions ? `${gridDimensions.N}×${gridDimensions.M}` : '—'}
                 mainVisible={isMainVisible}
@@ -4332,87 +4363,30 @@ export default function Home() {
 
       </main>
 
-      {/* 移动端底部操作条：对齐参考站的「4 个 tab + 1 个主按钮」悬浮磨砂胶囊。
-          原来是一条通栏白底（inset-x-0 + 上边框），现在左右各留 8px、圆角 2xl、
-          半透明白 + backdrop-blur + 描边 + 投影，画布从胶囊两侧透出来。
-          「下载」独立成品牌色实心按钮，和 4 个 tab 分层。
-          定位仍用 fixed（我们是长页面 + 卡片，不是参考站的 h-screen 锁视口）。 */}
+      {/* 移动端底部浮卡胶囊：4 个 tab（随模式重排）+ 下载主按钮。
+          原来是「滚到哪高亮哪个」的滚动锚点条——锁视口后页面不再滚动，那套逻辑既不会
+          触发也没有意义；现在 tab 直接开关一张贴底浮卡（见下面的 aside / data-dock-drawer），
+          选中态常驻，和参考站的交互一致。 */}
       {hasWork && (
-        <nav
-          aria-label="工作台操作"
-          className="fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-30 lg:hidden"
-        >
-          <div className="mx-auto flex h-16 w-full max-w-lg items-stretch overflow-hidden rounded-2xl border border-gray-200/80 bg-white/75 shadow-[0_8px_30px_rgba(0,0,0,0.12)] backdrop-blur-2xl backdrop-saturate-[1.8] dark:border-white/10 dark:bg-gray-900/75">
-            {[
-              {
-                label: '工具',
-                icon: 'M12 6V4m0 16v-2m6-6h2M4 12H2m15.07-5.07l1.42-1.42M5.51 18.49l1.42-1.42m9.14 0l1.42 1.42M5.51 5.51l1.42 1.42',
-                action: () =>
-                  document
-                    .getElementById(isManualColoringMode ? 'edit-tool-card' : 'adjust-card')
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-              },
-              {
-                label: '色板',
-                icon: 'M4 6h16M4 12h16M4 18h10',
-                // 编辑态 = 调色盘抽屉开关（上色的真正入口）；非编辑态没有抽屉，退回滚动锚点
-                action: () => {
-                  if (isManualColoringMode) {
-                    setIsFloatingPaletteOpen((prev) => !prev);
-                    return;
-                  }
-                  document.getElementById('color-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                },
-              },
-              {
-                label: '图层',
-                icon: 'M12 3l9 5-9 5-9-5 9-5zm0 9l9 5-9 5-9-5 9-5z',
-                action: () => document.getElementById('layers-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-              },
-              {
-                label: '关于',
-                icon: 'M12 8h.01M11 12h1v4h1',
-                action: () => {
-                  setIsMoreMenuOpen(false);
-                  setIsMobileMenuOpen(true);
-                },
-              },
-            ].map((item) => {
-              // 编辑态的「色板」是开关：亮 = 抽屉开着；其余 tab 仍是滚动锚点
-              const isPaletteToggle = item.label === '色板' && isManualColoringMode;
-              const isActive = isPaletteToggle ? isFloatingPaletteOpen : activeBarTab === item.label;
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={item.action}
-                  aria-expanded={isPaletteToggle ? isFloatingPaletteOpen : undefined}
-                  aria-current={isActive && !isPaletteToggle ? 'true' : undefined}
-                  className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors active:bg-gray-900/5 dark:active:bg-white/10 ${
-                    isActive
-                      ? 'text-pink-600 dark:text-pink-400'
-                      : 'text-gray-500 dark:text-gray-400'
-                  }`}
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                    <path d={item.icon} />
-                  </svg>
-                  {item.label}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => setIsDownloadSettingsOpen(true)}
-              className="m-1.5 ml-0 flex min-w-[68px] flex-shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-pink-500 px-3 text-[11px] font-medium text-white transition-colors active:bg-pink-600"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16" />
-              </svg>
-              下载
-            </button>
-          </div>
-        </nav>
+        <MobileDock
+          mode={isManualColoringMode ? 'edit' : displayMode}
+          activeTab={mobileDockTab}
+          paletteOpen={isFloatingPaletteOpen}
+          onTabClick={(key) => {
+            // 开抽屉必关调色盘：两者都是贴底浮层，同时开着会互相盖住
+            setIsFloatingPaletteOpen(false);
+            setMobileDockTab((prev) => (prev === key ? null : key));
+          }}
+          onPaletteToggle={() => {
+            setMobileDockTab(null);
+            setIsFloatingPaletteOpen((prev) => !prev);
+          }}
+          onAbout={() => {
+            setIsMoreMenuOpen(false);
+            setIsMobileMenuOpen(true);
+          }}
+          onDownload={() => setIsDownloadSettingsOpen(true)}
+        />
       )}
 
       {/* 移动端「关于」面板：素材隐私声明 + 社区与支持 + 项目愿景 + 使用约定 */}
@@ -4576,7 +4550,9 @@ export default function Home() {
       )}
 
       {/* Apply dark mode styles to the Footer */}
-      <footer id="about" className="w-full scroll-mt-20 md:max-w-4xl mt-10 mb-6 py-6 text-center text-xs sm:text-sm text-gray-500 dark:text-gray-400 border-t border-gray-200 dark:border-gray-700 bg-gradient-to-b from-white to-gray-50 dark:from-gray-900 dark:to-gray-800/50 rounded-lg shadow-inner">
+      {/* 手机上有作品时整页锁了视口，footer 根本滚不到；它剩下的内容（版权行）已在「关于」抽屉里，
+          留着只会白占 100dvh 里的一截。桌面与落地页不受影响。 */}
+      <footer id="about" className={`w-full scroll-mt-20 md:max-w-4xl mt-10 mb-6 py-6 text-center text-xs sm:text-sm text-gray-500 dark:text-gray-400 border-t border-gray-200 dark:border-gray-700 bg-gradient-to-b from-white to-gray-50 dark:from-gray-900 dark:to-gray-800/50 rounded-lg shadow-inner ${hasWork ? 'max-lg:hidden' : ''}`}>
         {brand.showDonation && (
         <button
           onClick={() => setIsDonationModalOpen(true)}
