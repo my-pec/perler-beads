@@ -25,7 +25,7 @@ interface AdjustCardProps {
 }
 
 const numberInputClass =
-  'h-9 w-20 rounded-md border border-gray-300 bg-white px-2 text-right text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100';
+  'h-11 w-20 rounded-md border border-gray-300 bg-white px-2 text-right text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100';
 
 export default function AdjustCard({
   granularityInput,
@@ -102,7 +102,7 @@ export default function AdjustCard({
         <button
           type="button"
           onClick={onApply}
-          className="h-9 w-full rounded-lg bg-gray-900 text-xs font-medium text-white transition-colors hover:bg-gray-700 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+          className="h-10 w-full rounded-lg bg-gray-900 text-xs font-medium text-white transition-colors hover:bg-gray-700 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
         >
           应用数字
         </button>
@@ -118,7 +118,7 @@ export default function AdjustCard({
                 key={mode}
                 type="button"
                 onClick={() => onModeChange(mode as PixelationMode)}
-                className={`h-8 rounded-md text-xs font-medium transition-colors ${
+                className={`h-10 rounded-md text-xs font-medium transition-colors ${
                   pixelationMode === mode
                     ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
                     : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'
@@ -134,7 +134,7 @@ export default function AdjustCard({
           type="button"
           onClick={onRemoveBackground}
           disabled={!canRemoveBackground}
-          className="h-9 w-full rounded-lg border border-blue-200 bg-blue-50 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50"
+          className="h-10 w-full rounded-lg border border-blue-200 bg-blue-50 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-200 dark:hover:bg-blue-900/50"
         >
           一键去背景
         </button>
@@ -145,7 +145,7 @@ export default function AdjustCard({
             onClick={onUndo}
             disabled={!canUndo}
             title="撤销（Ctrl+Z）"
-            className="h-9 rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+            className="h-10 rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
           >
             撤销
           </button>
@@ -154,7 +154,7 @@ export default function AdjustCard({
             onClick={onRedo}
             disabled={!canRedo}
             title="重做（Ctrl+Shift+Z）"
-            className="h-9 rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+            className="h-10 rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
           >
             重做
           </button>
@@ -165,7 +165,7 @@ export default function AdjustCard({
             type="button"
             onClick={onOpenImageEdit}
             disabled={!canEditImage}
-            className="h-9 w-full rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+            className="h-10 w-full rounded-lg border border-gray-200 bg-gray-50 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
           >
             编辑图片（裁剪 / 格子对齐）
           </button>

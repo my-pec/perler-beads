@@ -71,7 +71,7 @@ function IconButton({
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
+      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
         active
           ? 'text-blue-600 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-900/40'
           : 'text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-500 dark:hover:bg-gray-700 dark:hover:text-gray-200'
@@ -489,7 +489,7 @@ export default function LayersCard({
       <button
         type="button"
         onClick={() => fileInputRef.current?.click()}
-        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 px-3 py-2 text-xs text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-400 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
+        className="mt-2 flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 px-3 text-xs text-gray-500 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-400 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
       >
         <PlusIcon />
         添加参考图

@@ -117,7 +117,7 @@ export default function ColorCard({
                   type="button"
                   onClick={() => onToggleExclude(hexKey)}
                   title={isExcluded ? `点击恢复 ${displayKey}` : `点击排除 ${displayKey}`}
-                  className={`flex w-full items-center justify-between rounded-md px-1.5 py-1.5 transition-colors ${
+                  className={`flex min-h-[40px] w-full items-center justify-between rounded-md px-1.5 transition-colors ${
                     isExcluded
                       ? 'bg-red-50 opacity-70 hover:bg-red-100 dark:bg-red-900/40 dark:hover:bg-red-900/60'
                       : 'hover:bg-gray-100 dark:hover:bg-gray-700'
@@ -159,7 +159,7 @@ export default function ColorCard({
           <button
             type="button"
             onClick={onToggleShowExcluded}
-            className="flex w-full items-center justify-between rounded-md bg-gray-100 px-2 py-1.5 text-[11px] text-gray-600 transition-colors hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+            className="flex min-h-[40px] w-full items-center justify-between rounded-md bg-gray-100 px-2 text-[11px] text-gray-600 transition-colors hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
           >
             <span>已排除的颜色 ({excludedColorKeys.size})</span>
             <svg
@@ -191,7 +191,7 @@ export default function ColorCard({
                       <button
                         type="button"
                         onClick={() => onRestoreOne(hexKey)}
-                        className="min-h-[32px] rounded bg-blue-100 px-2.5 py-1 text-[11px] text-blue-700 hover:bg-blue-200 dark:bg-blue-900/40 dark:text-blue-200 dark:hover:bg-blue-900/60"
+                        className="min-h-[40px] rounded bg-blue-100 px-2.5 text-[11px] text-blue-700 hover:bg-blue-200 dark:bg-blue-900/40 dark:text-blue-200 dark:hover:bg-blue-900/60"
                       >
                         恢复
                       </button>
@@ -201,7 +201,7 @@ export default function ColorCard({
               <button
                 type="button"
                 onClick={onRestoreAll}
-                className="mt-2 min-h-[32px] w-full rounded bg-blue-500 py-1.5 text-[11px] text-white transition-colors hover:bg-blue-600"
+                className="mt-2 min-h-[40px] w-full rounded bg-blue-500 text-[11px] text-white transition-colors hover:bg-blue-600"
               >
                 一键恢复所有颜色
               </button>
@@ -219,7 +219,7 @@ export default function ColorCard({
             id="colorSystemSelect"
             value={selectedColorSystem}
             onChange={(event) => onColorSystemChange(event.target.value as ColorSystem)}
-            className="h-8 rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-700 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200"
+            className="h-10 rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-700 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200"
           >
             {colorSystemOptions.map((option) => (
               <option key={option.key} value={option.key}>
@@ -231,7 +231,7 @@ export default function ColorCard({
         <button
           type="button"
           onClick={onManagePalette}
-          className="w-full rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
+          className="flex min-h-[40px] w-full items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-600 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
         >
           管理色板（{customColorCount} 色）
         </button>
@@ -239,7 +239,7 @@ export default function ColorCard({
           <button
             type="button"
             onClick={onOpenInventory}
-            className="mt-2 w-full rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 transition-colors hover:border-amber-300 hover:text-amber-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-amber-500/60 dark:hover:text-amber-300"
+            className="mt-2 flex min-h-[40px] w-full items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-600 transition-colors hover:border-amber-300 hover:text-amber-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-amber-500/60 dark:hover:text-amber-300"
           >
             豆库（{inventoryCount.toLocaleString()} 颗）
           </button>

@@ -4083,9 +4083,9 @@ export default function Home() {
               id="workbench-drawer"
               data-dock-drawer
               data-dock-panel={mobileDockTab ?? ''}
-              className={`order-2 w-full lg:space-y-3 lg:sticky lg:top-16 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:pr-1 ${
+              className={`order-2 lg:w-full lg:space-y-3 lg:sticky lg:top-16 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:pr-1 ${
                 mobileDockTab
-                  ? 'fixed inset-x-2 bottom-[calc(5rem+max(0.5rem,env(safe-area-inset-bottom)))] z-[35] flex max-h-[min(55dvh,420px)] min-h-[180px] flex-col gap-2.5 overflow-y-auto overscroll-contain rounded-2xl border border-white/50 bg-white/60 p-3 shadow-2xl backdrop-blur-2xl backdrop-saturate-[1.8] dark:border-white/10 dark:bg-gray-900/60'
+                  ? 'fixed inset-x-2 bottom-[calc(5rem+max(0.5rem,env(safe-area-inset-bottom)))] z-[35] flex w-auto max-h-[min(55dvh,420px)] min-h-[180px] flex-col gap-2.5 overflow-y-auto overscroll-contain rounded-2xl border border-white/50 bg-white/60 p-3 shadow-2xl backdrop-blur-2xl backdrop-saturate-[1.8] [&>*]:shrink-0 dark:border-white/10 dark:bg-gray-900/60'
                   : 'hidden lg:block'
               }`}
             >
@@ -4335,14 +4335,14 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={openCloudSave}
-                      className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 transition-colors hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:text-gray-200 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
+                      className="flex min-h-[40px] flex-1 items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-700 transition-colors hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:text-gray-200 dark:hover:border-pink-500/60 dark:hover:text-pink-300"
                     >
                       {account.user ? '保存到云端' : '登录后保存'}
                     </button>
                     <button
                       type="button"
                       onClick={openCloudList}
-                      className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-200 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
+                      className="flex min-h-[40px] flex-1 items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-700 transition-colors hover:border-blue-300 hover:text-blue-600 dark:border-gray-600 dark:text-gray-200 dark:hover:border-blue-500/60 dark:hover:text-blue-300"
                     >
                       我的图纸
                     </button>
@@ -4354,7 +4354,7 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={handleEnterFocusMode}
-                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-600 transition-colors hover:border-purple-300 hover:text-purple-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-purple-500/60 dark:hover:text-purple-300"
+                  className="flex min-h-[40px] w-full items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-600 transition-colors hover:border-purple-300 hover:text-purple-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-purple-500/60 dark:hover:text-purple-300"
                 >
                   进入专心拼豆模式
                 </button>

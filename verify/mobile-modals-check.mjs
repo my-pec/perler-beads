@@ -169,7 +169,9 @@ const PROBE = (findExpr) => {
   if (!el) return { found: false };
 
   const cs0 = getComputedStyle(el);
-  const card = cs0.position === 'fixed' ? el.firstElementChild || el : el;
+  // 全屏蒙层取第一个子元素当卡片；抽屉面板本身就是卡片，别再往里取一层
+  const isPanel = el.hasAttribute('data-dock-drawer');
+  const card = cs0.position === 'fixed' && !isPanel ? el.firstElementChild || el : el;
   const cr = card.getBoundingClientRect();
 
   // 命中区（含伪元素负 inset 扩展）
@@ -393,6 +395,41 @@ await report(
     return p && p !== document.body ? p : null;
   })()`
 );
+
+// ───────── 6~8. 手机底栏的三个抽屉（真实操作就发生在这里） ─────────
+await goto('/');
+await setFile('input[type=file]', 'verify/sample-gradient.png');
+await waitFor("document.body.innerText.includes('横轴切割数量')", 120);
+await sleep(900);
+
+const openDrawer = async (candidates) => {
+  for (const label of candidates) {
+    if (await clickText(label)) { await sleep(600); return label; }
+  }
+  return null;
+};
+const DRAWER = `document.querySelector('[data-dock-drawer]')`;
+
+const opened1 = await openDrawer(['出图参数', '调整', '工具']);
+if (opened1) {
+  await report(`抽屉 · ${opened1}`, DRAWER);
+} else {
+  fail++; console.log('\n【抽屉 · 出图参数】\n  ✗ 没找到入口 tab');
+}
+
+const opened2 = await openDrawer(['色彩', '色板']);
+if (opened2) {
+  await report('抽屉 · 色板', DRAWER);
+} else {
+  fail++; console.log('\n【抽屉 · 色板】\n  ✗ 没找到入口 tab');
+}
+
+const opened3 = await openDrawer(['图层']);
+if (opened3) {
+  await report('抽屉 · 图层', DRAWER);
+} else {
+  fail++; console.log('\n【抽屉 · 图层】\n  ✗ 没找到入口 tab');
+}
 
 console.log(`\n──── 汇总 ────\n通过 ${pass} · 失败 ${fail}`);
 
