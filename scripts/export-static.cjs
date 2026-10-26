@@ -17,7 +17,15 @@ const { spawnSync } = require('child_process');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 5;
+// 重试前先等一会：导出阶段写 out/ 的冲突是毫秒级的，立刻重跑反而更容易再撞上。
+// 实测有连续 3 次都失败、第 4 次才过的情况，所以次数给到 5 并做退避。
+const BACKOFF_MS = [0, 400, 1000, 2000, 3500];
+
+/** 同步 sleep（这个脚本整体是同步流程，没必要引 async） */
+const sleepSync = (ms) => {
+  if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
 
 /** 剔除宿主注入的 fs 代理，保留其它 node 参数 */
 const sanitizeNodeOptions = (raw) =>
@@ -66,6 +74,7 @@ if (!run('node', ['scripts/use-static-export.cjs', 'on'])) process.exit(1);
 let built = false;
 try {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    if (attempt > 1) sleepSync(BACKOFF_MS[attempt - 1] || 0);
     const { ok, transient } = buildOnce();
     if (ok) {
       built = true;
@@ -75,7 +84,11 @@ try {
       console.error(`\n✖ 构建失败（非 EPERM，不重试）`);
       break;
     }
-    console.warn(`\n⚠ 命中瞬时 EPERM（第 ${attempt}/${MAX_ATTEMPTS} 次），重跑构建…`);
+    const wait = BACKOFF_MS[attempt] || 0;
+    console.warn(
+      `\n⚠ 命中瞬时 EPERM（第 ${attempt}/${MAX_ATTEMPTS} 次）` +
+        (wait ? `，${wait}ms 后重跑…` : '，立即重跑…')
+    );
   }
   if (built && !run('node', ['scripts/build-sw.cjs'])) {
     console.error('✖ build-sw 失败');
