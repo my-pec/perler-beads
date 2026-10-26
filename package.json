@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "export": "node scripts/clean-out.cjs && node scripts/use-static-export.cjs on && next build && node scripts/build-sw.cjs && node scripts/use-static-export.cjs off",
+    "export": "node scripts/export-static.cjs",
     "build:sw": "node scripts/build-sw.cjs",
     "deploy:cf": "node scripts/deploy-cloudflare.cjs",
     "deploy:cf:dry": "node scripts/deploy-cloudflare.cjs --dry-run"
