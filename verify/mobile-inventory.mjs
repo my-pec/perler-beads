@@ -1,7 +1,8 @@
 /**
- * 手机端「还没对齐」盘点：把本轮还没纳入批次验收的页面一次量完。
+ * 全站手机端盘点：把每条路由的可点区域量与横向溢出一次量完。
  *
- * 覆盖：/gallery、/gallery/detail?id=、/focus、/404.html
+ * 覆盖：/、/admin/login、/gallery、/gallery/detail?id=、/focus、/404.html
+ * （/admin 需要登录态，由 verify/mobile-admin-check.mjs 单独覆盖）
  * 视口：390×844（iPhone 12/13/14）、320×568（iPhone SE 1 代，最窄基线）
  *
  * 每页只报三类可执行问题：
@@ -121,6 +122,8 @@ const mockGalleryList = () => {
 };
 
 const PAGES = [
+  { name: '首页落地', path: '/' },
+  { name: '管理登录', path: '/admin/login' },
   { name: '社区画廊', path: '/gallery', inject: mockGalleryList },
   { name: '作品详情', path: '/gallery/detail?id=prj_demo123456', inject: mockGalleryWork },
   { name: '专心拼豆', path: '/focus', inject: seedFocus },
@@ -243,6 +246,30 @@ const PROBE = `(() => {
   }
 
   // 2) 触控目标 < 40
+  // 命中区不一定等于元素盒子：项目里用 after:absolute + 负 inset 这类伪元素
+  // 把可点区撑大（品牌 logo 就是），只量 getBoundingClientRect 会误报。
+  const hitRect = (el) => {
+    let r = el.getBoundingClientRect();
+    let top = r.top, left = r.left, right = r.right, bottom = r.bottom;
+    for (const which of ['::after', '::before']) {
+      const cs = getComputedStyle(el, which);
+      if (!cs || cs.content === 'none' || cs.position !== 'absolute') continue;
+      const n = (v) => parseFloat(v) || 0;
+      const t = n(cs.top), l = n(cs.left), b = n(cs.bottom), rt = n(cs.right);
+      const w = cs.width !== 'auto' ? n(cs.width) : null;
+      const h = cs.height !== 'auto' ? n(cs.height) : null;
+      const pTop = r.top + t;
+      const pLeft = r.left + l;
+      const pBottom = h !== null ? pTop + h : r.bottom - b;
+      const pRight = w !== null ? pLeft + w : r.right - rt;
+      top = Math.min(top, pTop);
+      left = Math.min(left, pLeft);
+      bottom = Math.max(bottom, pBottom);
+      right = Math.max(right, pRight);
+    }
+    return { top, left, right, bottom, width: right - left, height: bottom - top };
+  };
+
   const interactive = document.querySelectorAll('button, a, input, select, [role="button"], textarea');
   const small = [];
   for (const el of interactive) {
@@ -250,11 +277,12 @@ const PROBE = `(() => {
     if (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none') continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
-    if (r.width < 40 || r.height < 40) {
+    const hr = hitRect(el);
+    if (hr.width < 40 || hr.height < 40) {
       small.push({
         tag: el.tagName.toLowerCase(),
         text: (el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 14),
-        w: Math.round(r.width), h: Math.round(r.height),
+        w: Math.round(hr.width), h: Math.round(hr.height),
       });
     }
   }
