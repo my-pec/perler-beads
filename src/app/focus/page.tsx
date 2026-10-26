@@ -13,6 +13,8 @@ import {
 } from '../../utils/floodFillUtils';
 import FocusCanvas from '../../components/FocusCanvas';
 import ColorStatusBar from '../../components/ColorStatusBar';
+import FocusStatusBar from '../../components/FocusStatusBar';
+import FocusPaletteStrip from '../../components/FocusPaletteStrip';
 import ProgressBar from '../../components/ProgressBar';
 import ToolBar from '../../components/ToolBar';
 import ColorPanel from '../../components/ColorPanel';
@@ -147,7 +149,9 @@ export default function FocusMode() {
           const displayKey = getColorKeyByHex(data.color, savedColorSystem as ColorSystem || 'MARD');
           return {
             color: data.color,
-            name: displayKey, // 使用色号系统的色号作为名称
+            // 色号取不到就退化成 hex。注意 getColorKeyByHex 找不到时返回的是 '?'（truthy），
+            // 不能只判空，否则顶部施工条上会挂一个「?」，看着像坏了。
+            name: displayKey && displayKey !== '?' ? displayKey : data.color.toUpperCase(),
             total: data.count,
             completed: 0
           };
@@ -521,12 +525,27 @@ export default function FocusMode() {
         </button>
       </header>
 
-      {/* 当前颜色状态栏 */}
-      <ColorStatusBar 
-        currentColor={focusState.currentColor}
-        colorInfo={currentColorInfo}
-        progressPercentage={progressPercentage}
-      />
+      {/* 手机：色号 + 本色进度 + 计时 + 暂停合到一条（对齐参考站拼豆模式顶条）。
+          桌面仍用原来的两条，视觉零变化。 */}
+      <div className="lg:hidden">
+        <FocusStatusBar
+          currentColor={focusState.currentColor}
+          colorInfo={currentColorInfo}
+          progressPercentage={progressPercentage}
+          elapsedTime={formatTime(focusState.totalElapsedTime)}
+          isPaused={focusState.isPaused}
+          onTogglePause={handlePauseToggle}
+        />
+      </div>
+
+      <div className="hidden lg:block">
+        {/* 当前颜色状态栏 */}
+        <ColorStatusBar
+          currentColor={focusState.currentColor}
+          colorInfo={currentColorInfo}
+          progressPercentage={progressPercentage}
+        />
+      </div>
 
       {/* 主画布区域。min-h-0：flex 子项默认 min-height:auto，画布高时会把下方工具栏挤出视口 */}
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -548,12 +567,23 @@ export default function FocusMode() {
         />
       </div>
 
-      {/* 快速进度条 */}
-      <ProgressBar 
-        progressPercentage={progressPercentage}
-        recommendedCell={focusState.recommendedCell}
-        colorInfo={currentColorInfo}
-      />
+      {/* 快速进度条（桌面）：手机已经有合成条，不再重复显示「下一块」坐标 */}
+      <div className="hidden lg:block">
+        <ProgressBar
+          progressPercentage={progressPercentage}
+          recommendedCell={focusState.recommendedCell}
+          colorInfo={currentColorInfo}
+        />
+      </div>
+
+      {/* 常驻色板条（手机）：点一下直接换色，不用再开「颜色」面板 */}
+      <div className="lg:hidden">
+        <FocusPaletteStrip
+          colors={availableColors}
+          currentColor={focusState.currentColor}
+          onColorSelect={handleColorChange}
+        />
+      </div>
 
       {/* 底部工具栏 */}
       <ToolBar 
@@ -562,6 +592,7 @@ export default function FocusMode() {
         onPause={handlePauseToggle}
         isPaused={focusState.isPaused}
         elapsedTime={formatTime(focusState.totalElapsedTime)}
+        onSettings={() => setFocusState(prev => ({ ...prev, showSettingsPanel: true }))}
       />
 
       {/* 颜色选择面板 */}

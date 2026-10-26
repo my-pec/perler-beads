@@ -6,6 +6,8 @@ interface ToolBarProps {
   onPause: () => void;
   isPaused: boolean;
   elapsedTime: string;
+  /** 打开设置（引导 / 显示）。手机第三格用它，计时已经移到顶部施工条 */
+  onSettings: () => void;
 }
 
 const ToolBar: React.FC<ToolBarProps> = ({
@@ -13,7 +15,8 @@ const ToolBar: React.FC<ToolBarProps> = ({
   onLocate,
   onPause,
   isPaused,
-  elapsedTime
+  elapsedTime,
+  onSettings
 }) => {
   return (
     // h-15 在 Tailwind v4 里合法（= 60px），但固定高度会把 34px 底部安全区挤进同一份高度里，
@@ -43,10 +46,23 @@ const ToolBar: React.FC<ToolBarProps> = ({
         <span className="text-xs">定位</span>
       </button>
 
-      {/* 计时器/暂停 */}
+      {/* 设置（手机）：计时与暂停已经挪到顶部施工条，这一格让给「引导 / 显示」的入口。
+          桌面维持原来的计时格，视觉零变化。 */}
+      <button
+        onClick={onSettings}
+        className="flex min-h-[44px] w-20 flex-col items-center justify-center space-y-1 text-gray-600 transition-colors hover:text-blue-600 dark:text-gray-300 dark:hover:text-blue-400 lg:hidden"
+      >
+        <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span className="text-xs">设置</span>
+      </button>
+
+      {/* 计时器/暂停（桌面） */}
       <button
         onClick={onPause}
-        className={`flex min-h-[44px] w-20 flex-col items-center justify-center space-y-1 transition-colors ${
+        className={`hidden lg:flex min-h-[44px] w-20 flex-col items-center justify-center space-y-1 transition-colors ${
           isPaused
             ? 'text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300'
             : 'text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300'
