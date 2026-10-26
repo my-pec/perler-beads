@@ -5,6 +5,7 @@ import { MappedPixel } from '../utils/pixelation';
 import { TRANSPARENT_KEY } from '../utils/pixelEditingUtils';
 import { ColorReplaceState } from '../hooks/useManualEditingState';
 import { ColorSystem, getColorKeyByHex } from '../utils/colorSystemUtils';
+import { useModalCount } from '../hooks/useModalStack';
 
 interface FloatingColorPaletteProps {
   colors: { key: string; color: string }[];
@@ -64,11 +65,13 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const paletteRef = useRef<HTMLDivElement>(null);
 
-  // 窄屏（<640px）改为贴底抽屉，桌面保持可拖动的浮动面板
+  // 窄屏（<1024px，即与 lg 断点一致）改贴底抽屉，桌面保持可拖动的浮动面板。
+  // 为什么是 1023 而不是 639：640~1023 这一段底部已经有 MobileDock，
+  // 若仍用 280px 可拖浮窗，一行里会同时出现两种停靠形态。
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(max-width: 639px)');
+    const mq = window.matchMedia('(max-width: 1023px)');
     const sync = () => setIsMobile(mq.matches);
     sync();
     mq.addEventListener('change', sync);
@@ -165,6 +168,12 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
     }
   }, [isOpen]);
 
+  // 有弹窗开着就不要渲染自己：本组件激活后是 z-[60]，而全站弹层是 z-50/40，
+  // 会被压在下面——下载设置里的「生成图纸」正好落在调色盘覆盖的那片区域，
+  // 实测 elementFromPoint 命中的是颜色网格，按钮点不动。桌面同样中招。
+  // 用「不渲染」而不是「降 z-index」：卸载后弹窗关闭会自动恢复，且不会和弹窗抢焦点。
+  const modalCount = useModalCount();
+
   // 处理颜色点击
   const handleColorClick = (colorData: { key: string; color: string }) => {
     if (colorReplaceState.isActive && colorReplaceState.step === 'select-target' && colorReplaceState.sourceColor) {
@@ -180,14 +189,15 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
 
   const displayColors = showFullPalette ? fullPaletteColors : colors;
 
-  // 如果调色盘关闭，完全不渲染
-  if (!isOpen) {
+  // 如果调色盘关闭（或有弹窗盖在上面），完全不渲染
+  if (!isOpen || modalCount > 0) {
     return null;
   }
 
   return (
     <div
       ref={paletteRef}
+      data-floating-palette
       className={`fixed flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl select-none dark:border-gray-600 dark:bg-gray-800 ${
         isActive ? 'z-[60]' : 'z-[50]'
       }`}
@@ -195,8 +205,14 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
         isMobile
           ? // 手机上 280px 宽的面板会压住 358px 的画布（实测覆盖 20..300 × 100..470，
             // 画布是 16..374 × 143..501），选完色根本看不到自己在画什么。
-            // 窄屏改成贴底的整宽抽屉：左右各留 8px，浮在底部导航条之上。
-            { left: 8, right: 8, top: 'auto', bottom: 'calc(80px + env(safe-area-inset-bottom))', maxHeight: 'min(48dvh, 420px)' }
+            // 窄屏改成贴底的整宽抽屉：左右各留 8px，浮在底栏胶囊之上（胶囊 64 高 + 8px 间隙）。
+            {
+              left: 8,
+              right: 8,
+              top: 'auto',
+              bottom: 'calc(5rem + max(0.5rem, env(safe-area-inset-bottom)))',
+              maxHeight: 'min(55dvh, 420px)',
+            }
           : { left: position.x, top: position.y, width: '280px', maxHeight: '400px' }
       }
       onClick={onActivate}
@@ -223,7 +239,7 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
           <button
             onClick={onUndo}
             disabled={!canUndo}
-            className="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-white/20 sm:h-7 sm:w-7 disabled:opacity-40 disabled:hover:bg-transparent"
+            className="flex h-11 w-11 items-center justify-center rounded transition-colors hover:bg-white/20 sm:h-7 sm:w-7 disabled:opacity-40 disabled:hover:bg-transparent"
             title="撤回上一步（Ctrl+Z）"
             aria-label="撤回上一步"
           >
@@ -234,7 +250,7 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
           <button
             onClick={onRedo}
             disabled={!canRedo}
-            className="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-white/20 sm:h-7 sm:w-7 disabled:opacity-40 disabled:hover:bg-transparent"
+            className="flex h-11 w-11 items-center justify-center rounded transition-colors hover:bg-white/20 sm:h-7 sm:w-7 disabled:opacity-40 disabled:hover:bg-transparent"
             title="重做（Ctrl+Shift+Z）"
             aria-label="重做"
           >
@@ -242,10 +258,12 @@ const FloatingColorPalette: React.FC<FloatingColorPaletteProps> = ({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10H11a5 5 0 00-5 5v2M21 10l-4-4M21 10l-4 4" />
             </svg>
           </button>
-          {/* 关闭按钮 */}
+          {/* 关闭按钮：手机上 44×44 达标，桌面维持原来的 28×28。
+              不能用 after:-inset 撑命中区——三个按钮只隔 gap-1(4px)，各撑 6px 会互相重叠，
+              相邻两个的点击区打架。 */}
           <button
             onClick={onToggleOpen}
-            className="flex h-8 w-8 items-center justify-center rounded transition-colors hover:bg-white/20 sm:h-7 sm:w-7"
+            className="flex h-11 w-11 items-center justify-center rounded transition-colors hover:bg-white/20 sm:h-7 sm:w-7"
             title="关闭调色盘"
             aria-label="关闭调色盘"
           >

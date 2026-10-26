@@ -103,9 +103,14 @@ const DownloadSettingsModal: React.FC<DownloadSettingsModalProps> = ({
         <div className="p-5 overflow-y-auto overscroll-contain">
           <div className="flex justify-between items-center border-b dark:border-gray-700 pb-3 mb-4">
             <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">下载图纸设置</h3>
-            <button 
+            {/* 原来这个关闭键没有任何尺寸类，只有图标本身的 20×20，比全站另外 6 个
+                「aria-label=关闭」（统一 grid h-9 w-9）小一圈，手机上几乎点不到。
+                h-9 w-9 与同类保持一致，再用 ::after 把命中区撑到 44×44（不改视觉尺寸）。 */}
+            <button
+              type="button"
               onClick={onClose}
-              className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+              aria-label="关闭"
+              className="relative grid h-9 w-9 place-items-center rounded-lg text-gray-500 transition after:absolute after:-inset-1 after:content-[''] hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                 <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />

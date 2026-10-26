@@ -3520,6 +3520,9 @@ export default function Home() {
         setIsManualColoringMode(true);
         setSelectedColor(null);
         setTooltipData(null);
+        // 调色盘的 useState 初值仍是 true（桌面依赖它），按断点在唯一入口处定值：
+        // 手机上默认展开会盖住 50%（390）到 82%（320）的画布，等于一进编辑态就看不见自己在画什么。
+        setIsFloatingPaletteOpen(window.matchMedia('(min-width: 1024px)').matches);
         return;
       }
       if (isManualColoringMode) {
@@ -4595,6 +4598,9 @@ export default function Home() {
 
       {/* 自定义色板编辑器 */}
       <ModalGuard active={isCustomPaletteEditorOpen} />
+      {/* 「更多」弹层：手机上它也是一层全屏抽屉，同样要压住调色盘 / 放大镜。
+          不登记桌面那个 isMoreMenuOpen——它是 popover，登记会让桌面点「更多」时调色盘闪没。 */}
+      <ModalGuard active={isMobileMenuOpen} />
       {isCustomPaletteEditorOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4 backdrop-blur-sm">
           <div className="flex w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl dark:bg-gray-800">

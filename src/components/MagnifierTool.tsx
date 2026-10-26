@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { MappedPixel } from '../utils/pixelation';
 import { getColorKeyByHex, ColorSystem } from '../utils/colorSystemUtils';
+import { useModalCount } from '../hooks/useModalStack';
 
 interface MagnifierToolProps {
   isActive: boolean;
@@ -38,6 +39,10 @@ const MagnifierTool: React.FC<MagnifierToolProps> = ({
   onActivateFloating,
   highlightColorKey
 }) => {
+  // 有弹窗开着就不渲染：放大镜是 z-[70]，会盖住 z-50 的弹层，让弹窗里的按钮点不动。
+  // 只订阅不登记（自己不占弹窗配额），选区由父组件的 magnifierSelectionArea 保管，卸载不丢。
+  const modalCount = useModalCount();
+
   // 计算初始位置，确保在屏幕中央
   const getInitialPosition = () => ({
     x: Math.max(50, (window.innerWidth - 400) / 2),
@@ -278,7 +283,7 @@ const MagnifierTool: React.FC<MagnifierToolProps> = ({
     renderMagnifiedView();
   }, [renderMagnifiedView]);
 
-  if (!isActive) return null;
+  if (!isActive || modalCount > 0) return null;
 
   return (
     <>
