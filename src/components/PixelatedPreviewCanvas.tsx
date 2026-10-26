@@ -60,6 +60,21 @@ interface PixelatedPreviewCanvasProps {
   onPanStart?: (clientX: number, clientY: number) => void;
 }
 
+/**
+ * 把颜色往灰里压（拼豆引导态用）。
+ * 保留一点原色相，方便分辨不同色块，不至于变成一片死灰。
+ */
+const dimToGray = (hex: string, amount = 0.72): string => {
+  const h = (hex || '').replace('#', '');
+  if (h.length !== 6) return hex;
+  const r = parseInt(h.slice(0, 2), 16) || 0;
+  const g = parseInt(h.slice(2, 4), 16) || 0;
+  const b = parseInt(h.slice(4, 6), 16) || 0;
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  const mix = (c: number) => Math.max(0, Math.min(255, Math.round(c * (1 - amount) + lum * amount)));
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+};
+
 // 绘制像素化画布的函数
 const drawPixelatedCanvas = (
   dataToDraw: MappedPixel[][],
@@ -149,6 +164,9 @@ const drawPixelatedCanvas = (
         const radius = Math.min(cellWidthOutput, cellHeightOutput) * 0.34;
         const isPlaced = placedCells?.has(`${i},${j}`) ?? false;
         const isGuide = !!guideColorKey && cellData.key === guideColorKey && !isPlaced;
+        // 引导开启时，非当前色往灰里压一压（对齐参考站：只亮当前该摆的那一种颜色），
+        // 这样一眼就能看出"现在该摆哪块"。已摆好的保持原色淡化。
+        const beadFill = guideColorKey && !isGuide && !isPlaced ? dimToGray(cellData.color) : cellData.color;
 
         pixelatedCtx.beginPath();
         pixelatedCtx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -168,7 +186,7 @@ const drawPixelatedCanvas = (
             pixelatedCtx.stroke();
           }
         } else {
-          pixelatedCtx.fillStyle = cellData.color;
+          pixelatedCtx.fillStyle = beadFill;
           pixelatedCtx.fill();
           if (isGuide) {
             // 引导：当前该摆的颜色加一圈白环

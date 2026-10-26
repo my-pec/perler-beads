@@ -28,6 +28,8 @@ interface Props {
   onGuidanceModeChange: (mode: BeadGuidanceMode) => void;
   sectionLines: boolean;
   onSectionLinesChange: (value: boolean) => void;
+  /** 每个颜色在当前色号系统下的显示名（色号）；没给就退回 key（hex） */
+  labels?: Record<string, string>;
 }
 
 const SWITCH =
@@ -49,6 +51,7 @@ export default function BeadProgressCard({
   onGuidanceModeChange,
   sectionLines,
   onSectionLinesChange,
+  labels,
 }: Props) {
   const overallPercent = beadTotal > 0 ? Math.round((placedTotal / beadTotal) * 100) : 0;
   const [tab, setTab] = React.useState<'guidance' | 'display'>('guidance');
@@ -70,7 +73,9 @@ export default function BeadProgressCard({
             style={{ backgroundColor: current.color }}
           />
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{current.key}</p>
+            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+              {current ? (labels?.[current.key] ?? current.key) : ''}
+            </p>
             <p className="text-[11px] text-gray-500 dark:text-gray-400">
               本色 {current.placed}/{current.total} 颗 · {current.percent}%
             </p>
@@ -180,7 +185,7 @@ export default function BeadProgressCard({
                   <button
                     key={s.key}
                     type="button"
-                    title={`${s.key} · 剩 ${s.remaining}`}
+                    title={`${labels?.[s.key] ?? s.key} · 剩 ${s.remaining}`}
                     onClick={() => onPickColor(s.key)}
                     className={`h-8 w-8 rounded-md border-2 transition ${
                       current?.key === s.key

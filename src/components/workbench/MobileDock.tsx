@@ -16,7 +16,19 @@ import React from 'react';
  * 每个 57px（≥44 触控线）。原来 tab 带 min-w-[68px] px-3 会挤到 57 以下。
  */
 
-export type DockTab = 'edit' | 'adjust' | 'colors' | 'layers' | 'beads' | 'guide' | 'display' | 'preview' | 'about';
+export type DockTab =
+  | 'edit'
+  | 'adjust'
+  | 'colors'
+  | 'layers'
+  | 'beads'
+  | 'guide'
+  | 'display'
+  | 'preview'
+  | 'material'
+  | 'shadow'
+  | 'backdrop'
+  | 'about';
 
 export const DOCK_TAB_LABELS: Record<string, string> = {
   edit: '编辑工具',
@@ -27,6 +39,9 @@ export const DOCK_TAB_LABELS: Record<string, string> = {
   guide: '引导',
   display: '显示',
   preview: '预览',
+  material: '材质',
+  shadow: '阴影',
+  backdrop: '画面',
 };
 
 type TabDef = { key: DockTab; label: string; icon: string };
@@ -40,6 +55,9 @@ const ICONS: Record<string, string> = {
   guide: 'M12 21a9 9 0 100-18 9 9 0 000 18zm3.5-12.5l-2 5-5 2 2-5 5-2z',
   display: 'M4 4h16v16H4zM9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16',
   preview: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zm10 3a3 3 0 100-6 3 3 0 000 6z',
+  material: 'M12 3l9 5-9 5-9-5 9-5zm-9 9l9 5 9-5m-18 5l9 5 9-5',
+  shadow: 'M3 15h18M6 19h12M9 11h6M12 7v4',
+  backdrop: 'M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6',
   about: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 8h.01M11 12h1v4h1',
 };
 
@@ -56,10 +74,12 @@ export const dockTabsFor = (mode: 'edit' | 'optimize' | 'preview' | 'beads'): Ta
     ];
   }
   if (mode === 'preview') {
+    // 对齐参考站：预览模式的底栏直接是 材质 / 阴影 / 画面。
+    // 原来第一项叫「预览」，和顶栏的模式名重复，而且设置要滚到下方卡片才够得到。
     return [
-      { key: 'preview', label: '预览', icon: ICONS.preview },
-      { key: 'colors', label: '色彩', icon: ICONS.colors },
-      layers,
+      { key: 'material', label: '材质', icon: ICONS.material },
+      { key: 'shadow', label: '阴影', icon: ICONS.shadow },
+      { key: 'backdrop', label: '画面', icon: ICONS.backdrop },
       about,
     ];
   }

@@ -14,9 +14,11 @@ interface BeadPaletteStripProps {
   colors: Array<{ key: string; color: string; remaining: number; done: boolean }>;
   currentKey: string | null;
   onSelect: (key: string) => void;
+  /** 每个颜色在当前色号系统下的显示名（色号）；没给就退回 key（hex） */
+  labels?: Record<string, string>;
 }
 
-export default function BeadPaletteStrip({ colors, currentKey, onSelect }: BeadPaletteStripProps) {
+export default function BeadPaletteStrip({ colors, currentKey, onSelect, labels }: BeadPaletteStripProps) {
   if (colors.length === 0) return null;
 
   return (
@@ -24,14 +26,15 @@ export default function BeadPaletteStrip({ colors, currentKey, onSelect }: BeadP
       <div className="flex gap-2 overflow-x-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {colors.map((c) => {
           const active = c.key === currentKey;
+          const label = labels?.[c.key] ?? c.key;
           return (
             <button
               key={c.key}
               type="button"
               onClick={() => onSelect(c.key)}
-              aria-label={`换到 ${c.key}`}
+              aria-label={`换到 ${label}`}
               aria-pressed={active}
-              title={`${c.key} · 剩 ${c.remaining} 颗`}
+              title={`${label} · 剩 ${c.remaining} 颗`}
               className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 transition ${
                 active
                   ? 'border-white ring-2 ring-pink-500 dark:border-gray-800'

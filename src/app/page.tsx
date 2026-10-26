@@ -210,7 +210,6 @@ import { fileToReferenceImage } from '../utils/referenceImage';
 
 // 1. 导入新的 DonationModal 组件
 import DonationModal from '../components/DonationModal';
-import FocusModePreDownloadModal from '../components/FocusModePreDownloadModal';
 
 export default function Home() {
   // 当前打开的弹窗数：>0 时全局快捷键全部让位给弹窗自己处理
@@ -251,6 +250,41 @@ export default function Home() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   // 顶栏「更多操作」下拉（对齐参考站：色板设置 / 导入 / 下载 / 分享到画廊 / 社区画廊）
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  // 下拉的关闭逻辑原来靠一层 fixed inset-0 的透明遮罩，但顶栏 header 用了 backdrop-blur，
+  // 会给 fixed 定位建立 containing block —— 遮罩实际只盖住顶栏那一条，
+  // 于是「点页面别处关不掉」，而且还把顶栏的模式切换按钮一起挡住了。
+  // 改成 document 级监听：点菜单外关闭、Esc 关闭，并吞掉那一次穿透点击。
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  useEffect(() => {
+    if (!isMoreMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (moreMenuRef.current && !moreMenuRef.current.contains(target)) {
+        // 这一次点击是要去「点外面」的，别让它穿透到底下的按钮上
+        suppressNextClickRef.current = true;
+        setIsMoreMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMoreMenuOpen(false);
+    };
+    const onClickCapture = (e: MouseEvent) => {
+      if (!suppressNextClickRef.current) return;
+      suppressNextClickRef.current = false;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('click', onClickCapture, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('click', onClickCapture, true);
+    };
+  }, [isMoreMenuOpen]);
   const [showMinimap, setShowMinimap] = useState(true);
   const didHandleUrlRef = useRef(false);
   const [colorCounts, setColorCounts] = useState<{ [key: string]: { count: number; color: string } } | null>(null);
@@ -294,7 +328,8 @@ export default function Home() {
   const [beadElapsed, setBeadElapsed] = useState(0);
   const [beadTimerRunning, setBeadTimerRunning] = useState(false);
   const [beadGuidance, setBeadGuidance] = useState(true);
-  const [beadSectionLines, setBeadSectionLines] = useState(false);
+  // 分割线默认开（对齐参考站：拼豆视图默认每 10 格一条分割线，方便分区施工）
+  const [beadSectionLines, setBeadSectionLines] = useState(true);
   // 分割线间隔与颜色（对齐参考站「显示」浮卡：间隔滑杆 + 六色可选）
   const [beadSectionInterval, setBeadSectionInterval] = useState(10);
   const [beadSectionLineColor, setBeadSectionLineColor] = useState('#007acc');
@@ -487,9 +522,6 @@ export default function Home() {
 
   // 新增：活跃工具层级管理
   const [activeFloatingTool, setActiveFloatingTool] = useState<'palette' | 'magnifier' | null>(null);
-
-  // 新增：专心拼豆模式进入前下载提醒弹窗
-  const [isFocusModePreDownloadModalOpen, setIsFocusModePreDownloadModalOpen] = useState<boolean>(false);
 
   // 新增：横屏设备弹窗状态
 
@@ -810,15 +842,6 @@ export default function Home() {
     const original = originalCanvasRef.current;
     if (original) {
       original.getContext('2d')?.clearRect(0, 0, original.width, original.height);
-    }
-    // 专心拼豆的本地快照也别留
-    try {
-      window.localStorage.removeItem('focusMode_pixelData');
-      window.localStorage.removeItem('focusMode_gridDimensions');
-      window.localStorage.removeItem('focusMode_colorCounts');
-      window.localStorage.removeItem('focusMode_selectedColorSystem');
-    } catch {
-      // localStorage 不可用时忽略
     }
     // 回首页 = 清空一切，本地草稿也一起删（否则刷新又把它捡回来）
     void clearDraft();
@@ -1231,6 +1254,13 @@ export default function Home() {
   const zoomIn = useCallback(() => setCanvasZoom((p) => clampZoom(p * ZOOM_STEP)), []);
   const zoomOut = useCallback(() => setCanvasZoom((p) => clampZoom(p / ZOOM_STEP)), []);
   const zoomReset = useCallback(() => setCanvasZoom(1), []);
+  // 「适应」：恢复适应视口。画布本来就是按容器宽度铺的（canvasFitWidth），
+  // 所以 zoom 归 1 = 整张图完整可见；顺带把滚动位置拉回左上角。
+  const fitCanvasToView = useCallback(() => {
+    setCanvasZoom(1);
+    const el = scrollContainerRef.current;
+    if (el) el.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+  }, []);
 
   // --- Derived State ---
 
@@ -1345,22 +1375,6 @@ export default function Home() {
   }, [customPaletteSelections, excludedColorKeys, remapTrigger]);
 
   // --- Event Handlers ---
-
-  // 专心拼豆模式相关处理函数
-  const handleEnterFocusMode = () => {
-    setIsFocusModePreDownloadModalOpen(true);
-  };
-
-  const handleProceedToFocusMode = () => {
-    // 保存数据到localStorage供专心拼豆模式使用
-    localStorage.setItem('focusMode_pixelData', JSON.stringify(compositeGrid));
-    localStorage.setItem('focusMode_gridDimensions', JSON.stringify(gridDimensions));
-    localStorage.setItem('focusMode_colorCounts', JSON.stringify(colorCounts));
-    localStorage.setItem('focusMode_selectedColorSystem', selectedColorSystem);
-    
-    // 跳转到专心拼豆页面
-    window.location.href = '/focus';
-  };
 
   // 添加一个安全的文件输入触发函数
   const triggerFileInput = useCallback(() => {
@@ -3479,6 +3493,23 @@ export default function Home() {
     }
     return pickNextColor(beadStats, beadGuidanceMode, beadGuidanceContext);
   }, [beadStats, beadCurrentKey, beadGuidanceMode, beadGuidanceContext]);
+  // 当前该摆的色在「色号系统」下的显示名（MARD 之类的色号，而不是 #RRGGBB）。
+  // 用户是照着色号去买豆、对豆的，施工条只给 hex 没有用。
+  // getColorKeyByHex 找不到映射时返回 '?'，那种情况回退原来的 key，别显示问号。
+  const beadCurrentLabel = useMemo(() => {
+    if (!beadCurrent) return '';
+    const code = getColorKeyByHex(beadCurrent.color.toUpperCase(), selectedColorSystem);
+    return code === '?' ? beadCurrent.key : code;
+  }, [beadCurrent, selectedColorSystem]);
+  // 色板条上每个颜色的「换到 X」标签也用色号
+  const beadLabelByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const stat of beadStats) {
+      const code = getColorKeyByHex(stat.color.toUpperCase(), selectedColorSystem);
+      map.set(stat.key, code === '?' ? stat.key : code);
+    }
+    return map;
+  }, [beadStats, selectedColorSystem]);
   const beadPlacedTotal = useMemo(
     () => beadStats.reduce((sum, s) => sum + s.placed, 0),
     [beadStats]
@@ -3774,7 +3805,7 @@ export default function Home() {
           <AccountPanel account={account} open={accountOpen} onOpenChange={setAccountOpen} />
 
           {/* 「更多操作」下拉：色板设置 / 导入 / 下载 / 分享 / 画廊（对齐参考站顶栏） */}
-          <div className="relative">
+          <div className="relative" ref={moreMenuRef}>
             <button
               type="button"
               aria-label="更多操作"
@@ -3795,13 +3826,7 @@ export default function Home() {
             </button>
 
             {isMoreMenuOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setIsMoreMenuOpen(false)}
-                  aria-hidden
-                />
-                <div className="absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+              <div className="absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl dark:border-gray-700 dark:bg-gray-900">
                   <button
                     type="button"
                     onClick={() => {
@@ -3881,7 +3906,6 @@ export default function Home() {
                     我的图纸
                   </button>
                 </div>
-              </>
             )}
           </div>
         </div>
@@ -3934,7 +3958,9 @@ export default function Home() {
           <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-start gap-4 max-lg:min-h-0 max-lg:flex-1 lg:grid-cols-[minmax(0,1fr)_336px]">
             <section className="order-1 w-full min-w-0 space-y-3 max-lg:flex max-lg:min-h-0 max-lg:flex-col">
               {isManualColoringMode && mappedPixelData && gridDimensions && (
-                <div className="shrink-0 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                // 桌面才显示这条提示：文案说的是「右侧图层和悬浮调色盘」，手机上没有右侧，
+                // 而且「推荐电脑操作」对手机用户是劝退。手机端靠底栏的 工具/色板 就够了。
+                <div className="hidden shrink-0 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-gray-600 lg:block dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
                   <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
                     <span>用右侧图层和悬浮调色盘上色</span>
                     <span className="hidden text-gray-300 sm:inline dark:text-gray-600">|</span>
@@ -3957,11 +3983,44 @@ export default function Home() {
                 )}
 
                 <div className="relative max-lg:min-h-0 max-lg:flex-1">
+                  {/* 预览模式的悬浮缩放胶囊（仅手机）：对齐参考站的「− 适应 +」。
+                      预览时画布下方那行缩放条会被这个胶囊顶掉（见缩放行 max-lg:hidden）。 */}
+                  {displayMode === 'preview' && !isManualColoringMode && (
+                    <div className="pointer-events-auto absolute bottom-2 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/60 bg-white/85 px-1.5 py-1 shadow-lg backdrop-blur-lg backdrop-saturate-[1.8] lg:hidden dark:border-white/10 dark:bg-gray-900/85">
+                      <button
+                        type="button"
+                        onClick={zoomOut}
+                        disabled={canvasZoom <= ZOOM_MIN + 0.001}
+                        aria-label="缩小预览"
+                        className="grid h-9 w-9 place-items-center rounded-full text-base leading-none text-gray-600 disabled:opacity-40 dark:text-gray-300"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        onClick={fitCanvasToView}
+                        aria-label="恢复适应视口"
+                        className="min-h-[36px] min-w-[48px] rounded-full px-1 text-[11px] font-medium text-gray-600 active:bg-gray-900/5 dark:text-gray-300"
+                      >
+                        适应
+                      </button>
+                      <button
+                        type="button"
+                        onClick={zoomIn}
+                        disabled={canvasZoom >= ZOOM_MAX - 0.001}
+                        aria-label="放大预览"
+                        className="grid h-9 w-9 place-items-center rounded-full text-base leading-none text-gray-600 disabled:opacity-40 dark:text-gray-300"
+                      >
+                        +
+                      </button>
+                    </div>
+                  )}
+
                   {/* 拼豆施工条：贴画布顶部的悬浮胶囊（仅手机）。
                       进度和计时原来在底栏抽屉里，抽屉一开就盖住画布，施工时看不见。 */}
                   {displayMode === 'beads' && !isManualColoringMode && beadCurrent && (
                     <BeadStatusPill
-                      colorKey={beadCurrent.key}
+                      colorKey={beadCurrentLabel}
                       color={beadCurrent.color}
                       placed={beadCurrent.placed}
                       total={beadCurrent.total}
@@ -4045,12 +4104,42 @@ export default function Home() {
                     </div>
                   </div>
 
+                  {/* 手机编辑态：小地图开关（对齐参考站：画布左上角常驻一个悬浮钮）。
+                      桌面的小地图在右栏文字链里，行为不变。 */}
+                  {isManualColoringMode && (
+                    <button
+                      type="button"
+                      onClick={() => setShowMinimap((prev) => !prev)}
+                      aria-label={showMinimap ? '隐藏小地图' : '显示小地图'}
+                      aria-pressed={showMinimap}
+                      title={showMinimap ? '隐藏小地图' : '显示小地图'}
+                      className="absolute left-2 top-2 z-20 grid h-9 w-9 place-items-center rounded-lg border border-gray-200 bg-white/90 text-gray-500 shadow-md backdrop-blur active:bg-gray-100 lg:hidden dark:border-gray-600 dark:bg-gray-800/90 dark:text-gray-300"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        className="h-5 w-5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.8}
+                        viewBox="0 0 24 24"
+                        aria-hidden
+                      >
+                        <path d="M4 4h16v16H4zM9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16" />
+                      </svg>
+                    </button>
+                  )}
+
                   {showMinimap && (
                     <Minimap
                       rows={mappedPixelData}
                       dims={gridDimensions}
                       scrollRef={scrollContainerRef}
-                      className="absolute bottom-3 right-3 hidden lg:block"
+                      mobileSize={76}
+                      className={
+                        isManualColoringMode
+                          ? 'absolute left-2 top-14 lg:bottom-3 lg:right-3 lg:left-auto lg:top-auto'
+                          : 'absolute bottom-3 right-3 hidden lg:block'
+                      }
                     />
                   )}
                 </div>
@@ -4070,8 +4159,9 @@ export default function Home() {
                     </span>
                   </span>
                   <span className="flex items-center gap-3">
-                    {/* 画布缩放：滚轮（以光标为锚点）/ 这里的加减按钮 */}
-                    <span className="flex items-center gap-1">
+                    {/* 画布缩放：滚轮（以光标为锚点）/ 这里的加减按钮。
+                        预览模式在手机上另有悬浮缩放胶囊，这行就藏起来，避免两套控件。 */}
+                    <span className={`flex items-center gap-1 ${displayMode === 'preview' ? 'max-lg:hidden' : ''}`}>
                       <button
                         type="button"
                         onClick={zoomOut}
@@ -4168,6 +4258,7 @@ export default function Home() {
                   onGuidanceModeChange={setBeadGuidanceMode}
                   sectionLines={beadSectionLines}
                   onSectionLinesChange={setBeadSectionLines}
+                  labels={Object.fromEntries(beadLabelByKey)}
                 />
               )}
               </div>
@@ -4195,8 +4286,9 @@ export default function Home() {
                 )}
               </div>
 
-              {/* 预览模式专属设置（对齐参考站的「预览」面板：材质 / 阴影 / 画面） */}
-              <div className={mobileDockTab === 'preview' ? '' : 'max-lg:hidden'}>
+              {/* 预览模式专属设置（对齐参考站的「预览」面板：材质 / 阴影 / 画面）。
+                  桌面右栏：完整一张卡；手机：底栏三个页签，一次只显示一段。 */}
+              <div className="max-lg:hidden">
               {!isManualColoringMode && displayMode === 'preview' && (
                 <PreviewSettingsCard
                   material={previewMaterial}
@@ -4208,6 +4300,22 @@ export default function Home() {
                 />
               )}
               </div>
+
+              {(['material', 'shadow', 'backdrop'] as const).map((section) => (
+                <div key={section} className={mobileDockTab === section ? '' : 'max-lg:hidden'}>
+                  {!isManualColoringMode && displayMode === 'preview' && (
+                    <PreviewSettingsCard
+                      section={section}
+                      material={previewMaterial}
+                      projection={previewProjection}
+                      backdrop={previewBackdrop}
+                      onMaterialChange={setPreviewMaterial}
+                      onProjectionChange={setPreviewProjection}
+                      onBackdropChange={setPreviewBackdrop}
+                    />
+                  )}
+                </div>
+              ))}
 
               {isManualColoringMode && (
                 <div id="edit-tool-card" className={`scroll-mt-20 ${mobileDockTab === 'edit' ? '' : 'max-lg:hidden'}`}>
@@ -4417,15 +4525,6 @@ export default function Home() {
                 </div>
               )}
 
-              {!isManualColoringMode && mappedPixelData && gridDimensions && (
-                <button
-                  type="button"
-                  onClick={handleEnterFocusMode}
-                  className={`flex min-h-[40px] w-full items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-600 transition-colors hover:border-purple-300 hover:text-purple-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-purple-500/60 dark:hover:text-purple-300 ${displayMode === 'beads' ? 'max-lg:hidden' : ''}`}
-                >
-                  进入专心拼豆模式
-                </button>
-              )}
             </aside>
           </div>
         )}
@@ -4453,6 +4552,7 @@ export default function Home() {
           }))}
           currentKey={beadCurrent?.key ?? null}
           onSelect={setBeadCurrentKey}
+          labels={Object.fromEntries(beadLabelByKey)}
         />
       )}
 
@@ -4854,15 +4954,7 @@ export default function Home() {
         totalBeadCount={totalBeadCount}
       />
 
-      {/* 专心拼豆模式进入前下载提醒弹窗 */}
-      <FocusModePreDownloadModal
-        isOpen={isFocusModePreDownloadModalOpen}
-        onClose={() => setIsFocusModePreDownloadModalOpen(false)}
-        onProceedWithoutDownload={handleProceedToFocusMode}
-        mappedPixelData={mappedPixelData}
-        gridDimensions={gridDimensions}
-        selectedColorSystem={selectedColorSystem}
-      />
+      {/* 专心拼豆模式已下线（2026-10-26）：与工作台「拼豆」模式功能重复，且手机端无入口。 */}
 
       {/* 轻量提示 Toast */}
       {toastMessage && (

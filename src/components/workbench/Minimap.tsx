@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { MappedPixel } from '../../utils/pixelation';
 
 interface MinimapProps {
@@ -8,11 +8,24 @@ interface MinimapProps {
   dims: { N: number; M: number } | null;
   scrollRef: React.RefObject<HTMLDivElement | null>;
   className?: string;
+  /** 窄屏（<1024）下的边长（px）；桌面固定 112。 */
+  mobileSize?: number;
 }
 
 const MAP_SIZE = 112;
 
-export default function Minimap({ rows, dims, scrollRef, className = '' }: MinimapProps) {
+export default function Minimap({ rows, dims, scrollRef, className = '', mobileSize }: MinimapProps) {
+  // 窄屏用小一点的小地图（手机画布就那么大，112px 的图会盖掉一坨画布）
+  const [isNarrow, setIsNarrow] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const onChange = () => setIsNarrow(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const size = isNarrow && mobileSize ? mobileSize : MAP_SIZE;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
   const frameRef = useRef<number | null>(null);
@@ -24,7 +37,7 @@ export default function Minimap({ rows, dims, scrollRef, className = '' }: Minim
     if (!canvas || !rowsNow || !dimsNow) return;
 
     const dpr = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1);
-    const pxSize = Math.round(MAP_SIZE * dpr);
+    const pxSize = Math.round(size * dpr);
     if (canvas.width !== pxSize || canvas.height !== pxSize) {
       canvas.width = pxSize;
       canvas.height = pxSize;
@@ -38,11 +51,11 @@ export default function Minimap({ rows, dims, scrollRef, className = '' }: Minim
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-color-scheme: dark)').matches;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
+    ctx.clearRect(0, 0, size, size);
     ctx.fillStyle = isDark ? '#111827' : '#F3F4F6';
-    ctx.fillRect(0, 0, MAP_SIZE, MAP_SIZE);
+    ctx.fillRect(0, 0, size, size);
 
-    const scale = Math.min(MAP_SIZE / dimsNow.N, MAP_SIZE / dimsNow.M);
+    const scale = Math.min(size / dimsNow.N, size / dimsNow.M);
     const drawW = dimsNow.N * scale;
     const drawH = dimsNow.M * scale;
     const ox = (MAP_SIZE - drawW) / 2;
@@ -99,7 +112,7 @@ export default function Minimap({ rows, dims, scrollRef, className = '' }: Minim
         Math.max(4, Math.min(drawH, visibleH)) - 1.5
       );
     }
-  }, [rows, dims, scrollRef]);
+  }, [rows, dims, scrollRef, size]);
 
   const scheduleDraw = useCallback(() => {
     if (frameRef.current !== null) return;
@@ -146,9 +159,9 @@ export default function Minimap({ rows, dims, scrollRef, className = '' }: Minim
     const canvas = canvasRef.current;
     if (!el || !canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const px = ((event.clientX - rect.left) / Math.max(1, rect.width)) * MAP_SIZE;
-    const py = ((event.clientY - rect.top) / Math.max(1, rect.height)) * MAP_SIZE;
-    const scale = Math.min(MAP_SIZE / dims.N, MAP_SIZE / dims.M);
+    const px = ((event.clientX - rect.left) / Math.max(1, rect.width)) * size;
+    const py = ((event.clientY - rect.top) / Math.max(1, rect.height)) * size;
+    const scale = Math.min(size / dims.N, size / dims.M);
     const drawW = dims.N * scale;
     const drawH = dims.M * scale;
     const ox = (MAP_SIZE - drawW) / 2;
@@ -170,7 +183,7 @@ export default function Minimap({ rows, dims, scrollRef, className = '' }: Minim
       <canvas
         ref={canvasRef}
         onClick={handleClick}
-        style={{ width: MAP_SIZE, height: MAP_SIZE }}
+        style={{ width: size, height: size }}
         className="block cursor-crosshair rounded"
       />
     </div>

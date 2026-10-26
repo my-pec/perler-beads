@@ -5,8 +5,7 @@
  *   node scripts/serve-static.cjs 8080 out   → 自定义端口与目录
  *
  * 说明：本脚本严格还原 Cloudflare Pages 的 URL 规则，方便本地对照：
- *   - /focus        → 200，映射到 focus.html
- *   - /focus.html   → 308 跳到 /focus（clean URLs）
+ *   - /gallery      → 200，映射到 gallery.html
  *   - /index.html   → 308 跳到 /
  *   - /foo（不存在）→ 404，用 404.html 的内容返回
  *   - /_headers、/_redirects → 404（被平台消费掉，不对外提供）
@@ -66,7 +65,16 @@ http
 
     let status = 200;
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) {
-      file = path.join(file, 'index.html');
+      // 目录优先找 index.html；没有就退到同名 .html
+      // （例如 /gallery 既是文件 gallery.html，又因为有 /gallery/detail 而成了目录）
+      const idx = path.join(file, 'index.html');
+      const alt = `${file}.html`;
+      if (fs.existsSync(idx)) file = idx;
+      else if (fs.existsSync(alt)) file = alt;
+      else {
+        file = path.join(dir, '404.html');
+        status = 404;
+      }
     } else if (!fs.existsSync(file)) {
       const alt = `${file}.html`;
       const idx = path.join(file, 'index.html');

@@ -7,7 +7,7 @@
  * 流程：
  *   1. 备份 next.config.ts，临时开启 output:"export"（静态导出）
  *   2. npm run export  → 产物在 out/（静态导出 + 生成 sw.js）
- *   3. 本地起一个静态服务器自检 /、/focus、/sw.js、/manifest.json、/_headers
+ *   3. 本地起一个静态服务器自检 /、/gallery、/sw.js、/manifest.json、/_headers
  *   4. npx wrangler pages deploy out --project-name=<name> --branch=<branch>
  *   5. 无论成功失败，都把 next.config.ts 原样还原
  *
@@ -82,7 +82,7 @@ function restoreConfig() {
 function checkOutDir() {
   const checks = [
     ['/', 'index.html'],
-    ['/focus', 'focus.html'],
+    ['/gallery', 'gallery.html'],
     ['/sw.js', 'sw.js'],
     ['/manifest.json', 'manifest.json'],
   ];
@@ -177,7 +177,7 @@ function serveAndProbe(port) {
           return { path: p, status: 0, len: 0, err: e.message };
         }
       };
-      for (const p of ['/', '/focus', '/sw.js', '/manifest.json', '/icon-192x192.png']) {
+      for (const p of ['/', '/gallery', '/sw.js', '/manifest.json', '/icon-192x192.png']) {
         results.push(await probe(p));
       }
       // 平台消费掉的 _headers 必须是 404，反过来验证本机确实复刻了 Cloudflare 行为

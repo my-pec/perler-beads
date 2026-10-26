@@ -3,9 +3,8 @@
  *
  * 一次跑完四个场景，把「看着还行」换成能比对的数字：
  *   ① 静态页：落地页 / 画廊 / 404
- *   ② /focus：先播种再导航（顺序反了会跳回首页，测到的全是假的）
- *   ③ 工作台：上传图片进工作台
- *   ④ 工作台编辑态：点「编辑」进手绘模式
+ *   ② 工作台：上传图片进工作台
+ *   ③ 工作台编辑态：点「编辑」进手绘模式
  *
  * 输出：verify/mobile-audit.json（含每个 <32px 按钮的明细）+ 控制台摘要。
  *
@@ -267,30 +266,8 @@ for (const route of ['/', '/gallery', '/not-found']) {
   await snap(route);
 }
 
-// ② /focus：必须先在同源页播种再导航。
-//    focus/page.tsx:169,173 在无数据/解析失败时 window.location.href='/'，
-//    而 colorCounts 形状必须是 { [hex]: { color, count } }，否则 getColorKeyByHex(undefined) 抛错。
-errors = [];
-await send('Page.navigate', { url: BASE + '/' });
-await waitHydrated();
-await ev(`(() => {
-  const N = 20, M = 20;
-  const A = { color: '#FF4D6D', count: 134 };
-  const B = { color: '#2B2D42', count: 266 };
-  const px = Array.from({ length: M }, (_, y) =>
-    Array.from({ length: N }, (_, x) => ({ color: (x + y) % 3 === 0 ? A.color : B.color })));
-  localStorage.setItem('focusMode_pixelData', JSON.stringify(px));
-  localStorage.setItem('focusMode_gridDimensions', JSON.stringify({ N, M }));
-  localStorage.setItem('focusMode_colorCounts', JSON.stringify({ [A.color]: A, [B.color]: B }));
-  localStorage.setItem('focusMode_selectedColorSystem', JSON.stringify('MARD'));
-  return 'seeded';
-})()`);
-await send('Page.navigate', { url: BASE + '/focus' });
-await waitHydrated();
-if (!(await ev("!!document.querySelector('canvas')"))) {
-  console.warn('⚠ /focus 没渲染出画布，结果不可信（检查 colorCounts 形状）');
-}
-await snap('/focus');
+// ② /focus 专心拼豆已于 2026-10-26 下线（与工作台「拼豆」模式重复，手机端本就没有入口），不再体检。
+//    原来的播种 + 导航流程（focusMode_* localStorage）一并移除。
 
 // ③ 工作台：上传图片 → 等「横轴切割数量」出现
 errors = [];
