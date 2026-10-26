@@ -46,6 +46,8 @@ interface PixelatedPreviewCanvasProps {
   /** 拼豆模式：每 N 格画一条分割线 */
   showSectionLines?: boolean;
   sectionInterval?: number;
+  /** 拼豆模式：分割线颜色（默认参考站那支蓝） */
+  sectionLineColor?: string;
   /** 编辑工具的拖拽事件（画笔连续上色 / 直线 / 矩形 / 选区） */
   onDragEvent?: (phase: 'start' | 'move' | 'end', clientX: number, clientY: number) => void;
   /** 缩放比（1 = 原始大小） */
@@ -72,7 +74,8 @@ const drawPixelatedCanvas = (
   placedCells?: Set<string>,
   guideColorKey?: string | null,
   showSectionLines: boolean = false,
-  sectionInterval: number = 10
+  sectionInterval: number = 10,
+  sectionLineColor: string = '#007acc'
 ) => {
   if (!canvas || !dims || !dataToDraw) {
     console.warn("drawPixelatedCanvas: Missing required parameters");
@@ -226,7 +229,7 @@ const drawPixelatedCanvas = (
   // 拼豆模式：每 N 格画一条明显的分割线，方便按块施工
   if (renderMode === 'beads' && showSectionLines && sectionInterval > 0) {
     pixelatedCtx.save();
-    pixelatedCtx.strokeStyle = isDarkMode ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.25)';
+    pixelatedCtx.strokeStyle = sectionLineColor;
     pixelatedCtx.lineWidth = 1;
     for (let i = sectionInterval; i < N; i += sectionInterval) {
       const x = i * cellWidthOutput;
@@ -263,6 +266,7 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
   guideColorKey = null,
   showSectionLines = false,
   sectionInterval = 10,
+  sectionLineColor = '#007acc',
   onDragEvent,
   zoom = 1,
   fitWidth,
@@ -335,9 +339,9 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
     // Ensure darkModeState is not null before drawing
     if (mappedPixelData && gridDimensions && canvasRef.current && darkModeState !== null) {
       console.log(`Redrawing canvas, dark mode: ${darkModeState}`); // Log redraw trigger
-      drawPixelatedCanvas(mappedPixelData, canvasRef.current, gridDimensions, highlightColorKey, isHighlighting, renderMode, material, projection, backdrop, placedCells, guideColorKey, showSectionLines, sectionInterval);
+      drawPixelatedCanvas(mappedPixelData, canvasRef.current, gridDimensions, highlightColorKey, isHighlighting, renderMode, material, projection, backdrop, placedCells, guideColorKey, showSectionLines, sectionInterval, sectionLineColor);
     }
-  }, [mappedPixelData, gridDimensions, canvasRef, darkModeState, highlightColorKey, isHighlighting, renderMode, material, projection, backdrop, placedCells, guideColorKey, showSectionLines, sectionInterval, canvasSize]); // Add darkModeState dependency
+  }, [mappedPixelData, gridDimensions, canvasRef, darkModeState, highlightColorKey, isHighlighting, renderMode, material, projection, backdrop, placedCells, guideColorKey, showSectionLines, sectionInterval, sectionLineColor, canvasSize]); // Add darkModeState dependency
 
   // 处理高亮效果
   useEffect(() => {

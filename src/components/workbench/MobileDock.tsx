@@ -16,7 +16,7 @@ import React from 'react';
  * 每个 57px（≥44 触控线）。原来 tab 带 min-w-[68px] px-3 会挤到 57 以下。
  */
 
-export type DockTab = 'edit' | 'adjust' | 'colors' | 'layers' | 'beads' | 'preview' | 'about';
+export type DockTab = 'edit' | 'adjust' | 'colors' | 'layers' | 'beads' | 'guide' | 'display' | 'preview' | 'about';
 
 export const DOCK_TAB_LABELS: Record<string, string> = {
   edit: '编辑工具',
@@ -24,6 +24,8 @@ export const DOCK_TAB_LABELS: Record<string, string> = {
   colors: '色板',
   layers: '图层',
   beads: '施工',
+  guide: '引导',
+  display: '显示',
   preview: '预览',
 };
 
@@ -35,8 +37,10 @@ const ICONS: Record<string, string> = {
   colors: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   layers: 'M12 3l9 5-9 5-9-5 9-5zm0 9l9 5-9 5-9-5 9-5z',
   beads: 'M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01',
+  guide: 'M12 21a9 9 0 100-18 9 9 0 000 18zm3.5-12.5l-2 5-5 2 2-5 5-2z',
+  display: 'M4 4h16v16H4zM9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16',
   preview: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zm10 3a3 3 0 100-6 3 3 0 000 6z',
-  about: 'M12 8h.01M11 12h1v4h1',
+  about: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 8h.01M11 12h1v4h1',
 };
 
 /** 每个模式给哪四个 tab（第一个是本模式的主面板） */
@@ -60,10 +64,11 @@ export const dockTabsFor = (mode: 'edit' | 'optimize' | 'preview' | 'beads'): Ta
     ];
   }
   if (mode === 'beads') {
+    // 对齐参考站：拼豆模式底栏是 引导 / 显示 / 关于 / 下载。
+    // 进度与计时不占 tab —— 它们在画布悬浮条上常驻（见 BeadStatusPill）。
     return [
-      { key: 'beads', label: '施工', icon: ICONS.beads },
-      { key: 'colors', label: '色彩', icon: ICONS.colors },
-      layers,
+      { key: 'guide', label: '引导', icon: ICONS.guide },
+      { key: 'display', label: '显示', icon: ICONS.display },
       about,
     ];
   }

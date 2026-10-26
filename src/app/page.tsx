@@ -147,8 +147,13 @@ import {
   type BeadProjection,
   type PreviewBackdrop,
 } from '../utils/beadRender';
-import { cellKey, computeBeadStats, pickNextColor, sortBeadStats, type BeadGuidanceMode } from '../utils/beadProgress';
+import { cellKey, computeBeadStats, formatDuration, pickNextColor, sortBeadStats, type BeadGuidanceMode } from '../utils/beadProgress';
 import BeadProgressCard from '../components/workbench/BeadProgressCard';
+import BeadStatusPill from '../components/workbench/BeadStatusPill';
+import BeadPaletteStrip from '../components/workbench/BeadPaletteStrip';
+import BeadGuideSheet from '../components/workbench/BeadGuideSheet';
+import BeadDisplaySheet from '../components/workbench/BeadDisplaySheet';
+import CelebrationAnimation from '../components/CelebrationAnimation';
 import Minimap from '../components/workbench/Minimap';
 import MobileDock, { DOCK_TAB_LABELS } from '../components/workbench/MobileDock';
 import EditToolPanel, {
@@ -290,6 +295,12 @@ export default function Home() {
   const [beadTimerRunning, setBeadTimerRunning] = useState(false);
   const [beadGuidance, setBeadGuidance] = useState(true);
   const [beadSectionLines, setBeadSectionLines] = useState(false);
+  // 分割线间隔与颜色（对齐参考站「显示」浮卡：间隔滑杆 + 六色可选）
+  const [beadSectionInterval, setBeadSectionInterval] = useState(10);
+  const [beadSectionLineColor, setBeadSectionLineColor] = useState('#007acc');
+  // 完成撒花（施工进度 100% 时放一次）
+  const [beadCelebration, setBeadCelebration] = useState(true);
+  const [beadCelebrating, setBeadCelebrating] = useState(false);
   // 引导模式（最近 / 大块 / 边缘优先）与上次摆放的位置
   const [beadGuidanceMode, setBeadGuidanceMode] = useState<BeadGuidanceMode>('largest');
   const [beadLastPlaced, setBeadLastPlaced] = useState<{ i: number; j: number } | null>(null);
@@ -3463,7 +3474,8 @@ export default function Home() {
   const beadCurrent = useMemo(() => {
     if (beadCurrentKey) {
       const picked = beadStats.find((s) => s.key === beadCurrentKey);
-      if (picked) return picked;
+      // 该色已摆满就自动换下一个该摆的颜色（参考站是摆满一种自动跳下一种）
+      if (picked && picked.remaining > 0) return picked;
     }
     return pickNextColor(beadStats, beadGuidanceMode, beadGuidanceContext);
   }, [beadStats, beadCurrentKey, beadGuidanceMode, beadGuidanceContext]);
@@ -3482,6 +3494,19 @@ export default function Home() {
     const timer = window.setInterval(() => setBeadElapsed((v) => v + 1), 1000);
     return () => window.clearInterval(timer);
   }, [beadTimerRunning, displayMode]);
+
+  // 施工完成撒花：全部摆完放一次；撤掉任意一颗后重置，再拼满会再放
+  const beadCelebratedRef = useRef(false);
+  useEffect(() => {
+    const done = beadTotalCells > 0 && beadPlacedTotal >= beadTotalCells;
+    if (!done) {
+      beadCelebratedRef.current = false;
+      return;
+    }
+    if (displayMode !== 'beads' || !beadCelebration || beadCelebratedRef.current) return;
+    beadCelebratedRef.current = true;
+    setBeadCelebrating(true);
+  }, [beadPlacedTotal, beadTotalCells, displayMode, beadCelebration]);
 
   // 顶栏四个视图互斥切换：编辑态沿用原有的手动上色模式。
   // 用 useCallback 固化引用——库存预检的确认/跳过回调依赖它，引用不稳定会
@@ -3932,6 +3957,20 @@ export default function Home() {
                 )}
 
                 <div className="relative max-lg:min-h-0 max-lg:flex-1">
+                  {/* 拼豆施工条：贴画布顶部的悬浮胶囊（仅手机）。
+                      进度和计时原来在底栏抽屉里，抽屉一开就盖住画布，施工时看不见。 */}
+                  {displayMode === 'beads' && !isManualColoringMode && beadCurrent && (
+                    <BeadStatusPill
+                      colorKey={beadCurrent.key}
+                      color={beadCurrent.color}
+                      placed={beadCurrent.placed}
+                      total={beadCurrent.total}
+                      percent={beadCurrent.percent}
+                      elapsed={formatDuration(beadElapsed)}
+                      paused={!beadTimerRunning}
+                      onTogglePause={() => setBeadTimerRunning((v) => !v)}
+                    />
+                  )}
                   <div
                     ref={(el) => {
                       scrollContainerRef.current = el;
@@ -3958,6 +3997,8 @@ export default function Home() {
                         placedCells={displayMode === 'beads' ? beadPlaced : undefined}
                         guideColorKey={displayMode === 'beads' && beadGuidance ? beadCurrent?.key ?? null : null}
                         showSectionLines={displayMode === 'beads' && beadSectionLines}
+                        sectionInterval={beadSectionInterval}
+                        sectionLineColor={beadSectionLineColor}
                         onDragEvent={
                           isManualColoringMode && editTool !== 'pan' ? handleCanvasDragEvent : undefined
                         }
@@ -4085,7 +4126,7 @@ export default function Home() {
               data-dock-panel={mobileDockTab ?? ''}
               className={`order-2 lg:w-full lg:space-y-3 lg:sticky lg:top-16 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:pr-1 ${
                 mobileDockTab
-                  ? 'fixed inset-x-2 bottom-[calc(5rem+max(0.5rem,env(safe-area-inset-bottom)))] z-[35] flex w-auto max-h-[min(55dvh,420px)] min-h-[180px] flex-col gap-2.5 overflow-y-auto overscroll-contain rounded-2xl border border-white/50 bg-white/60 p-3 shadow-2xl backdrop-blur-2xl backdrop-saturate-[1.8] [&>*]:shrink-0 dark:border-white/10 dark:bg-gray-900/60'
+                  ? 'fixed inset-x-2 bottom-[calc(5rem+max(0.5rem,env(safe-area-inset-bottom)))] z-[35] flex w-auto max-h-[min(55dvh,420px)] min-h-[180px] flex-col gap-2.5 overflow-y-auto overscroll-contain rounded-2xl border border-white/50 bg-white/95 p-3 shadow-2xl backdrop-blur-2xl backdrop-saturate-[1.8] [&>*]:shrink-0 dark:border-white/10 dark:bg-gray-900/95'
                   : 'hidden lg:block'
               }`}
             >
@@ -4107,8 +4148,9 @@ export default function Home() {
                   </button>
                 </div>
               )}
-              {/* 拼豆施工面板（对应参考站「拼豆」模式的 引导 / 显示） */}
-              <div className={mobileDockTab === 'beads' ? '' : 'max-lg:hidden'}>
+              {/* 拼豆施工面板：桌面右栏保留进度卡（信息全），手机不再用它——
+                  手机改成「画布悬浮条 + 引导/显示 两张浮卡」，对齐参考站。 */}
+              <div className="max-lg:hidden">
               {!isManualColoringMode && displayMode === 'beads' && (
                 <BeadProgressCard
                   stats={beadSortedStats}
@@ -4128,6 +4170,29 @@ export default function Home() {
                   onSectionLinesChange={setBeadSectionLines}
                 />
               )}
+              </div>
+
+              {/* 手机「引导」浮卡：三档引导模式，点完即走 */}
+              <div className={mobileDockTab === 'guide' ? '' : 'max-lg:hidden'}>
+                {!isManualColoringMode && displayMode === 'beads' && (
+                  <BeadGuideSheet mode={beadGuidanceMode} onChange={setBeadGuidanceMode} />
+                )}
+              </div>
+
+              {/* 手机「显示」浮卡：分割线 / 间隔 / 线色 / 完成撒花 */}
+              <div className={mobileDockTab === 'display' ? '' : 'max-lg:hidden'}>
+                {!isManualColoringMode && displayMode === 'beads' && (
+                  <BeadDisplaySheet
+                    sectionLines={beadSectionLines}
+                    onSectionLinesChange={setBeadSectionLines}
+                    interval={beadSectionInterval}
+                    onIntervalChange={setBeadSectionInterval}
+                    lineColor={beadSectionLineColor}
+                    onLineColorChange={setBeadSectionLineColor}
+                    celebration={beadCelebration}
+                    onCelebrationChange={setBeadCelebration}
+                  />
+                )}
               </div>
 
               {/* 预览模式专属设置（对齐参考站的「预览」面板：材质 / 阴影 / 画面） */}
@@ -4273,6 +4338,7 @@ export default function Home() {
               </div>
 
               {!isManualColoringMode && mappedPixelData && (
+                <div className={displayMode === 'beads' ? 'max-lg:hidden' : undefined}>
                 <button
                   type="button"
                   onClick={() => setIsCanvasSizeOpen(true)}
@@ -4283,6 +4349,7 @@ export default function Home() {
                   </svg>
                   画布尺寸…
                 </button>
+                </div>
               )}
 
               <div id="layers-card" className={`scroll-mt-20 ${mobileDockTab === 'layers' ? '' : 'max-lg:hidden'}`}>
@@ -4326,7 +4393,7 @@ export default function Home() {
               </div>
 
               {mappedPixelData && (
-                <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+                <div className={`rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${displayMode === 'beads' ? 'max-lg:hidden' : ''}`}>
                   <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100">云端图纸</h2>
                   <p className="mt-1 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
                     {account.user ? '图纸只保存在你自己的账号里。' : '登录后可以跨设备继续编辑。'}
@@ -4354,7 +4421,7 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={handleEnterFocusMode}
-                  className="flex min-h-[40px] w-full items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-600 transition-colors hover:border-purple-300 hover:text-purple-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-purple-500/60 dark:hover:text-purple-300"
+                  className={`flex min-h-[40px] w-full items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-600 transition-colors hover:border-purple-300 hover:text-purple-600 dark:border-gray-600 dark:text-gray-300 dark:hover:border-purple-500/60 dark:hover:text-purple-300 ${displayMode === 'beads' ? 'max-lg:hidden' : ''}`}
                 >
                   进入专心拼豆模式
                 </button>
@@ -4374,6 +4441,28 @@ export default function Home() {
           原来是「滚到哪高亮哪个」的滚动锚点条——锁视口后页面不再滚动，那套逻辑既不会
           触发也没有意义；现在 tab 直接开关一张贴底浮卡（见下面的 aside / data-dock-drawer），
           选中态常驻，和参考站的交互一致。 */}
+      {/* 拼豆：底栏上方的常驻色板条（手机）。点一下直接换当前要摆的色，
+          不必开抽屉；抽屉（z-35）打开时正好把它盖住，收起即见。 */}
+      {hasWork && displayMode === 'beads' && !isManualColoringMode && (
+        <BeadPaletteStrip
+          colors={beadStats.map((s) => ({
+            key: s.key,
+            color: s.color,
+            remaining: s.remaining,
+            done: s.remaining === 0,
+          }))}
+          currentKey={beadCurrent?.key ?? null}
+          onSelect={setBeadCurrentKey}
+        />
+      )}
+
+      {/* 施工完成撒花 */}
+      <CelebrationAnimation
+        isVisible={beadCelebrating}
+        onComplete={() => setBeadCelebrating(false)}
+        subtitle="全部拼完啦！"
+      />
+
       {hasWork && (
         <MobileDock
           mode={isManualColoringMode ? 'edit' : displayMode}

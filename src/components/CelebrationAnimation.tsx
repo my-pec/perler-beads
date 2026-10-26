@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 interface CelebrationAnimationProps {
   isVisible: boolean;
   onComplete: () => void;
+  /** 中央副标题：专心模式是「这个颜色拼完了」，工作台整体完成时换成别的 */
+  subtitle?: string;
 }
 
 interface Particle {
@@ -21,7 +23,8 @@ interface Particle {
 
 const CelebrationAnimation: React.FC<CelebrationAnimationProps> = ({
   isVisible,
-  onComplete
+  onComplete,
+  subtitle = '这个颜色拼完了！'
 }) => {
   const [particles, setParticles] = useState<Particle[]>([]);
   const [confetti, setConfetti] = useState<Particle[]>([]);
@@ -174,7 +177,7 @@ const CelebrationAnimation: React.FC<CelebrationAnimationProps> = ({
           🎉完成🎉
         </div>
         <div className="text-lg text-white drop-shadow-md mt-2">
-          这个颜色拼完了！
+          {subtitle}
         </div>
       </div>
     </div>

@@ -245,14 +245,17 @@ await sleep(400);
 const previewTabs = await modeTabs('预览');
 check('2.4 预览态 tab = 预览/色彩/图层/关于', previewTabs === '预览/色彩/图层/关于', previewTabs);
 const beadsTabs = await modeTabs('拼豆');
-check('2.4 施工态 tab = 施工/色彩/图层/关于', beadsTabs === '施工/色彩/图层/关于', beadsTabs);
+// 对齐参考站后：拼豆态底栏是 引导/显示/关于/下载（进度与计时改到画布悬浮条上）
+check('2.4 拼豆态 tab = 引导/显示/关于/下载', beadsTabs === '引导/显示/关于/下载', beadsTabs);
 
-// 施工态点「施工」开抽屉
-await clickText('施工');
+// 拼豆态点「引导」开抽屉（三档引导模式）。
+// 注意：桌面那张 BeadProgressCard 里也有「引导」页签，手机上是 display:none，
+// 直接按文案点会点到隐藏的那个，所以必须限定在底栏里点。
+await ev(`(()=>{const n=document.querySelector('nav[aria-label="工作台面板"]');const b=n&&[...n.querySelectorAll('button')].find(x=>(x.textContent||'').trim()==='引导');if(b){b.click();return true}return false})()`);
 await sleep(600);
 const beadsDrawer = await ev(DRAWER);
-check('2.2 施工抽屉打开且是 beads 卡', beadsDrawer && !beadsDrawer.hidden && beadsDrawer.panel === 'beads',
-  beadsDrawer ? `panel=${beadsDrawer.panel} text=${beadsDrawer.text.slice(0, 40)}` : '没打开');
+check('2.2 引导抽屉打开且是 guide 卡', beadsDrawer && !beadsDrawer.hidden && beadsDrawer.panel === 'guide',
+  beadsDrawer ? `panel=${beadsDrawer.panel} text=${(beadsDrawer.text || '').slice(0, 40)}` : '没打开');
 
 // 切到优化：抽屉必须自动收起（模式专属 tab 不存在）
 await clickText('优化');
