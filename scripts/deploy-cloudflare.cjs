@@ -36,6 +36,8 @@ const positional = argv.filter((a) => !a.startsWith('--'));
 const projectName = positional[0] || flags.project;
 const branch = flags.branch || 'main';
 const dryRun = !!flags['dry-run'];
+// --skip-build：直接用现有 out/ 上传。构建单独跑（npm run export），失败时不用重来一遍部署
+const skipBuild = !!flags['skip-build'];
 
 if (!projectName && !dryRun) {
   console.error('缺少项目名。用法：node scripts/deploy-cloudflare.cjs <project-name>');
@@ -277,38 +279,53 @@ function printAuthHelp() {
   }
 
   // 1. 切静态导出
-  fs.writeFileSync(BACKUP, originalConfig);
-  fs.writeFileSync(CONFIG, enableExport(originalConfig));
-  configPatched = true;
-  console.log('▶ 已临时开启 output:"export"');
+  if (skipBuild) {
+    // 产物已经单独构建并通过验收，这里只负责上传。
+    // 为什么需要这个开关：next build 在这台机器上有概率抛 EPERM（见 export-static.cjs 注释），
+    // 而部署链路层层嵌套子进程，命中率比直接跑 `npm run export` 更高。
+    // 分开跑＝构建失败时不会白等上传，构建成功后也不会因为再构建一次而前功尽弃。
+    console.log('▶ 跳过构建（--skip-build），直接上传现有 out/');
+    if (!fs.existsSync(OUT_DIR)) {
+      console.error('✖ 没有 out/ 目录，不能跳过构建。先跑 npm run export');
+      process.exit(1);
+    }
+  } else {
+    fs.writeFileSync(BACKUP, originalConfig);
+    fs.writeFileSync(CONFIG, enableExport(originalConfig));
+    configPatched = true;
+    console.log('▶ 已临时开启 output:"export"');
 
-  // 2. 构建
-  console.log('▶ 构建中 (npm run export) ...');
-  // out/ 与 .next/ 的清理由 export 链路里的 scripts/clean-out.cjs 负责：
-  // 那边有「删不掉就改名弃置」的兜底，能扛住 Windows 文件占用与受限环境的批量删除限制。
-  // 这里再删一遍只会让部署在构建前就挂掉，且删不掉时同样没有退路。
-  const build = spawnSync('npm', ['run', 'export'], { cwd: ROOT, stdio: 'inherit', shell: true });
-  if (build.status !== 0) {
-    restoreConfig();
-    console.error('✖ 构建失败，已还原 next.config.ts');
-    process.exit(build.status || 1);
-  }
-  if (!fs.existsSync(OUT_DIR)) {
-    restoreConfig();
-    console.error('✖ 没有生成 out/ 目录');
-    process.exit(1);
+    // 2. 构建
+    console.log('▶ 构建中 (npm run export) ...');
+    // out/ 与 .next/ 的清理由 export 链路里的 scripts/clean-out.cjs 负责：
+    // 那边有「删不掉就改名弃置」的兜底，能扛住 Windows 文件占用与受限环境的批量删除限制。
+    // 这里再删一遍只会让部署在构建前就挂掉，且删不掉时同样没有退路。
+    const build = spawnSync('npm', ['run', 'export'], { cwd: ROOT, stdio: 'inherit', shell: true });
+    if (build.status !== 0) {
+      restoreConfig();
+      console.error('✖ 构建失败，已还原 next.config.ts');
+      process.exit(build.status || 1);
+    }
+    if (!fs.existsSync(OUT_DIR)) {
+      restoreConfig();
+      console.error('✖ 没有生成 out/ 目录');
+      process.exit(1);
+    }
   }
 
   // 2.1 生成 Service Worker（替代与 Next 15 export 不兼容的 next-pwa）
-  console.log('▶ 生成 Service Worker ...');
-  const swBuild = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-sw.cjs')], {
-    cwd: ROOT,
-    stdio: 'inherit',
-  });
-  if (swBuild.status !== 0) {
-    restoreConfig();
-    console.error('✖ Service Worker 生成失败');
-    process.exit(swBuild.status || 1);
+  //      export 链路里已经生成过一次；只有走 --skip-build 时才需要在这里补
+  if (skipBuild) {
+    console.log('▶ 生成 Service Worker ...');
+    const swBuild = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-sw.cjs')], {
+      cwd: ROOT,
+      stdio: 'inherit',
+    });
+    if (swBuild.status !== 0) {
+      restoreConfig();
+      console.error('✖ Service Worker 生成失败');
+      process.exit(swBuild.status || 1);
+    }
   }
 
   // 3. 自检
