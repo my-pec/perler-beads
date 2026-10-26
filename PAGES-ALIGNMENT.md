@@ -1179,8 +1179,32 @@ for (const [id, label] of anchors) {
 
 `npx tsc --noEmit` 0 错误；`npm run lint` 无 Error；`npm run export` 8 个 HTML 全部产出；`out/index.html` 信息卡只剩「云端图纸 / 素材隐私 / 留言板」，`out/focus.html` 含四色圆点。
 
+### 第八轮补充：上面三条都做完了（2026-10-26）
+
+- **`/admin`、`/admin/login`**：表格下移为 `hidden lg:table`，手机改用卡片列表（作品名+状态徽标 / 作者与分享码两列 / 三个操作按钮通栏三等分）；退出登录 24→36、搜索 32→40、登录键 36→44、去 `autoFocus`。验收 19/19。
+- **`/pwa-debug`**：`<pre>` 里的 UA 长串加 `whitespace-pre-wrap break-all` + `overscroll-contain`；六个按钮统一 40 高；`min-h-dvh`；页尾走底部安全区。验收 7/7。
+- **`/gallery/detail` 的联系方式**：`projects` 加可空列 `contact`（migration 0006），`POST /:id/share` 接受并返回、`GET /api/gallery/:id` 只在公开作品上返回；`ShareModal` 公开模式下多一个可选输入并在打开时回填；详情页在作者下方渲染。端到端 12/12。
+
+### 全站触控收尾（同轮）
+
+用新增的 `verify/mobile-inventory.mjs` 逐页量「元素级横向溢出 + 触控目标 <40px + 文字 <12px」，
+6 条无登录路由 × 390×844 与 320×568 两档：
+
+| 路由 | 改前 | 改后 |
+|---|---|---|
+| `/` 首页（落地态） | 8 处触控不足 | 0 |
+| `/admin/login` | 2 处 | 0 |
+| `/gallery` | 5 处 | 0 |
+| `/gallery/detail` | 3 处 | 0 |
+| `/focus` | 3 处 | 0 |
+| `/404` | 0 | 0 |
+
+改法分两类：文字链接与品牌 logo 用伪元素负 inset 撑命中区（视觉完全不变），
+按钮与输入框直接提尺寸。同轮补齐全站顶栏 `env(safe-area-inset-top)`（此前只有底部工具栏处理了 bottom），
+并把最后 4 处 `min-h-screen` 改成 `min-h-dvh`。
+
 ### 本轮之后仍未对齐
 
-- `/admin`（4 个状态）与 `/pwa-debug`（4 个状态）：参考站也有这两个页，但都是内部工具，参考站本身也没有更好的形态可对。要达标得各自重写移动端布局（表格转卡片、JSON 转折叠），建议单独立项。
-- `/gallery/detail` 的「联系方式」字段：参考站把联系方式放在画廊页的解锁弹窗里，我们做成了独立详情页但没这个字段。补它要改 `worker/` 后端 + 数据库 + `ShareModal` 三处，跨端改动。
 - `robots.txt` / `sitemap.xml`：双方都没有，属 SEO 独立议题。
+- 色板 xlsx 导入导出：这是桌面色板管理功能，与移动端无关，且需要自研 zip + xlsx 解析；规格上还有「色号只在色号系统内唯一」的洞（跨系统同号会错配），已移出本轮单独立项。
+- 按钮类元素的**视觉**触控尺寸仍偏小（如筛选 tab 视觉 32、靠 `min-h-[40px]` 撑到 40）：命中区达标，但如果后续要求视觉也 ≥44，需要统一调设计稿。

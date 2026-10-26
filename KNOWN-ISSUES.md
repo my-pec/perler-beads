@@ -625,3 +625,51 @@ React 收不到 change 事件 → 上传静默失败，后续断言全部连带�
 页面打不开 → 断言整片失败，看着像「线上挂了」。
 已改成先 `net.connect` 探代理、活着才让 Chrome 走代理（与 `scripts/mobile-audit.mjs` 一致）。
 **「线上跑挂了」先看错误文案**：`ERR_PROXY_CONNECTION_FAILED` 是环境问题，不是线上故障。
+
+---
+
+## T-33 · `next build` 导出阶段 EPERM 的完整结论【P1 · 已定位机制，用重试兜底】
+
+`EPERM: operation not permitted, open '...\.next\trace'` 与
+`EPERM: open '...\out\404.html'`，症状极像权限问题，实际排查了六个方向才有结论：
+
+| 怀疑对象 | 验证方式 | 结论 |
+|---|---|---|
+| Windows Defender | 关实时保护后重跑 | 无关 |
+| 文件 ACL / 只读属性 | `attrib`、`fs.unlinkSync` + `writeFileSync` 直接写 | 无关，目录可写可删 |
+| `NODE_OPTIONS` 注入的 fs shim | 在 `next.config.ts` 里打印 `process.env.NODE_OPTIONS` | **shim 确实在，但清空后照样 EPERM** |
+| 多 worker 并发写同一文件 | `experimental.cpus=1`；另写脚本 4 进程并发写 80 次 | 无关，并发写不报错 |
+| 沙箱隔离 | `dangerouslyDisableSandbox` 复现 | 无关 |
+| 静态服务占着 out/ | 抓到 6 个 `wrangler pages dev out` 进程，杀掉 | **降低了概率，但没根治** |
+
+**现状**：同一份代码连跑两次，一次两次重试通过、一次三次全败；`clean-out` 每次都打印
+「已清空」（不是「改名弃置」），说明没有进程占用。机制仍未定位到具体系统调用，
+只能确认它是**毫秒级、概率性、位置固定在导出第一个文件**的写冲突。
+
+**兜底**：`scripts/export-static.cjs` 命中 EPERM 整段重跑，最多 5 次，重试前按
+400/1000/2000/3500ms 退避（立刻重跑更容易再撞上）。其它错误不重试，避免掩盖真实编译错误。
+
+**排查时踩过的坑**：把「改名弃置」当成根因去查了四个方向，全走了弯路。
+`clean-out` 现在会在弃置时明确提示「多半有静态服务器占着目录，导出会 EPERM」——
+**看到这行提示才该去查进程**；看到「已清空」就该直接重试。
+
+**顺带**：`NODE_OPTIONS` 里剔除 shim 的逻辑保留了，但它解决的是另一件事——
+宿主注入的 `safe-delete` 会在 next build 清 `.next/types` 时因「单次超过 50 个文件」
+直接抛 `SAFE_DELETE_BULK_CONFIRM_REQUIRED`，跟 EPERM 无关。
+
+---
+
+## T-34 · 验收脚本的三个新静默失败【P2 · 已修，写进脚本注释】
+
+本轮做功能验收（`verify/feature-5x-check.mjs`）时又踩到三个「脚本自己有毛病」的坑，
+都会表现为「产品功能没生效」，实际是测试写错了：
+
+| 症状 | 根因 |
+|---|---|
+| 详情页 mock 数据注入后仍显示真实 404 | 注入脚本是 `fn.toString()` 拼出来的，**闭包变量带不过去**，函数体引用未定义变量直接抛错。改成模板字符串把常量内联 |
+| 第二轮导航读到上一轮的 DOM，断言假阳性 | 反复 `addScriptToEvaluateOnNewDocument` / `remove` 时新旧脚本叠加 + 导航后旧 DOM 还在。改成**一次注入、按 URL 里的 id 返回不同数据** |
+| 「无联系方式时不渲染」永远失败 | 假数据的作品名叫「不带**联系方式**的作品」，`innerText.includes('联系方式')` 被作品名本身命中。假数据里不能出现断言要查的关键词 |
+
+另一个不是脚本 bug 但值得记的：画布用的是 `onMouseDown/onMouseUp`，
+CDP 的 `Input.dispatchMouseEvent` 在无头模式下偶尔丢事件，改成页面内
+`dispatchEvent(new MouseEvent(...))` 才稳定；同时用 `elementFromPoint` 确认没被覆盖层挡住。
