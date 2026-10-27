@@ -29,11 +29,20 @@ for (const [scheme, out] of [['light', 'verify/live-home-light.png'], ['dark', '
     const grid = dots[0]?.parentElement?.parentElement, card = grid?.parentElement;
     const r = (e) => e ? { w: +e.getBoundingClientRect().width.toFixed(1), h: +e.getBoundingClientRect().height.toFixed(1) } : null;
     const t = document.body.innerText;
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('上传图片'));
+    const zone = btn?.parentElement;
+    const bs = zone ? getComputedStyle(zone) : null;
+    const btns = btn ? getComputedStyle(btn) : null;
     return {
       dots: dots.length, grid: r(grid), card: r(card), docH: document.documentElement.scrollHeight, winH: innerHeight,
       chipLeft: ['色标准色板', '套店家色号'].filter(s => t.includes(s)),
       cardBg: card ? getComputedStyle(card).backgroundColor : null,
       cardRadius: card ? getComputedStyle(card).borderRadius : null,
+      // 玻璃质感：容器应有长模糊、无虚线；主按钮应是单色（backgroundImage: none）
+      zoneBlur: bs ? bs.backdropFilter : null,
+      zoneDashed: bs ? bs.borderStyle : null,
+      btnBg: btns ? btns.backgroundColor : null,
+      btnGradient: btns ? btns.backgroundImage : null,
     };
   })()`);
   console.log(scheme, JSON.stringify(geo));
