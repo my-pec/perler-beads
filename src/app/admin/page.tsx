@@ -21,6 +21,7 @@ import {
   adminStats,
   adminUpdateFeedback,
   clearAdminToken,
+  fetchAdminFeedbackImage,
   getAdminToken,
   type AdminFeedback,
   type AdminProject,
@@ -157,6 +158,35 @@ function FeedbackCard({
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // 截图按需加载：列表只带元数据（几百字节），点「查看截图」才拉二进制。
+  // 一页 50 条反馈，如果每条都自动加载截图，就是几十 MB 的流量。
+  const [imageUrls, setImageUrls] = useState<Array<{ id: string; url: string }> | null>(null);
+  const [imageLoading, setImageLoading] = useState(false);
+
+  // 卸载 / 换一批图时释放 object URL，否则每看一次图漏一份内存
+  useEffect(() => {
+    return () => {
+      imageUrls?.forEach((x) => URL.revokeObjectURL(x.url));
+    };
+  }, [imageUrls]);
+
+  const loadImages = async () => {
+    if (imageUrls || imageLoading || item.images.length === 0) return;
+    setImageLoading(true);
+    setErr(null);
+    try {
+      const loaded: Array<{ id: string; url: string }> = [];
+      for (const img of item.images) {
+        loaded.push({ id: img.id, url: await fetchAdminFeedbackImage(item.id, img.id) });
+      }
+      setImageUrls(loaded);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '截图加载失败');
+    } finally {
+      setImageLoading(false);
+    }
+  };
+
   const patch = async (body: { status?: FeedbackStatus; reply?: string }) => {
     setBusy(true);
     setErr(null);
@@ -241,6 +271,41 @@ function FeedbackCard({
       <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-800 dark:text-gray-100">
         {item.content}
       </p>
+
+      {item.images.length > 0 && (
+        <div className="mt-2">
+          {!imageUrls ? (
+            <button
+              type="button"
+              onClick={() => void loadImages()}
+              disabled={imageLoading}
+              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 text-[11px] text-gray-600 transition hover:border-pink-300 hover:text-pink-600 disabled:opacity-60 dark:border-gray-700 dark:text-gray-300"
+            >
+              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6" />
+              </svg>
+              {imageLoading ? '加载截图中…' : `查看截图（${item.images.length}）`}
+            </button>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {imageUrls.map((img, i) => (
+                <a
+                  key={img.id}
+                  href={img.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="点开看原图"
+                  className="block overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700"
+                >
+                  {/* 对象 URL 无法走 next/image 优化，这里就是要原样显示 */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={img.url} alt={`截图 ${i + 1}`} className="h-20 w-20 object-cover" />
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-400">
         <span>联系方式：{item.email || '（未留）'}</span>

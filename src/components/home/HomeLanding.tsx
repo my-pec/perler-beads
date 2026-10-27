@@ -111,7 +111,7 @@ export default function HomeLanding(props: HomeLandingProps) {
       <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">反馈与建议</h3>
       <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
         遇到问题或有想法，直接告诉管理员。<span className="font-medium text-gray-700 dark:text-gray-200">不需要登录</span>，
-        内容只有管理员能看到，不会公开。
+        可以附截图。内容只有管理员能看到，不会公开。
       </p>
       <button
         onClick={onOpenFeedback}

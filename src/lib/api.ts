@@ -459,6 +459,14 @@ export function adminListProjects(q = '', limit = 50, offset = 0) {
 export type FeedbackCategory = 'bug' | 'feature' | 'data' | 'other';
 export type FeedbackStatus = 'new' | 'read' | 'replied' | 'closed';
 
+/** 截图（前端已压缩；裸 base64，不带 data: 前缀） */
+export interface FeedbackImageInput {
+  data: string;
+  mime: string;
+  width?: number;
+  height?: number;
+}
+
 export interface FeedbackInput {
   content: string;
   /** 选填；填了管理员才能回复你 */
@@ -467,6 +475,8 @@ export interface FeedbackInput {
   pageUrl?: string;
   /** 蜜罐字段，前端永远留空，只有脚本会填 */
   website?: string;
+  /** 截图，最多 3 张 */
+  images?: FeedbackImageInput[];
 }
 
 /**
@@ -475,10 +485,20 @@ export interface FeedbackInput {
  * 带不带用户 token 都行：带了就关联到账号，不带就是游客反馈。
  */
 export function submitFeedback(input: FeedbackInput) {
-  return request<{ ok: boolean; id: string }>('/api/feedback', {
+  return request<{ ok: boolean; id: string; images?: number }>('/api/feedback', {
     method: 'POST',
     body: input,
   });
+}
+
+/** 截图元数据（列表里只给这些，二进制要单独取） */
+export interface AdminFeedbackImage {
+  id: string;
+  feedbackId: string;
+  mime: string;
+  byteSize: number;
+  width: number | null;
+  height: number | null;
 }
 
 export interface AdminFeedback {
@@ -496,6 +516,8 @@ export interface AdminFeedback {
   updatedAt: number;
   /** 是否登录用户提交 */
   fromRegistered: boolean;
+  /** 用户随反馈上传的截图（元数据） */
+  images: AdminFeedbackImage[];
 }
 
 export function adminListFeedback(status = '', limit = 50, offset = 0) {
@@ -523,6 +545,33 @@ export function adminDeleteFeedback(id: string) {
     method: 'DELETE',
     token: getAdminToken() || '',
   });
+}
+
+/**
+ * 取反馈截图，返回可直接给 <img src> 用的 object URL。
+ *
+ * 为什么不直接把接口地址写进 src：管理端鉴权走 Authorization 头，而 <img> 发不出
+ * 自定义头。所以先带 token fetch 成 blob，再 createObjectURL。
+ * 调用方负责在不需要时 URL.revokeObjectURL，否则会漏内存。
+ */
+export async function fetchAdminFeedbackImage(feedbackId: string, imageId: string): Promise<string> {
+  const token = getAdminToken() || '';
+  const res = await fetch(
+    `${API_BASE}/api/admin/feedback/${encodeURIComponent(feedbackId)}/images/${encodeURIComponent(imageId)}`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+  );
+  if (!res.ok) {
+    const status = res.status;
+    let message = '截图加载失败';
+    try {
+      const body = (await res.json()) as { message?: string };
+      if (body?.message) message = body.message;
+    } catch {
+      /* 非 JSON 错误体 */
+    }
+    throw new ApiError(message, status, 'image_fetch_failed');
+  }
+  return URL.createObjectURL(await res.blob());
 }
 
 export function adminListUsers(limit = 50) {
