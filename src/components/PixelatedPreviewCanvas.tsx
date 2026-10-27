@@ -75,6 +75,11 @@ const dimToGray = (hex: string, amount = 0.72): string => {
   return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
 };
 
+/** 拼豆引导态（B+C）：未摆格上的半透明蒙版，压暗其余区域让目标色跳出来 */
+const GUIDE_MASK_FILL = 'rgba(0, 0, 0, 0.45)';
+/** 拼豆引导态（B+C）：已摆格只蒙薄薄一层——压暗但保留打勾当进度参照 */
+const GUIDE_MASK_PLACED = 'rgba(0, 0, 0, 0.28)';
+
 // 绘制像素化画布的函数
 const drawPixelatedCanvas = (
   dataToDraw: MappedPixel[][],
@@ -188,12 +193,9 @@ const drawPixelatedCanvas = (
         } else {
           pixelatedCtx.fillStyle = beadFill;
           pixelatedCtx.fill();
-          if (isGuide) {
-            // 引导：当前该摆的颜色加一圈白环
-            pixelatedCtx.lineWidth = Math.max(1, radius * 0.24);
-            pixelatedCtx.strokeStyle = 'rgba(255,255,255,0.95)';
-            pixelatedCtx.stroke();
-          } else {
+          // 目标格的粗描边 + 光晕放到蒙版之后统一画（见循环后的 B+C 段），
+          // 否则光晕会被后面格子的蒙版盖掉一半。
+          if (!isGuide) {
             pixelatedCtx.lineWidth = Math.max(0.4, radius * 0.12);
             pixelatedCtx.strokeStyle = 'rgba(0,0,0,0.18)';
             pixelatedCtx.stroke();
@@ -241,6 +243,113 @@ const drawPixelatedCanvas = (
         pixelatedCtx.strokeStyle = gridLineColor;
         pixelatedCtx.strokeRect(drawX + 0.5, drawY + 0.5, cellWidthOutput, cellHeightOutput);
       }
+    }
+  }
+
+  // ── 拼豆引导 B+C（2026-10-27 选定）────────────────────────────────
+  // B 当前色描边/发光加强：白色主环 + 深色外缘 + 两圈光晕，浅色/深色豆上都醒目；
+  // C 其余区域蒙半透明遮罩：非当前色的未摆格整格压暗，相邻蒙版连成一片暗场，
+  //   目标色从噪点里跳出来。
+  // 已摆格只蒙薄层：淡出 + 打勾仍看得清，当进度参照，也方便点按撤销。
+  if (renderMode === 'beads' && guideColorKey) {
+    // 当前色若已全摆完（还没自动换色的空档），别把整幅蒙黑——直接跳过 B+C
+    let hasTarget = false;
+    for (let j = 0; j < M && !hasTarget; j++) {
+      for (let i = 0; i < N; i++) {
+        const cellData = dataToDraw[j]?.[i];
+        if (cellData && !cellData.isExternal && cellData.key === guideColorKey && !(placedCells?.has(`${i},${j}`) ?? false)) {
+          hasTarget = true;
+          break;
+        }
+      }
+    }
+    if (hasTarget) {
+    pixelatedCtx.save();
+    // C：蒙版盖住整格（含目标格格缝），目标豆稍后整体重画——暗场里只亮目标色。
+    // 已摆格只蒙薄层，打勾仍看得清，当进度参照。
+    for (let j = 0; j < M; j++) {
+      for (let i = 0; i < N; i++) {
+        const cellData = dataToDraw[j]?.[i];
+        if (!cellData) continue;
+        const isPlaced = placedCells?.has(`${i},${j}`) ?? false;
+        pixelatedCtx.fillStyle = isPlaced ? GUIDE_MASK_PLACED : GUIDE_MASK_FILL;
+        pixelatedCtx.fillRect(i * cellWidthOutput, j * cellHeightOutput, cellWidthOutput, cellHeightOutput);
+        // 打勾重画在蒙版之上（原勾被蒙版压暗），亮色在暗场里仍当进度参照
+        if (isPlaced && !cellData.isExternal) {
+          const cx = i * cellWidthOutput + cellWidthOutput / 2;
+          const cy = j * cellHeightOutput + cellHeightOutput / 2;
+          const radius = Math.min(cellWidthOutput, cellHeightOutput) * 0.34;
+          if (radius > 3) {
+            pixelatedCtx.strokeStyle = 'rgba(255,255,255,0.85)';
+            pixelatedCtx.lineWidth = Math.max(0.8, radius * 0.22);
+            pixelatedCtx.beginPath();
+            pixelatedCtx.moveTo(cx - radius * 0.42, cy);
+            pixelatedCtx.lineTo(cx - radius * 0.08, cy + radius * 0.34);
+            pixelatedCtx.lineTo(cx + radius * 0.45, cy - radius * 0.36);
+            pixelatedCtx.stroke();
+          }
+        }
+      }
+    }
+    // B：目标格光晕 + 双环描边（压在蒙版之上，光晕才完整）。
+    // 先把所有光晕画完再画豆体，免得后画的光晕糊在相邻目标豆上。
+    for (let j = 0; j < M; j++) {
+      for (let i = 0; i < N; i++) {
+        const cellData = dataToDraw[j]?.[i];
+        if (!cellData || cellData.isExternal) continue;
+        const isPlaced = placedCells?.has(`${i},${j}`) ?? false;
+        if (isPlaced || cellData.key !== guideColorKey) continue;
+        const cx = i * cellWidthOutput + cellWidthOutput / 2;
+        const cy = j * cellHeightOutput + cellHeightOutput / 2;
+        const radius = Math.min(cellWidthOutput, cellHeightOutput) * 0.34;
+        // 光晕用描边圆环而非填充圆：填充会把豆体颜色糊淡
+        if (radius > 2.5) {
+          pixelatedCtx.beginPath();
+          pixelatedCtx.arc(cx, cy, radius * 1.35, 0, Math.PI * 2);
+          pixelatedCtx.lineWidth = Math.max(2, radius * 0.7);
+          pixelatedCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+          pixelatedCtx.stroke();
+          pixelatedCtx.beginPath();
+          pixelatedCtx.arc(cx, cy, radius * 1.8, 0, Math.PI * 2);
+          pixelatedCtx.lineWidth = Math.max(2, radius * 0.9);
+          pixelatedCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+          pixelatedCtx.stroke();
+        }
+      }
+    }
+    for (let j = 0; j < M; j++) {
+      for (let i = 0; i < N; i++) {
+        const cellData = dataToDraw[j]?.[i];
+        if (!cellData || cellData.isExternal) continue;
+        const isPlaced = placedCells?.has(`${i},${j}`) ?? false;
+        if (isPlaced || cellData.key !== guideColorKey) continue;
+        const cx = i * cellWidthOutput + cellWidthOutput / 2;
+        const cy = j * cellHeightOutput + cellHeightOutput / 2;
+        const radius = Math.min(cellWidthOutput, cellHeightOutput) * 0.34;
+        // 豆体重画一遍（主循环里画的可能被相邻格光晕轻微糊到），再压描边。
+        // 描边全部画在豆体外侧——压在边上会把密集区的豆子糊浅、丢掉本色。
+        // 小格子只画白色主环——光晕/深外缘会把 2px 的豆糊成白块，反而丢色。
+        pixelatedCtx.beginPath();
+        pixelatedCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+        pixelatedCtx.fillStyle = cellData.color;
+        pixelatedCtx.fill();
+        const whiteW = Math.max(0.8, radius * 0.26);
+        if (radius > 2.5) {
+          const darkW = Math.max(1, radius * 0.22);
+          pixelatedCtx.beginPath();
+          pixelatedCtx.arc(cx, cy, radius + whiteW + darkW / 2, 0, Math.PI * 2);
+          pixelatedCtx.lineWidth = darkW;
+          pixelatedCtx.strokeStyle = 'rgba(15,15,15,0.8)';
+          pixelatedCtx.stroke();
+        }
+        pixelatedCtx.beginPath();
+        pixelatedCtx.arc(cx, cy, radius + whiteW / 2, 0, Math.PI * 2);
+        pixelatedCtx.lineWidth = whiteW;
+        pixelatedCtx.strokeStyle = 'rgba(255,255,255,0.98)';
+        pixelatedCtx.stroke();
+      }
+    }
+    pixelatedCtx.restore();
     }
   }
 
