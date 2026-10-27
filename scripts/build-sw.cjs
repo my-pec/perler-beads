@@ -41,10 +41,26 @@ const IGNORE = new Set([
   'sw-precache.json',
   '_headers',
   '_redirects',
+  // ── SEO 基线（PRELAUNCH §2.1 的联动要求，2026-10-28）──────────────────────
+  // 这四个只有搜索引擎和 IM 的抓取器会消费，浏览器与 PWA 永远用不到。
+  // 预缓存它们的代价：og 图约 80KB 会随每次部署全员重下一遍（cacheName 掺了
+  // Date.now()，见下面），而整个 out/ 才 2MB 出头；收益是 0。
+  // 更要紧的是 T-19：清单里任何一条线上 404，整个 SW 就装不上。
+  'robots.txt',
+  'sitemap.xml',
+  'og-default.jpg',
+  'og-default.png', // 生成器按体积在两种编码间择优，两个名字都挡一下
 ]);
 const isIgnored = (rel) =>
   IGNORE.has(rel) ||
   rel.startsWith('workbox-') ||
+  // IndexNow 的密钥文件名是随机 32 位十六进制，不能写死进上面的 Set
+  /^[0-9a-f]{32}\.txt$/.test(rel) ||
+  // 元数据路由（app/robots.ts、app/sitemap.ts）会连带产出两个没人加载的 client chunk
+  rel.startsWith('_next/static/chunks/app/robots.txt/') ||
+  rel.startsWith('_next/static/chunks/app/sitemap.xml/') ||
+  // ⚠️ 上面的 IGNORE 是**根级精确匹配**。二期若把这些文件挪进子目录
+  // （例如 seo/og-default.png），这里不改就会静默回到预缓存，没人会发现。
   // 静态导出产物里不该出现这两类；万一 out/ 没清干净也不让它们进 precache
   rel.startsWith('_next/static/development/') ||
   rel.startsWith('_next/static/chunks/pages/');
