@@ -79,5 +79,9 @@ next.config.ts.cfdeploy.bak
 # 工具生成的工作记录（不属于项目源码）
 /.workbuddy/
 
+# ImageGen 的原始输出（单次 2MB+）。入库的是 scripts/og-image/ 下处理过的
+# bg.webp 与 SVG 源，原图只是中间产物，重跑一次生成器就能再出。
+/vibe_images/
+
 # 本地 wrangler 状态（pages dev / worker dev 都会写）
 /.wrangler/
