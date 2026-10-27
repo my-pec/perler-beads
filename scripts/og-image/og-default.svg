@@ -1,0 +1,69 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
+  <!--
+    全站分享图的文字层（Open Graph 1200×630）。
+
+    为什么文字不交给图像模型：模型渲染中文经常出错字/糊笔画，而分享图上写错品牌名
+    比没有图更糟。所以分工固定 —— 模型只出底图（bg.webp），中文一律走这里的矢量层，
+    由 scripts/make-og-image.cjs 合成。
+
+    {{NAME}} / {{PRODUCT}} / {{TAGLINE}} / {{HOST}} 由生成器从 src/config/brand.ts 注入，
+    保持「品牌文案只在 brand.ts 一处」的约定；三条卖点属设计文案，留在这里。
+  -->
+  <defs>
+    <!-- 与首页 h1 同一条三色渐变（HomeLanding.tsx:285 的 from-pink-500 via-orange-500 to-sky-500） -->
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ec4899" />
+      <stop offset="0.5" stop-color="#f97316" />
+      <stop offset="1" stop-color="#0ea5e9" />
+    </linearGradient>
+    <!-- 左侧白色渐隐：保证文字压在任何底图上都够对比 -->
+    <linearGradient id="scrim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.97" />
+      <stop offset="0.62" stop-color="#ffffff" stop-opacity="0.88" />
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="840" height="630" fill="url(#scrim)" />
+
+  <!-- 徽标：2×2 四色圆点，取自首页品牌行（HomeLanding.tsx:276-280）。
+       刻意不用 public/icon-*.png —— 那套马卡龙爱心是上游作者的图（待办 B-09 未做），
+       不该在分享图上替它做背书。 -->
+  <g>
+    <circle cx="80" cy="96" r="13" fill="#f472b6" />
+    <circle cx="112" cy="96" r="13" fill="#fbbf24" />
+    <circle cx="80" cy="128" r="13" fill="#38bdf8" />
+    <circle cx="112" cy="128" r="13" fill="#a78bfa" />
+  </g>
+
+  <text x="152" y="132" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif"
+        font-size="30" font-weight="600" fill="#6b7280" letter-spacing="2">拼豆底稿 · 在线生成</text>
+
+  <text x="76" y="268" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif"
+        font-size="96" font-weight="800" fill="url(#brand)" letter-spacing="1">{{NAME}} · {{PRODUCT}}</text>
+
+  <text x="78" y="326" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif"
+        font-size="32" font-weight="500" fill="#374151">{{TAGLINE}}</text>
+
+  <!-- 分隔点阵：呼应「像素」这件事本身 -->
+  <g fill="#d1d5db">
+    <circle cx="86" cy="382" r="4" />
+    <circle cx="104" cy="382" r="4" />
+    <circle cx="122" cy="382" r="4" />
+    <circle cx="140" cy="382" r="4" />
+    <circle cx="158" cy="382" r="4" />
+  </g>
+
+  <g font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif" font-size="27" fill="#4b5563">
+    <circle cx="88" cy="425" r="7" fill="#ec4899" />
+    <text x="112" y="434">上传照片，一键出像素图纸</text>
+    <circle cx="88" cy="479" r="7" fill="#f97316" />
+    <text x="112" y="488">自动匹配色号，逐格标注豆数</text>
+    <circle cx="88" cy="533" r="7" fill="#0ea5e9" />
+    <text x="112" y="542">导出打印，也能照着摆完一整张</text>
+  </g>
+
+  <!-- 域名放左下，别和卖点挤同一行：上一版把它放在右下，和第三条卖点重叠成重影 -->
+  <text x="78" y="596" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif"
+        font-size="25" font-weight="600" fill="#6b7280" letter-spacing="1">{{HOST}}</text>
+</svg>
