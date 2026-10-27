@@ -138,8 +138,10 @@ await setViewport(390, 844, true);
 // ── A7 回归：首页 / 画廊 / 404 ──
 await goto(BASE + '/');
 const homeText = await bodyText();
-ok('A7', '首页有内容（上传入口/色板/社区画廊）',
-  /上传图片|导入底稿/.test(homeText) && /社区画廊/.test(homeText) && /MARD|色板/.test(homeText),
+ok('A7', '首页有内容（上传入口/定位语/社区画廊入口）',
+  // 2026-10-27 首页改版成玻璃质感后去掉了色板条与 MARD 文案，
+  // 断言跟着改成新首页实际有的标记，别再拿旧文案当失败项。
+  /上传图片|导入底稿/.test(homeText) && /社区画廊/.test(homeText) && /像素画|拼豆/.test(homeText),
   homeText.slice(0, 60));
 await shot(path.join(OUTDIR, 'after-home.png'));
 
