@@ -7,6 +7,7 @@ import AccountPanel from '../components/AccountPanel';
 import CloudProjectsModal, { type LoadedProject } from '../components/CloudProjectsModal';
 import ShareModal from '../components/ShareModal';
 import ShareImportModal from '../components/ShareImportModal';
+import FeedbackModal from '../components/FeedbackModal';
 import { useAccount } from '../hooks/useAccount';
 import { serializeGrid, serializeGridData, deserializeGrid, type SaveBundle } from '../lib/project';
 import { ApiError, getSharedProject } from '../lib/api';
@@ -253,6 +254,8 @@ export default function Home() {
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isCheckInOpen, setIsCheckInOpen] = useState(false);
   const [isShareImportOpen, setIsShareImportOpen] = useState(false);
+  /** 反馈弹窗：游客也能提交，不需要登录 */
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   // 顶栏「更多操作」下拉（对齐参考站：色板设置 / 导入 / 下载 / 分享到画廊 / 社区画廊）
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
@@ -3981,6 +3984,7 @@ export default function Home() {
             onOpenShareImport={() => setIsShareImportOpen(true)}
             onOpenCloudList={openCloudList}
             onOpenAccount={() => setAccountOpen(true)}
+            onOpenFeedback={() => setIsFeedbackOpen(true)}
             hasAccount={!!account.user}
           />
         )}
@@ -4658,12 +4662,25 @@ export default function Home() {
                 只有你主动点「保存到云端」时，网格数据才会写进自己的账号。
               </p>
               {/* 手机端 footer 被隐藏，这里必须给一个能到达隐私政策的入口 */}
-              <a
-                href="/privacy"
-                className="mt-2 inline-flex text-xs text-pink-600 underline decoration-dotted underline-offset-2 dark:text-pink-400"
-              >
-                查看完整隐私政策 →
-              </a>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <a
+                  href="/privacy"
+                  className="inline-flex text-xs text-pink-600 underline decoration-dotted underline-offset-2 dark:text-pink-400"
+                >
+                  查看完整隐私政策 →
+                </a>
+                {/* 反馈入口：手机端「关于」是用户找帮助的地方，必须能到 */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setIsFeedbackOpen(true);
+                  }}
+                  className="inline-flex text-xs text-pink-600 underline decoration-dotted underline-offset-2 dark:text-pink-400"
+                >
+                  遇到问题？反馈给管理员 →
+                </button>
+              </div>
             </div>
 
             {/* 社区与支持 */}
@@ -4820,14 +4837,21 @@ export default function Home() {
         <p className="font-medium text-gray-600 dark:text-gray-300">
           {brand.name} · {brand.product} &copy; {new Date().getFullYear()}
         </p>
-        {/* 隐私政策入口：法规要求在站内可便捷到达，不能只放在登录弹层里 */}
-        <p className="mt-2">
+        {/* 隐私政策 + 反馈：法规要求站内可便捷到达，不能只放在登录弹层里 */}
+        <p className="mt-2 flex items-center justify-center gap-3">
           <a
             href="/privacy"
             className="text-gray-400 underline decoration-dotted underline-offset-2 transition hover:text-pink-500 dark:text-gray-500"
           >
             隐私政策
           </a>
+          <button
+            type="button"
+            onClick={() => setIsFeedbackOpen(true)}
+            className="text-gray-400 underline decoration-dotted underline-offset-2 transition hover:text-pink-500 dark:text-gray-500"
+          >
+            反馈与建议
+          </button>
         </p>
       </footer>
 
@@ -4991,6 +5015,9 @@ export default function Home() {
           showToast('已导入分享图纸');
         }}
       />
+
+      {/* 反馈：游客也能提交，只有管理员能看到 */}
+      <FeedbackModal isOpen={isFeedbackOpen} onClose={() => setIsFeedbackOpen(false)} />
 
       {/* 使用导入的下载设置弹窗组件 */}
       <DownloadSettingsModal

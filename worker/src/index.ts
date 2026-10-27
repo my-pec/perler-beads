@@ -17,6 +17,7 @@ import { billingRoutes } from './routes/billing';
 import { webhookRoutes } from './routes/webhooks';
 import { healthRoutes } from './routes/health';
 import { adminRoutes } from './routes/admin';
+import { adminFeedbackRoutes, feedbackRoutes } from './routes/feedback';
 import { AppVars, Env } from './types';
 
 const app = new Hono<{ Bindings: Env; Variables: AppVars }>();
@@ -51,6 +52,9 @@ app.route('/api/gallery', galleryRoutes);
 app.route('/api/share', shareRoutes);
 app.route('/api/billing', billingRoutes);
 app.route('/api/webhook', webhookRoutes);
+// 反馈的路由分两段：提交公开（游客可写），列表/回复只给管理员
+app.route('/api/feedback', feedbackRoutes);
+app.route('/api/admin/feedback', adminFeedbackRoutes);
 app.route('/api/admin', adminRoutes);
 
 app.notFound((c) => c.json({ error: 'not_found', path: c.req.path }, 404));

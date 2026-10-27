@@ -20,8 +20,22 @@ export const WINDOW_MS = 10 * 60 * 1000;
 export const MAX_FAILS_PER_EMAIL = 8;
 /** 同一 IP 在窗口内允许的失败次数（比邮箱宽，避免公司/学校共用出口 IP 误伤） */
 export const MAX_FAILS_PER_IP = 20;
+/** 同一 IP 在窗口内允许提交的反馈条数（正常人 10 分钟提不了 5 条） */
+export const MAX_FEEDBACK_PER_IP = 5;
 
-export type AttemptKind = 'login' | 'register';
+export type AttemptKind = 'login' | 'register' | 'feedback';
+
+/**
+ * 每种动作的阈值表。
+ *
+ * 反馈**没有邮箱维度** —— 游客可以不填邮箱，拿邮箱当限流键既拦不住人
+ * 也会误伤「同一邮箱帮同事提两条」这种正常情况。
+ */
+const LIMITS: Record<AttemptKind, { email?: number; ip: number }> = {
+  login: { email: MAX_FAILS_PER_EMAIL, ip: MAX_FAILS_PER_IP },
+  register: { email: MAX_FAILS_PER_EMAIL, ip: MAX_FAILS_PER_IP },
+  feedback: { ip: MAX_FEEDBACK_PER_IP },
+};
 
 export interface RateLimitVerdict {
   blocked: boolean;
@@ -37,8 +51,11 @@ export interface AttemptIds {
 
 function keys(ids: AttemptIds, kind: AttemptKind): Array<{ identifier: string; limit: number }> {
   const out: Array<{ identifier: string; limit: number }> = [];
-  if (ids.email) out.push({ identifier: `email:${ids.email}`, limit: MAX_FAILS_PER_EMAIL });
-  if (ids.ip) out.push({ identifier: `ip:${ids.ip}`, limit: MAX_FAILS_PER_IP });
+  const limits = LIMITS[kind];
+  if (ids.email && limits.email) {
+    out.push({ identifier: `email:${ids.email}`, limit: limits.email });
+  }
+  if (ids.ip) out.push({ identifier: `ip:${ids.ip}`, limit: limits.ip });
   return out;
 }
 

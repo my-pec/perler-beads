@@ -29,3 +29,40 @@ export const requireAuth: MiddlewareHandler<{ Bindings: Env; Variables: AppVars 
   c.set('userEmail', payload.email);
   await next();
 };
+
+/**
+ * 可选登录：解析得出用户 id，没有 token / token 失效都返回 null，**不拦截**。
+ *
+ * 用在「游客也能用、但登录后能关联到账号」的接口上（如反馈）。
+ * 不能用 requireAuth —— 那会把游客挡在门外。
+ */
+export async function optionalUserId(c: {
+  req: { header: (n: string) => string | undefined };
+  env: Env;
+}): Promise<string | null> {
+  const header = c.req.header('Authorization') || '';
+  if (!header.startsWith('Bearer ')) return null;
+  const secret = c.env.JWT_SECRET;
+  if (!secret) return null;
+  const payload = await verifyJwt(header.slice(7), secret);
+  return payload?.sub ?? null;
+}
+
+/**
+ * 管理端鉴权：要求 JWT 带 scope='admin'。
+ *
+ * 管理后台用独立共享密码（ADMIN_PASSWORD）登录，签发的 token 也带 scope，
+ * 与普通用户 token 共用 JWT_SECRET 但权限域不同 —— 所以普通用户 token
+ * 拿过来调管理接口会在这里被挡掉。
+ */
+export async function requireAdmin(c: {
+  req: { header: (n: string) => string | undefined };
+  env: Env;
+}): Promise<boolean> {
+  const header = c.req.header('Authorization') || '';
+  if (!header.startsWith('Bearer ')) return false;
+  const secret = c.env.JWT_SECRET;
+  if (!secret) return false;
+  const payload = await verifyJwt(header.slice(7), secret);
+  return !!payload && payload.scope === 'admin';
+}

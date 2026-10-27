@@ -454,6 +454,77 @@ export function adminListProjects(q = '', limit = 50, offset = 0) {
   );
 }
 
+// ---------------- 反馈（游客可提交，只有管理员能看） ----------------
+
+export type FeedbackCategory = 'bug' | 'feature' | 'data' | 'other';
+export type FeedbackStatus = 'new' | 'read' | 'replied' | 'closed';
+
+export interface FeedbackInput {
+  content: string;
+  /** 选填；填了管理员才能回复你 */
+  email?: string;
+  category?: FeedbackCategory;
+  pageUrl?: string;
+  /** 蜜罐字段，前端永远留空，只有脚本会填 */
+  website?: string;
+}
+
+/**
+ * 提交反馈 —— **不需要登录**。
+ *
+ * 带不带用户 token 都行：带了就关联到账号，不带就是游客反馈。
+ */
+export function submitFeedback(input: FeedbackInput) {
+  return request<{ ok: boolean; id: string }>('/api/feedback', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export interface AdminFeedback {
+  id: string;
+  userId: string | null;
+  email: string | null;
+  category: FeedbackCategory;
+  content: string;
+  pageUrl: string | null;
+  userAgent: string | null;
+  status: FeedbackStatus;
+  reply: string | null;
+  repliedAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+  /** 是否登录用户提交 */
+  fromRegistered: boolean;
+}
+
+export function adminListFeedback(status = '', limit = 50, offset = 0) {
+  const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (status) qs.set('status', status);
+  return request<{
+    feedback: AdminFeedback[];
+    counts: Record<string, number>;
+    total: number;
+  }>(`/api/admin/feedback?${qs.toString()}`, { token: getAdminToken() || '' });
+}
+
+export function adminUpdateFeedback(
+  id: string,
+  patch: { status?: FeedbackStatus; reply?: string }
+) {
+  return request<{ ok: boolean; feedback: AdminFeedback | null }>(
+    `/api/admin/feedback/${id}`,
+    { method: 'PATCH', body: patch, token: getAdminToken() || '' }
+  );
+}
+
+export function adminDeleteFeedback(id: string) {
+  return request<{ ok: boolean }>(`/api/admin/feedback/${id}`, {
+    method: 'DELETE',
+    token: getAdminToken() || '',
+  });
+}
+
 export function adminListUsers(limit = 50) {
   return request<{
     items: {

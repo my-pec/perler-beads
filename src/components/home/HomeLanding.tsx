@@ -19,6 +19,8 @@ export type HomeLandingProps = {
   onOpenShareImport: () => void;
   onOpenCloudList: () => void;
   onOpenAccount: () => void;
+  /** 打开「反馈与建议」弹窗（游客也能提交，不需要登录） */
+  onOpenFeedback: () => void;
   hasAccount: boolean;
 };
 
@@ -64,6 +66,7 @@ export default function HomeLanding(props: HomeLandingProps) {
     onOpenShareImport,
     onOpenCloudList,
     onOpenAccount,
+    onOpenFeedback,
     hasAccount,
   } = props;
 
@@ -102,15 +105,20 @@ export default function HomeLanding(props: HomeLandingProps) {
       </p>
     </div>,
     <div
-      key="board"
+      key="feedback"
       className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
     >
-      <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">留言板</h3>
-      <ul className="mt-2 space-y-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-        <li>欢迎使用。上传图片、空白画布、画布尺寸、图层和分享码都可以直接在当前页面完成。</li>
-        <li>图片处理全程在浏览器里进行；只有你主动保存到云端时，网格数据才会上传。</li>
-        <li>遇到问题可以在「关于」里查看隐私说明与联系方式。</li>
-      </ul>
+      <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">反馈与建议</h3>
+      <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+        遇到问题或有想法，直接告诉管理员。<span className="font-medium text-gray-700 dark:text-gray-200">不需要登录</span>，
+        内容只有管理员能看到，不会公开。
+      </p>
+      <button
+        onClick={onOpenFeedback}
+        className="mt-3 flex min-h-[40px] w-full items-center justify-center rounded-lg border border-gray-200 px-3 text-xs text-gray-700 hover:border-pink-300 hover:text-pink-600 dark:border-gray-600 dark:text-gray-200"
+      >
+        写一条反馈
+      </button>
     </div>,
   ];
 
@@ -218,7 +226,7 @@ export default function HomeLanding(props: HomeLandingProps) {
 
         <details className="rounded-xl border border-gray-200 bg-white shadow-sm lg:hidden dark:border-gray-700 dark:bg-gray-800">
           <summary className="cursor-pointer list-none px-4 py-3 text-xs font-medium text-gray-600 dark:text-gray-300">
-            更多信息（云端图纸 · 素材隐私 · 留言板）
+            更多信息（云端图纸 · 素材隐私 · 反馈与建议）
           </summary>
           <div className="space-y-3 px-3 pb-3">{infoCards}</div>
         </details>

@@ -10,17 +10,22 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
+  adminDeleteFeedback,
   adminDeleteProject,
+  adminListFeedback,
   adminListProjects,
   adminListUsers,
   adminSession,
   adminSetHidden,
   adminSetVisibility,
   adminStats,
+  adminUpdateFeedback,
   clearAdminToken,
   getAdminToken,
+  type AdminFeedback,
   type AdminProject,
   type AdminStats,
+  type FeedbackStatus,
 } from '../../lib/api';
 
 interface AdminUser {
@@ -35,6 +40,27 @@ function formatTime(ts: number | null): string {
   if (!ts) return '—';
   return new Date(ts).toLocaleString('zh-CN', { hour12: false });
 }
+
+const FEEDBACK_CATEGORY_LABEL: Record<string, string> = {
+  bug: '遇到问题',
+  feature: '功能建议',
+  data: '图纸/色号',
+  other: '其他',
+};
+
+const FEEDBACK_STATUS_LABEL: Record<string, string> = {
+  new: '待处理',
+  read: '已查看',
+  replied: '已回复',
+  closed: '已关闭',
+};
+
+const FEEDBACK_STATUS_STYLE: Record<string, string> = {
+  new: 'bg-pink-100 text-pink-700 dark:bg-pink-950/50 dark:text-pink-300',
+  read: 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300',
+  replied: 'bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-300',
+  closed: 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400',
+};
 
 /**
  * 作品行的三个治理按钮。表格（桌面）与卡片（手机）共用，避免两套逻辑漂移——
@@ -107,12 +133,189 @@ function StatusBadges({ project }: { project: AdminProject }) {
   );
 }
 
+/**
+ * 一条反馈的卡片。
+ *
+ * 单独拆出来是因为它有自己的「回复草稿」状态：列表里可能有几十条，
+ * 状态全放父组件会互相干扰。
+ *
+ * 回复方式：把回复内容存进 D1，同时给一个 mailto 链接直接打开邮件客户端
+ * —— 现在没配邮件服务，这样零成本就能把回复发出去；等配了邮件服务
+ * 再把「发信」挪到后端就能自动发。
+ */
+function FeedbackCard({
+  item,
+  onUpdated,
+  onDeleted,
+}: {
+  item: AdminFeedback;
+  onUpdated: (next: AdminFeedback) => void;
+  onDeleted: (id: string) => void;
+}) {
+  const [reply, setReply] = useState(item.reply || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const patch = async (body: { status?: FeedbackStatus; reply?: string }) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await adminUpdateFeedback(item.id, body);
+      if (res.feedback) onUpdated(res.feedback);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '保存失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!window.confirm('删除这条反馈？删除后不可恢复。')) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await adminDeleteFeedback(item.id);
+      onDeleted(item.id);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '删除失败');
+      setBusy(false);
+    }
+  };
+
+  // mailto 预填回复内容，管理员点一下就能用系统邮件客户端发出去
+  const mailto = item.email
+    ? `mailto:${item.email}?subject=${encodeURIComponent(
+        `回复你在${'豆格'}的反馈`
+      )}&body=${encodeURIComponent(
+        `你好，\n\n关于你反馈的「${FEEDBACK_CATEGORY_LABEL[item.category] || '其他'}」：\n\n${
+          reply || '（在这里写回复内容）'
+        }\n\n—— 豆格 · 拼豆图纸生成器\nhttps://pindou.showai.online`
+      )}`
+    : null;
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900">
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+            FEEDBACK_STATUS_STYLE[item.status] || FEEDBACK_STATUS_STYLE.new
+          }`}
+        >
+          {FEEDBACK_STATUS_LABEL[item.status] || item.status}
+        </span>
+        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+          {FEEDBACK_CATEGORY_LABEL[item.category] || item.category}
+        </span>
+        <span className="text-[11px] text-gray-400">
+          {item.fromRegistered ? '登录用户' : '游客'}
+        </span>
+        <span className="text-[11px] text-gray-400">{formatTime(item.createdAt)}</span>
+        <span className="ml-auto flex items-center gap-2">
+          {['new', 'read', 'replied', 'closed'].map((s) => (
+            <button
+              key={s}
+              type="button"
+              disabled={busy || item.status === s}
+              onClick={() => patch({ status: s as FeedbackStatus })}
+              className={`rounded-md px-1.5 py-0.5 text-[11px] transition ${
+                item.status === s
+                  ? 'text-gray-300 dark:text-gray-600'
+                  : 'text-blue-600 hover:underline dark:text-blue-400'
+              }`}
+            >
+              {FEEDBACK_STATUS_LABEL[s]}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={remove}
+            className="rounded-md px-1.5 py-0.5 text-[11px] text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
+          >
+            删除
+          </button>
+        </span>
+      </div>
+
+      <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-800 dark:text-gray-100">
+        {item.content}
+      </p>
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-400">
+        <span>联系方式：{item.email || '（未留）'}</span>
+        {item.pageUrl && (
+          <span className="max-w-full truncate">来源：{item.pageUrl.replace(/^https?:\/\//, '')}</span>
+        )}
+        {item.repliedAt && <span>已回复于 {formatTime(item.repliedAt)}</span>}
+      </div>
+
+      <div className="mt-2.5">
+        <textarea
+          value={reply}
+          onChange={(e) => setReply(e.target.value)}
+          rows={2}
+          placeholder="写回复（保存后可用下面的邮件按钮直接发出）"
+          className="w-full resize-none rounded-lg border border-gray-200 px-2.5 py-2 text-xs leading-relaxed outline-none focus:border-pink-400 dark:border-gray-700 dark:bg-gray-950"
+        />
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => patch({ reply })}
+            className="inline-flex min-h-[34px] items-center rounded-lg bg-gray-900 px-3 text-xs font-medium text-white disabled:opacity-50 dark:bg-gray-100 dark:text-gray-900"
+          >
+            {busy ? '保存中…' : '保存回复'}
+          </button>
+          {mailto && (
+            <a
+              href={mailto}
+              className="inline-flex min-h-[34px] items-center rounded-lg border border-gray-200 px-3 text-xs text-gray-700 hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
+            >
+              用邮件回复
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(reply);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              } catch {
+                setErr('复制失败，请手动选中复制');
+              }
+            }}
+            className="inline-flex min-h-[34px] items-center rounded-lg border border-gray-200 px-3 text-xs text-gray-700 dark:border-gray-700 dark:text-gray-200"
+          >
+            {copied ? '已复制' : '复制回复'}
+          </button>
+          {!item.email && (
+            <span className="text-[11px] text-amber-600 dark:text-amber-400">
+              用户没留邮箱，只能在这里记录回复
+            </span>
+          )}
+        </div>
+      </div>
+
+      {err && (
+        <p className="mt-2 rounded-lg bg-red-50 px-2 py-1.5 text-[11px] text-red-600 dark:bg-red-950/40 dark:text-red-400">
+          {err}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function AdminPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [projects, setProjects] = useState<AdminProject[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [feedbacks, setFeedbacks] = useState<AdminFeedback[]>([]);
+  const [feedbackCounts, setFeedbackCounts] = useState<Record<string, number>>({});
+  const [feedbackFilter, setFeedbackFilter] = useState<'' | FeedbackStatus>('');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -123,18 +326,34 @@ export default function AdminPage() {
     router.replace('/admin/login');
   }, [router]);
 
+  /** 只刷新反馈列表（切换筛选时用，不必重拉整页数据） */
+  const loadFeedback = useCallback(async (status: '' | FeedbackStatus) => {
+    setFeedbackFilter(status);
+    try {
+      const f = await adminListFeedback(status, 100, 0);
+      setFeedbacks(f.feedback);
+      setFeedbackCounts(f.counts);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '反馈加载失败');
+    }
+  }, []);
+
   const load = useCallback(async (q: string) => {
     setLoading(true);
     setError(null);
     try {
-      const [s, p, u] = await Promise.all([
+      const [s, p, u, f] = await Promise.all([
         adminStats(),
         adminListProjects(q, 100, 0),
         adminListUsers(100),
+        adminListFeedback('', 100, 0),
       ]);
       setStats(s.stats);
       setProjects(p.items);
       setUsers(u.items);
+      setFeedbacks(f.feedback);
+      setFeedbackCounts(f.counts);
+      setFeedbackFilter('');
     } catch (e) {
       const status = e instanceof Error && 'status' in e ? (e as { status: number }).status : 0;
       if (status === 401) {
@@ -243,6 +462,64 @@ export default function AdminPage() {
           {error}
         </p>
       )}
+
+      {/* 用户反馈：游客也能提交，内容只有这里（管理员）能看到 */}
+      <section className="mt-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold">
+            用户反馈
+            {(feedbackCounts.new || 0) > 0 && (
+              <span className="ml-2 rounded-full bg-pink-100 px-2 py-0.5 text-[11px] font-medium text-pink-700 dark:bg-pink-950/50 dark:text-pink-300">
+                {feedbackCounts.new} 条待处理
+              </span>
+            )}
+          </h2>
+          <div className="ml-auto flex flex-wrap gap-1">
+            {(
+              [
+                ['', '全部'],
+                ['new', '待处理'],
+                ['read', '已查看'],
+                ['replied', '已回复'],
+                ['closed', '已关闭'],
+              ] as Array<[string, string]>
+            ).map(([value, label]) => (
+              <button
+                key={value || 'all'}
+                type="button"
+                onClick={() => void loadFeedback(value as '' | FeedbackStatus)}
+                className={`inline-flex min-h-[30px] items-center rounded-lg border px-2.5 text-[11px] transition ${
+                  feedbackFilter === value
+                    ? 'border-gray-900 bg-gray-900 text-white dark:border-gray-100 dark:bg-gray-100 dark:text-gray-900'
+                    : 'border-gray-200 text-gray-600 hover:border-gray-300 dark:border-gray-700 dark:text-gray-300'
+                }`}
+              >
+                {label}
+                {value && feedbackCounts[value] ? ` ${feedbackCounts[value]}` : ''}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {feedbacks.length === 0 ? (
+          <p className="mt-2 rounded-xl border border-dashed border-gray-200 px-3 py-6 text-center text-xs text-gray-400 dark:border-gray-700">
+            暂时没有反馈
+          </p>
+        ) : (
+          <div className="mt-2 space-y-2">
+            {feedbacks.map((f) => (
+              <FeedbackCard
+                key={f.id}
+                item={f}
+                onUpdated={(next) =>
+                  setFeedbacks((prev) => prev.map((x) => (x.id === next.id ? next : x)))
+                }
+                onDeleted={(id) => setFeedbacks((prev) => prev.filter((x) => x.id !== id))}
+              />
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="mt-6">
         <form onSubmit={submitSearch} className="flex flex-wrap items-center gap-2">

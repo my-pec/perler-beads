@@ -13,6 +13,7 @@
  */
 import { Hono, type Context } from 'hono';
 import { signJwt, verifyJwt } from '../lib/auth';
+import { requireAdmin } from '../lib/guard';
 import { fail } from '../lib/util';
 import { AppVars, Env } from '../types';
 
@@ -32,15 +33,6 @@ function timingSafeEqual(a: string, b: string): boolean {
     diff |= (ba[i] ?? 0) ^ (bb[i] ?? 0);
   }
   return diff === 0;
-}
-
-async function requireAdmin(c: Context<Bindings>): Promise<boolean> {
-  const header = c.req.header('Authorization') || '';
-  if (!header.startsWith('Bearer ')) return false;
-  const secret = c.env.JWT_SECRET;
-  if (!secret) return false;
-  const payload = await verifyJwt(header.slice(7), secret);
-  return !!payload && payload.scope === 'admin';
 }
 
 interface AdminProjectRow {
