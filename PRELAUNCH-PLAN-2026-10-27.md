@@ -49,7 +49,7 @@
 | **S-06** | 一次 `/api/*` = Pages Function 一跳 + Worker 一跳，**可能双计** 10 万/天请求额度 | 上线后看 Dashboard 实际计数确认；所有文案禁止写「不限次数」 | 记录实测倍率到本条 |
 | **S-07** | 付费相关空转：`orders` / `subscriptions` / `/api/billing` / `/api/webhook` 永远空，且没有购买入口 | 先摘掉这 3 条路由（表保留），等真做付费再挂 | 路由返回 404；`grep 升级` 无结果（配合 X-02/X-03） |
 | **S-08** | `ALLOWED_ORIGINS` 没有 `https://pindou.showai.online`，只有 pages.dev + 两个本地地址 | 补齐自有域名；或改成「只信任代理来源」 | 直连 worker 用自有域名 Origin 请求 → 返回带 CORS 头 |
-| **S-11** | 没有 `robots.txt`，`/pwa-debug` 是公开可索引的诊断页（暴露 manifest/SW 实现细节） | 由 **SEO-03** 承接（robots + noindex 一起做）。⚠️ 2026-10-28 实测：线上 `/robots.txt` 已返回 200，但 1248 字节**全是注释、零条生效指令**，且 `pages.dev` 与自定义域名返回同一份 —— 仓库从无 robots 来源文件，故为 Cloudflare content-signals **平台注入**。落地前必须先按 **SEO-00** 实测「追加还是整份替换」，否则代码白写 | 见 SEO-00 / SEO-03 的验收 |
+| **S-11** | 没有 `robots.txt`，`/pwa-debug` 是公开可索引的诊断页（暴露 manifest/SW 实现细节） | 由 **SEO-03** 承接（robots + noindex 一起做）。⚠️ 2026-10-28 实测：线上 `/robots.txt` 已返回 200，但 1248 字节**全是注释、零条生效指令**，且 `pages.dev` 与自定义域名返回同一份 —— 仓库从无 robots 来源文件，故为 Cloudflare content-signals **平台注入**。**已由 SEO-00 判定走路线 A**：源站放了文件平台就不再注入，robots 可控 | 见 SEO-03 的验收 |
 
 > ⚠️ 与 SW 联动：`scripts/build-sw.cjs` 是**遍历 `out/` 全量**生成 precache 的，所以增删普通静态文件会自动跟随；只有**平台会消费掉的配置文件**（`_headers`、`_redirects`）必须留在 `IGNORE` 里，否则线上 404 → 整个 SW 装不上（T-19 踩过）。新增这类文件时记得同步。
 >
@@ -103,7 +103,8 @@
 
 | ID | 内容 | 为什么 / 不做会怎样 | 验收 |
 |---|---|---|---|
-| **SEO-00** | **闸门：实测 Cloudflare 的 robots 注入是「追加」还是「整份替换」**（用 `--branch=seo-probe` 部署预览分支，不碰生产） | 现在那份样板是平台注入的，若不先测就写 robots 代码，可能整条白干；同时回答「元数据路由在 `output:"export"` 下出不出文件」 | 预览分支 `curl /robots.txt` 的结论写进 S-11；`ls -l out/robots.txt out/sitemap.xml` |
+| **SEO-00** | **✅ 完成（2026-10-28）**。闸门：实测 Cloudflare 的 robots 注入是「追加」还是「整份替换」 | 结论：**走路线 A**。源站一旦有 `robots.txt`，平台就**原样返回我们的文件**，不注入也不替换 —— 那份 1248 字节样板只在「源站没有这个文件」时出现。证据：探测分支 `https://seo-probe.pindou-tuyang.pages.dev/robots.txt` 返回 105 字节，与本地产物逐字节一致；`/sitemap.xml` 200 + `application/xml` | 已实测。**遗留一项**：以上在 `*.pages.dev` 上验证，自定义域名待正式部署后由 SEO-05 的 Z3 复验（注入按 host 生效，理论上可能不同） |
+| **SEO-00b** | 附带实测出的两条硬约束（不测不会知道） | ① `output: "export"` 下元数据路由**必须** `export const dynamic = 'force-static'`，否则构建直接失败并报 `not configured on route "/robots.txt"`；② 字段名是 **`lastModified`**（写 `lastmod` 过不了类型检查），输出的 XML 标签才是 `<lastmod>`；③ 这两个路由会连带产出 **两个没人用的 client chunk**，precache 从 52 → 56 条 | 三条都已写进代码注释；chunk 与两个新文件一并由 SEO-05/§2.1 的 IGNORE 处理 |
 | **SEO-01** | 分页 metadata：`src/lib/seo.ts` 作唯一构造器 + 4 个路由级服务端 layout（业务页全是 `'use client'`，不能导 metadata） | 不做的后果是 8 个页面顶同一句标题、搜索结果里互相认不出来 | 8 个 HTML 每路由 title/description 独立；`/gallery/detail` 的 canonical 指向 `/gallery` 不自指（noindex 页不该自指 canonical） |
 | **SEO-02** | 全站分享图 `public/og-default.png`（1200×630、**≤100KB**）：模型出底图 + SVG 出中文 + sharp 合成 | 微信/QQ 抓链接图读 `og:image`；模型渲染中文必错，所以文字层必须自己画。超 100KB 微信易丢图（按平台惯例收严，未本地验证） | `sharp.metadata()` = 1200×630 且 bytes ≤ 100_000 |
 | **SEO-03** | `robots.txt` + `sitemap.xml`（按 SEO-00 结论选元数据路由或 `public/`）；**不 Disallow `/404`**（屏蔽即不抓取，Google 就读不到那页 noindex）、**不写 `host:`**（只 Yandex 认，噪音） | 没有 sitemap，收录只能等爬虫自己发现 | `curl /robots.txt` 生效指令 ≥5 行（改前 0）；`/sitemap.xml` 200 且 `<loc>` 恰 3 条；`git ls-files` 里 robots 只有一个来源 |
