@@ -1,5 +1,19 @@
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import { brand } from '@/config/brand';
+
+/**
+ * 404 页不参与收录。
+ *
+ * 只在 HTML 层面声明 noindex，**没有**在 robots.txt 里 Disallow `/404` ——
+ * 屏蔽即不抓取，爬虫不抓就读不到这行 noindex，robots 反而会把一个明确的信号变成盲区。
+ * 静态导出下这个导出会不会真的进 out/404.html 待 SEO-05 实测。
+ */
+export const metadata: Metadata = {
+  title: '页面不存在',
+  description: `你要找的页面在 ${brand.name} 上不存在，可能是链接过期或地址输错了。`,
+  robots: { index: false, follow: true },
+};
 
 /** 用 5×7 点阵拼出 404，呼应拼豆主题（5×5 的「4」在圆点渲染下难以辨认） */
 const GLYPHS: Record<string, string[]> = {
