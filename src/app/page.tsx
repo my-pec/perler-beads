@@ -4115,7 +4115,6 @@ export default function Home() {
             brandProduct={brand.product}
             brandEdition={brand.edition}
             tagline={brand.tagline}
-            mardCount={Object.keys(mardToHexMapping).length}
             isMounted={isMounted}
             onPickFile={triggerFileInput}
             onDrop={handleDrop}

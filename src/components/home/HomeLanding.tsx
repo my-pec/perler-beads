@@ -7,7 +7,6 @@ export type HomeLandingProps = {
   brandProduct: string;
   brandEdition?: string;
   tagline: string;
-  mardCount: number;
   isMounted: boolean;
   onPickFile: () => void;
   onDrop: React.DragEventHandler<HTMLDivElement>;
@@ -113,7 +112,6 @@ export default function HomeLanding(props: HomeLandingProps) {
     brandProduct,
     brandEdition,
     tagline,
-    mardCount,
     isMounted,
     onPickFile,
     onDrop,
@@ -240,41 +238,21 @@ export default function HomeLanding(props: HomeLandingProps) {
           items-start：桌面端三栏顶对齐，右侧信息栏不再因为内容多而被「顶到中间」；
           移动端回到 items-center，装饰画和文案居中排布。 */}
       <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,340px)] lg:items-start lg:gap-10">
-        {/* 左：像素画装饰（移动端小尺寸居中，桌面端大尺寸居左） */}
+        {/* 左：像素画装饰——只留像素点本身，不加卡片底和柔光，避免和页面背景打架 */}
         <div className="flex items-center justify-center lg:justify-start lg:pt-2">
-          <div className="relative">
-            {/* 卡片背后的柔光 */}
-            <div
-              aria-hidden="true"
-              className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-gradient-to-br from-rose-400/25 via-orange-300/15 to-sky-400/20 blur-2xl dark:from-rose-500/15 dark:via-orange-400/10 dark:to-sky-500/15"
-            />
-            <div
-              className="animate-float rounded-3xl border border-white/70 bg-white/80 p-4 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.28)] ring-1 ring-black/[0.04] backdrop-blur-sm motion-reduce:animate-none dark:border-white/10 dark:bg-white/[0.06] dark:shadow-[0_18px_40px_-18px_rgba(0,0,0,0.6)] lg:rounded-[2rem] lg:p-7"
-            >
-              <div className="flex flex-col gap-1">
-                {ART_ROWS.map((row, ri) => (
-                  <div key={ri} className="flex gap-1">
-                    {Array.from(row.padEnd(ART_COLS, '.')).slice(0, ART_COLS).map((ch, ci) => (
-                      <span
-                        key={ci}
-                        className={`h-2 w-2 rounded-[2px] lg:h-3 lg:w-3 ${
-                          ART_COLORS[ch] ?? 'bg-transparent'
-                        }`}
-                      />
-                    ))}
-                  </div>
+          <div className="animate-float flex flex-col gap-1 motion-reduce:animate-none">
+            {ART_ROWS.map((row, ri) => (
+              <div key={ri} className="flex gap-1">
+                {Array.from(row.padEnd(ART_COLS, '.')).slice(0, ART_COLS).map((ch, ci) => (
+                  <span
+                    key={ci}
+                    className={`h-2 w-2 rounded-[2px] lg:h-3 lg:w-3 ${
+                      ART_COLORS[ch] ?? 'bg-transparent'
+                    }`}
+                  />
                 ))}
               </div>
-            </div>
-            {/* 装饰下方的小标签：让左栏不是「一块孤零零的方块」 */}
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 lg:justify-start">
-              <span className="rounded-full bg-white/70 px-2.5 py-1 text-[10px] font-medium text-gray-500 backdrop-blur-sm dark:bg-white/5 dark:text-gray-400">
-                {mardCount} 色标准色板
-              </span>
-              <span className="rounded-full bg-white/70 px-2.5 py-1 text-[10px] font-medium text-gray-500 backdrop-blur-sm dark:bg-white/5 dark:text-gray-400">
-                5 套店家色号
-              </span>
-            </div>
+            ))}
           </div>
         </div>
 
