@@ -24,36 +24,27 @@ export type HomeLandingProps = {
 
 /** 左侧装饰像素画：字符 -> Tailwind 背景色（对齐 2.0 首页"像素画"观感，图案自绘） */
 const ART_COLORS: Record<string, string> = {
-  r: 'bg-rose-400',
-  p: 'bg-pink-400',
-  o: 'bg-orange-400',
-  y: 'bg-yellow-300',
-  g: 'bg-green-400',
-  t: 'bg-teal-400',
-  c: 'bg-cyan-300',
-  b: 'bg-blue-400',
-  i: 'bg-indigo-400',
-  v: 'bg-violet-400',
-  m: 'bg-fuchsia-400',
-  w: 'bg-white',
+  R: 'bg-red-500',                          // 伞面
+  D: 'bg-rose-800',                         // 伞布下沿（内侧暗红）
+  W: 'bg-zinc-300 dark:bg-zinc-200',        // 伞面上的白点（比卡片底稍深，浅色模式也看得见）
+  k: 'bg-zinc-800 dark:bg-zinc-600',        // 描边（暗色模式提亮，免得糊在背景里）
+  K: 'bg-zinc-800 dark:bg-zinc-600',        // 伞尖 / 伞柄 / 挂钩
 };
 
+// 一顶红底白点伞：伞尖 + 半圆伞面 + 暗红下沿 + 伞柄挂钩（17×16）
+// 由 verify/home-art4.cjs 参数化栅格化生成，改参数即可重排。
 const ART_ROWS: string[] = [
-  '...rrr.ppp..',
-  '..rrrrr.ppp.',
-  '.rrrrro.oppp',
-  '..rrroooyypp',
-  '...ooyyyyyy.',
-  '..ooyyyyyy..',
-  '.ooy.yyy.g..',
-  'ooo..yy.gggg',
-  '.oo.....gggg',
-  '..t....gg...',
-  '.tttt.cccc..',
-  '..tt..cccc..',
+  '........K........', '........K........',
+  '.....kkkKkkk.....', '....kRRWWRRRk....',
+  '...kRRRWWRRRRk...', '..kRWWRRRRRWWRk..',
+  '.kRRWWRRRRRWWRRk.', '.kRRRWWRRWWRRRRk.',
+  '.kRRRWWRRWWRRRRk.', 'kDDDDDDDDDDDDDDDk',
+  '.kkkkkkkKkkkkkkk.', '........K........',
+  '........K........', '........K.K......',
+  '........K.K......', '........KKK......',
 ];
 
-const ART_COLS = 12;
+const ART_COLS = 17;
 
 export default function HomeLanding(props: HomeLandingProps) {
   const {
@@ -128,13 +119,13 @@ export default function HomeLanding(props: HomeLandingProps) {
       {/* 左：像素画装饰（移动端小尺寸居中，桌面端大尺寸居左） */}
       <div className="flex items-center justify-center">
         <div className="rounded-2xl bg-white/70 p-3 shadow-lg ring-1 ring-black/5 dark:bg-white/5 dark:ring-white/10 lg:rounded-3xl lg:p-6 lg:shadow-xl">
-          <div className="flex flex-col gap-1 lg:gap-1.5">
+          <div className="flex flex-col gap-1">
             {ART_ROWS.map((row, ri) => (
-              <div key={ri} className="flex gap-1 lg:gap-1.5">
+              <div key={ri} className="flex gap-1">
                 {Array.from(row.padEnd(ART_COLS, '.')).slice(0, ART_COLS).map((ch, ci) => (
                   <span
                     key={ci}
-                    className={`h-2 w-2 rounded-[2px] lg:h-3.5 lg:w-3.5 lg:rounded-[3px] ${
+                    className={`h-1.5 w-1.5 rounded-[2px] lg:h-2.5 lg:w-2.5 ${
                       ART_COLORS[ch] ?? 'bg-transparent'
                     }`}
                   />

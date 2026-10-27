@@ -14,7 +14,7 @@ sock.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id&&pend.has
 const send=(m,p={})=>new Promise((ok,bad)=>{const mid=++id;pend.set(mid,{ok,bad});sock.send(JSON.stringify({id:mid,method:m,params:p}));});
 const ev=async(x)=>(await send('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true})).result?.value;
 const shot=async(f)=>{const s=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});fs.writeFileSync(f,Buffer.from(s.data,'base64'));};
-await send('Page.enable');await send('Runtime.enable');
+await send('Page.enable');await send('Runtime.enable');await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
 await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
 await send('Page.navigate',{url:APP});
 for(let i=0;i<80;i++){if(await ev("document.body && document.body.innerText.includes('上传图片 / 导入底稿')"))break;await sleep(500);}
