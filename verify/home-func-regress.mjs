@@ -36,11 +36,21 @@ report.entries = await ev(`(() => {
 // 2) 画廊是站内链接
 report.galleryHref = await ev(`(() => { const a = [...document.querySelectorAll('a')].find(x => x.textContent.includes('社区画廊')); return a ? a.getAttribute('href') : null; })()`);
 
-// 3) 拖放区仍绑定了 drop（button 的直接父级就是虚线框）
+// 3) 拖放区仍绑定了 drop（button 的直接父级就是玻璃容器；改版后不再有虚线框，
+//    所以直接查 React fiber 上的 onDrop/onDragOver，比看 className 更实在）
 report.dropZone = await ev(`(() => {
   const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('上传图片'));
   const zone = btn?.parentElement;
-  return zone ? { dashed: zone.className.includes('border-dashed'), tag: zone.tagName } : null;
+  if (!zone) return null;
+  const fk = Object.keys(zone).find(k => k.startsWith('__reactFiber$'));
+  const p = fk ? zone[fk].memoizedProps : null;
+  return {
+    tag: zone.tagName,
+    hasDrop: typeof p?.onDrop === 'function',
+    hasDragOver: typeof p?.onDragOver === 'function',
+    glass: zone.className.includes('backdrop-blur-xl'),
+    dashed: zone.className.includes('border-dashed'),
+  };
 })()`);
 
 // 4) 「空白画布」点击后展开比例选择，再点一次收起（等 React 状态落地）

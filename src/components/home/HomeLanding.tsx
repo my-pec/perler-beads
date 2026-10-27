@@ -102,9 +102,20 @@ const ART_ROWS: string[] = [
 
 const ART_COLS = 17;
 
-/** 卡片统一样式：右侧信息栏与功能条共用，避免三处卡片长得不一样 */
-const CARD_BASE =
-  'rounded-2xl border border-gray-200/80 bg-white/85 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.12)] backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04]';
+/** 苹果式「玻璃」材质：半透明白底 + 长模糊 + 顶部高光 + 大范围柔化投影。
+    描边用极淡的灰而不是白，否则压在纯白页面上完全看不见边界。
+    只负责材质不含圆角，圆角由各块自己定，避免同一屏出现两种质感。 */
+const GLASS =
+  'border border-gray-900/[0.07] bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_16px_40px_-24px_rgba(15,23,42,0.35)] backdrop-blur-xl ' +
+  'dark:border-white/[0.12] dark:bg-white/[0.05] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_16px_40px_-24px_rgba(0,0,0,0.75)]';
+
+/** 卡片统一样式：右侧信息栏与移动端「更多信息」折叠条共用 */
+const CARD_BASE = `${GLASS} rounded-3xl`;
+
+/** 卡内次级按钮：细描边 + 半透明底，hover 只提亮表面，不再换成蓝/粉，
+    颜色留给「状态」用（例如空白画布展开时的高亮）。 */
+const BTN_SUBTLE =
+  'flex min-h-[40px] items-center justify-center rounded-2xl border border-gray-900/10 bg-white/60 text-xs font-medium text-gray-700 transition-colors hover:bg-white/90 active:bg-white/70 dark:border-white/10 dark:bg-white/[0.06] dark:text-gray-200 dark:hover:bg-white/[0.12]';
 
 export default function HomeLanding(props: HomeLandingProps) {
   const {
@@ -182,13 +193,13 @@ export default function HomeLanding(props: HomeLandingProps) {
       <div className="mt-3 flex gap-2">
         <button
           onClick={onOpenCloudList}
-          className="flex min-h-[40px] flex-1 items-center justify-center rounded-xl border border-gray-200 bg-white/70 text-xs font-medium text-gray-700 transition-colors hover:border-blue-300 hover:bg-blue-50/60 hover:text-blue-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:border-blue-400/60 dark:hover:bg-blue-400/10 dark:hover:text-blue-300"
+          className={`${BTN_SUBTLE} flex-1`}
         >
           我的图纸
         </button>
         <button
           onClick={onOpenAccount}
-          className="flex min-h-[40px] flex-1 items-center justify-center rounded-xl border border-gray-200 bg-white/70 text-xs font-medium text-gray-700 transition-colors hover:border-pink-300 hover:bg-pink-50/60 hover:text-pink-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:border-pink-400/60 dark:hover:bg-pink-400/10 dark:hover:text-pink-300"
+          className={`${BTN_SUBTLE} flex-1`}
         >
           {hasAccount ? '账号' : '登录 / 注册'}
         </button>
@@ -218,7 +229,7 @@ export default function HomeLanding(props: HomeLandingProps) {
       </p>
       <button
         onClick={onOpenFeedback}
-        className="mt-3 flex min-h-[40px] w-full items-center justify-center rounded-xl border border-gray-200 bg-white/70 text-xs font-medium text-gray-700 transition-colors hover:border-pink-300 hover:bg-pink-50/60 hover:text-pink-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:border-pink-400/60 dark:hover:bg-pink-400/10 dark:hover:text-pink-300"
+        className={`${BTN_SUBTLE} mt-3 w-full`}
       >
         写一条反馈
       </button>
@@ -227,11 +238,13 @@ export default function HomeLanding(props: HomeLandingProps) {
 
   return (
     <section className="relative isolate mx-auto w-full max-w-[1400px]">
-      {/* 背景光晕：纯装饰，isolate 让它压在自己这层的背景之下，不会盖住文字 */}
+      {/* 背景光晕：纯装饰，isolate 让它压在自己这层的背景之下，不会盖住文字。
+          玻璃卡片要有东西可「透」才像玻璃，所以这三团比之前放大、加亮一些，
+          但仍然只是淡彩，不抢文字。 */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute -left-24 top-1/4 h-72 w-72 rounded-full bg-rose-400/20 blur-3xl dark:bg-rose-500/10" />
-        <div className="absolute -right-20 top-0 h-72 w-72 rounded-full bg-sky-400/20 blur-3xl dark:bg-sky-500/10" />
-        <div className="absolute bottom-0 left-1/3 h-64 w-64 rounded-full bg-amber-300/20 blur-3xl dark:bg-amber-500/10" />
+        <div className="absolute -left-24 top-8 h-96 w-96 rounded-full bg-rose-300/40 blur-3xl dark:bg-rose-500/10" />
+        <div className="absolute -right-24 -top-10 h-[26rem] w-[26rem] rounded-full bg-sky-300/35 blur-3xl dark:bg-sky-500/10" />
+        <div className="absolute -bottom-16 left-1/3 h-80 w-[28rem] rounded-full bg-amber-200/45 blur-3xl dark:bg-amber-500/10" />
       </div>
 
       {/* 上半区：左装饰 + 中 hero + 右信息栏。
@@ -259,7 +272,7 @@ export default function HomeLanding(props: HomeLandingProps) {
         {/* 中：品牌 hero + 上传区（按钮与拖放合并，避免移动端两个重复入口）+ 快捷入口 */}
         <div className="text-center lg:text-left">
           {/* 品牌名 + 品类词 */}
-          <div className="inline-flex items-center gap-2 rounded-full border border-gray-200/80 bg-white/70 px-3 py-1 text-[11px] font-medium text-gray-500 backdrop-blur-sm dark:border-white/10 dark:bg-white/5 dark:text-gray-400">
+          <div className={`${GLASS} inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-medium text-gray-500 dark:text-gray-400`}>
             <span className="grid grid-cols-2 gap-[2px]">
               <span className="h-1.5 w-1.5 rounded-full bg-pink-400" />
               <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
@@ -276,31 +289,31 @@ export default function HomeLanding(props: HomeLandingProps) {
             {brandProduct}
             {brandEdition ? ` · ${brandEdition}` : ''}
           </p>
-          <p className="mt-1 text-sm text-gray-400 dark:text-gray-500">{tagline}</p>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{tagline}</p>
 
-          {/* 上传入口：一个区域同时承担「点击」与「拖放」，移动端不再多占一屏面积 */}
+          {/* 上传入口：一个区域同时承担「点击」与「拖放」。
+              原来是 2px 橙色虚线框 + 橙粉渐变按钮，视觉重量全压在壳子上；
+              现在改成一块玻璃容器 + 单色实心按钮，拖放提示靠文案而不是靠虚线。 */}
           <div
             onDrop={onDrop}
             onDragOver={onDragOver}
             onDragEnter={onDragOver}
-            className={`group mt-6 rounded-2xl border-2 border-dashed p-4 transition-all lg:mt-7 lg:max-w-sm lg:p-5 ${
-              isMounted
-                ? 'border-gray-300 hover:-translate-y-0.5 hover:border-orange-300 hover:bg-orange-50/50 hover:shadow-[0_12px_32px_-16px_rgba(249,115,22,0.45)] dark:border-gray-600 dark:hover:border-orange-500/60 dark:hover:bg-orange-500/[0.07]'
-                : 'border-gray-200 dark:border-gray-700'
+            className={`${GLASS} mt-6 rounded-[28px] p-4 transition-colors hover:bg-white/75 lg:mt-7 lg:max-w-sm lg:p-5 dark:hover:bg-white/[0.08] ${
+              isMounted ? '' : 'opacity-70'
             }`}
           >
             <button
               type="button"
               onClick={onPickFile}
               disabled={!isMounted}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 px-6 text-sm font-semibold text-white shadow-lg shadow-orange-500/25 transition-all hover:from-orange-600 hover:to-rose-600 hover:shadow-xl hover:shadow-orange-500/35 active:translate-y-px disabled:cursor-wait disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-zinc-900 px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-14px_rgba(24,24,27,0.9)] transition-colors hover:bg-zinc-700 active:bg-zinc-800 disabled:cursor-wait disabled:opacity-40 dark:bg-white dark:text-zinc-900 dark:shadow-[0_10px_24px_-14px_rgba(255,255,255,0.35)] dark:hover:bg-zinc-200 dark:active:bg-zinc-100"
             >
-              <span className="text-white/90 [&>svg]:h-5 [&>svg]:w-5">
+              <span className="text-white/85 [&>svg]:h-5 [&>svg]:w-5 dark:text-zinc-900/70">
                 <IconUpload />
               </span>
               上传图片 / 导入底稿
             </button>
-            <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+            <p className="mt-3 text-[11px] text-gray-500 dark:text-gray-400">
               或把图片拖到这里 · 支持 JPG / PNG / GIF / CSV
             </p>
           </div>
@@ -311,10 +324,10 @@ export default function HomeLanding(props: HomeLandingProps) {
               const inner = (
                 <>
                   <span
-                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors [&>svg]:h-4 [&>svg]:w-4 ${
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl transition-colors [&>svg]:h-4 [&>svg]:w-4 ${
                       action.active
-                        ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
-                        : 'bg-gray-100 text-gray-500 group-hover:bg-orange-500/12 group-hover:text-orange-600 dark:bg-white/10 dark:text-gray-400 dark:group-hover:text-orange-400'
+                        ? 'bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-400'
+                        : 'bg-gray-900/5 text-gray-500 group-hover:bg-gray-900/10 group-hover:text-gray-700 dark:bg-white/10 dark:text-gray-400 dark:group-hover:bg-white/15 dark:group-hover:text-gray-200'
                     }`}
                   >
                     {action.icon}
@@ -329,8 +342,7 @@ export default function HomeLanding(props: HomeLandingProps) {
                   </span>
                 </>
               );
-              const cls =
-                'group flex min-h-[56px] items-center gap-2.5 rounded-xl border border-gray-200/80 bg-white/70 px-3 py-2 text-left transition-all hover:-translate-y-0.5 hover:border-orange-200 hover:bg-white hover:shadow-[0_10px_24px_-14px_rgba(0,0,0,0.25)] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-orange-400/40 dark:hover:bg-white/[0.08]';
+              const cls = `${GLASS} group flex min-h-[56px] items-center gap-2.5 rounded-2xl px-3 py-2 text-left transition-colors hover:bg-white/75 dark:hover:bg-white/[0.09]`;
               return action.href ? (
                 <a key={action.key} href={action.href} className={cls}>
                   {inner}
@@ -350,14 +362,14 @@ export default function HomeLanding(props: HomeLandingProps) {
 
           {/* 画布比例（点「空白画布」后展开） */}
           {showBlankRatios && (
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-orange-200/80 bg-orange-50/60 p-3 lg:justify-start dark:border-orange-500/25 dark:bg-orange-500/[0.07]">
+            <div className={`${GLASS} mt-3 flex flex-wrap items-center justify-center gap-2 rounded-3xl p-3 lg:justify-start`}>
               <span className="px-1 text-xs font-medium text-gray-600 dark:text-gray-300">选择画布比例</span>
               {presets.map((preset) => (
                 <button
                   key={preset.key}
                   type="button"
                   onClick={() => onCreateBlank(preset.w, preset.h)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-700 shadow-sm transition-colors hover:border-orange-300 hover:text-orange-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-gray-200 dark:hover:border-orange-500/60 dark:hover:text-orange-300"
+                  className={`${BTN_SUBTLE} gap-1.5 px-3`}
                 >
                   <span className="font-medium">{preset.label}</span>
                   <span className="text-[10px] text-gray-400 dark:text-gray-500">
