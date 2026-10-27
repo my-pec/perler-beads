@@ -77,38 +77,6 @@ const IconChat = () => (
   </svg>
 );
 
-const IconPalette = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.9-.8 1.9-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.8-1.7h1.6a4.7 4.7 0 0 0 4.7-4.7c0-3.6-4-6.5-9-6.5Z" />
-    <circle cx="7.8" cy="11.5" r="1.1" fill="currentColor" stroke="none" />
-    <circle cx="10.5" cy="7.5" r="1.1" fill="currentColor" stroke="none" />
-    <circle cx="15" cy="8" r="1.1" fill="currentColor" stroke="none" />
-  </svg>
-);
-
-const IconMerge = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="7.5" cy="7" r="3" />
-    <circle cx="7.5" cy="17" r="3" />
-    <circle cx="16.5" cy="12" r="3" />
-    <path d="m10.4 8.4 3.2 2.2M10.4 15.6l3.2-2.2" />
-  </svg>
-);
-
-const IconDownload = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 4v10m0 0 3.5-3.5M12 14l-3.5-3.5" />
-    <path d="M4.5 17v1.5A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5V17" />
-  </svg>
-);
-
-const IconShield = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 3.2 5 6v5.3c0 4.3 2.9 8.1 7 9.3 4.1-1.2 7-5 7-9.3V6l-7-2.8Z" />
-    <path d="m9.2 12 2 2 3.6-3.8" />
-  </svg>
-);
-
 /* ────────────────────────── 左侧像素画装饰 ────────────────────────── */
 
 /** 左侧装饰像素画：字符 -> Tailwind 背景色（对齐 2.0 首页"像素画"观感，图案自绘） */
@@ -198,42 +166,6 @@ export default function HomeLanding(props: HomeLandingProps) {
       icon: <IconGallery />,
       href: '/gallery',
       active: false,
-    },
-  ];
-
-  /* 能力说明条：纯展示，不带任何交互 */
-  const highlights = [
-    {
-      key: 'palette',
-      icon: <IconPalette />,
-      title: '智能色板',
-      desc: `${mardCount} 色 MARD 全表，兼容 COCO / 漫漫 / 盼盼 / 咪小窝`,
-      tone: 'text-rose-500 dark:text-rose-400',
-      glow: 'from-rose-500/15',
-    },
-    {
-      key: 'merge',
-      icon: <IconMerge />,
-      title: '同色合并',
-      desc: '相似色自动并色，零散杂色一键清理',
-      tone: 'text-amber-500 dark:text-amber-400',
-      glow: 'from-amber-500/15',
-    },
-    {
-      key: 'export',
-      icon: <IconDownload />,
-      title: '图纸导出',
-      desc: '带色号的 PNG 图纸 + 各色用量采购清单',
-      tone: 'text-sky-500 dark:text-sky-400',
-      glow: 'from-sky-500/15',
-    },
-    {
-      key: 'privacy',
-      icon: <IconShield />,
-      title: '本地处理',
-      desc: '取色与生成全在浏览器完成，图片不上传',
-      tone: 'text-violet-500 dark:text-violet-400',
-      glow: 'from-violet-500/15',
     },
   ];
 
@@ -473,31 +405,6 @@ export default function HomeLanding(props: HomeLandingProps) {
         </aside>
       </div>
 
-      {/* 下半区：能力说明条，桌面四列 / 平板两列 / 手机两列。纯展示，无交互。 */}
-      <div className="mt-8 grid grid-cols-2 gap-2 lg:mt-10 lg:grid-cols-4 lg:gap-4">
-        {highlights.map((item) => (
-          <div
-            key={item.key}
-            className="group relative overflow-hidden rounded-2xl border border-gray-200/80 bg-white/70 p-3.5 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:bg-white hover:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.25)] dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] lg:p-4"
-          >
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute -right-6 -top-6 h-16 w-16 rounded-full bg-gradient-to-br ${item.glow} to-transparent opacity-0 blur-xl transition-opacity group-hover:opacity-100`}
-            />
-            <span
-              className={`relative inline-grid h-9 w-9 place-items-center rounded-xl bg-gray-50 [&>svg]:h-[18px] [&>svg]:w-[18px] dark:bg-white/10 ${item.tone}`}
-            >
-              {item.icon}
-            </span>
-            <h3 className="relative mt-2.5 text-sm font-semibold text-gray-800 dark:text-gray-100">
-              {item.title}
-            </h3>
-            <p className="relative mt-1 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
-              {item.desc}
-            </p>
-          </div>
-        ))}
-      </div>
     </section>
   );
 }
