@@ -28,7 +28,13 @@ for (const [scheme, out] of [['light', 'verify/live-home-light.png'], ['dark', '
     const dots = Array.from(document.querySelectorAll('span')).filter(s => s.className.includes && s.className.includes('rounded-[2px]'));
     const grid = dots[0]?.parentElement?.parentElement, card = grid?.parentElement;
     const r = (e) => e ? { w: +e.getBoundingClientRect().width.toFixed(1), h: +e.getBoundingClientRect().height.toFixed(1) } : null;
-    return { dots: dots.length, grid: r(grid), card: r(card), docH: document.documentElement.scrollHeight, winH: innerHeight };
+    const t = document.body.innerText;
+    return {
+      dots: dots.length, grid: r(grid), card: r(card), docH: document.documentElement.scrollHeight, winH: innerHeight,
+      chipLeft: ['色标准色板', '套店家色号'].filter(s => t.includes(s)),
+      cardBg: card ? getComputedStyle(card).backgroundColor : null,
+      cardRadius: card ? getComputedStyle(card).borderRadius : null,
+    };
   })()`);
   console.log(scheme, JSON.stringify(geo));
   await shot(out);
