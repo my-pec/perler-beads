@@ -156,6 +156,7 @@ import BeadStatusPill from '../components/workbench/BeadStatusPill';
 import BeadPaletteStrip from '../components/workbench/BeadPaletteStrip';
 import BeadGuideSheet from '../components/workbench/BeadGuideSheet';
 import BeadDisplaySheet from '../components/workbench/BeadDisplaySheet';
+import BeadFloatingActions from '../components/workbench/BeadFloatingActions';
 import CelebrationAnimation from '../components/CelebrationAnimation';
 import Minimap from '../components/workbench/Minimap';
 import MobileDock, { DOCK_TAB_LABELS } from '../components/workbench/MobileDock';
@@ -345,6 +346,13 @@ export default function Home() {
   // 完成撒花（施工进度 100% 时放一次）
   const [beadCelebration, setBeadCelebration] = useState(true);
   const [beadCelebrating, setBeadCelebrating] = useState(false);
+  // 撒花的中央文案：单色完成 vs 整幅完成不一样
+  const [beadCelebrationSubtitle, setBeadCelebrationSubtitle] = useState('这个颜色拼完了！');
+  // 清屏专注：把顶栏/底栏/色板条/信息行藏掉，只留施工条 + 右下角三个关键按钮
+  const [beadCleanMode, setBeadCleanMode] = useState(false);
+  // 「定位」后的短暂闪烁标记（2 秒后消失），让用户知道画面停在哪一格
+  const [beadLocateFlash, setBeadLocateFlash] = useState<{ i: number; j: number } | null>(null);
+  const beadLocateTimerRef = useRef<number | null>(null);
   // 引导模式（最近 / 大块 / 边缘优先）与上次摆放的位置
   const [beadGuidanceMode, setBeadGuidanceMode] = useState<BeadGuidanceMode>('largest');
   const [beadLastPlaced, setBeadLastPlaced] = useState<{ i: number; j: number } | null>(null);
@@ -3573,8 +3581,136 @@ export default function Home() {
     }
     if (displayMode !== 'beads' || !beadCelebration || beadCelebratedRef.current) return;
     beadCelebratedRef.current = true;
+    setBeadCelebrationSubtitle('全部拼完啦！');
     setBeadCelebrating(true);
   }, [beadPlacedTotal, beadTotalCells, displayMode, beadCelebration]);
+
+  /**
+   * 定位：把「当前该拼的格子」滚到屏幕正中。
+   *
+   * 优先级：当前色第一个未摆格 → 任意未摆格 → 当前色第一个格（都拼完了就看成果）。
+   * 光滚过去还不够 —— 画面里色块长得都差不多（用户另一个吐槽就是对比度不够），
+   * 所以停稳后在目标格上闪 2 秒的双色描边，让用户一眼看到「是这一格」。
+   */
+  const handleBeadLocate = useCallback(() => {
+    const container = scrollContainerRef.current;
+    const canvas = pixelatedCanvasRef.current;
+    const dims = gridDimensions;
+    const data = mappedPixelData;
+    if (!container || !canvas || !dims || !data) return;
+
+    const { N, M } = dims;
+    const curKey = beadCurrent?.key ?? null;
+    let ti = -1;
+    let tj = -1;
+    const scan = (match: (cell: MappedPixel, placed: boolean) => boolean) => {
+      for (let j = 0; j < M && ti < 0; j++) {
+        for (let i = 0; i < N; i++) {
+          const cell = data[j]?.[i];
+          if (!cell || cell.isExternal) continue;
+          if (match(cell, beadPlaced.has(cellKey(i, j)))) {
+            ti = i;
+            tj = j;
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+    if (curKey) scan((c, placed) => c.key === curKey && !placed);
+    if (ti < 0) scan((_c, placed) => !placed);
+    if (ti < 0 && curKey) scan((c) => c.key === curKey);
+
+    const w = canvas.offsetWidth;
+    const h = canvas.offsetHeight;
+    // 目标点在「滚动内容坐标系」里的位置：用实际渲染位置倒推，
+    // 这样画布外面那圈定位余量（px-[50vw] 之类）会自动被算进去
+    const cRect = container.getBoundingClientRect();
+    const canvasLeft = canvas.getBoundingClientRect().left - cRect.left + container.scrollLeft;
+    const canvasTop = canvas.getBoundingClientRect().top - cRect.top + container.scrollTop;
+    const targetX = ti >= 0 ? canvasLeft + ((ti + 0.5) / N) * w : canvasLeft + w / 2;
+    const targetY = tj >= 0 ? canvasTop + ((tj + 0.5) / M) * h : canvasTop + h / 2;
+
+    // 居中的参照是「滚动容器在屏幕上真正可见的那一块」的中心 ——
+    // 手机上滚动容器可能比屏幕高，拿容器自己的中心当目标会偏到屏幕外。
+    const visLeft = Math.max(cRect.left, 0);
+    const visRight = Math.min(cRect.right, typeof window === 'undefined' ? cRect.right : window.innerWidth);
+    const visTop = Math.max(cRect.top, 0);
+    const visBottom = Math.min(cRect.bottom, typeof window === 'undefined' ? cRect.bottom : window.innerHeight);
+    const centerContentX = (visLeft + visRight) / 2 - cRect.left + container.scrollLeft;
+    const centerContentY = (visTop + visBottom) / 2 - cRect.top + container.scrollTop;
+
+    container.scrollTo({
+      left: Math.max(0, container.scrollLeft + (targetX - centerContentX)),
+      top: Math.max(0, container.scrollTop + (targetY - centerContentY)),
+      behavior: 'smooth',
+    });
+
+    if (ti >= 0) {
+      setBeadLocateFlash({ i: ti, j: tj });
+      if (beadLocateTimerRef.current) window.clearTimeout(beadLocateTimerRef.current);
+      beadLocateTimerRef.current = window.setTimeout(() => setBeadLocateFlash(null), 2000);
+    }
+  }, [gridDimensions, mappedPixelData, beadPlaced, beadCurrent]);
+
+  /**
+   * ✓ 这个颜色全拼好了 → 完结撒花。
+   *
+   * 点一下把当前色剩下的格子一并标成「已摆」（用户确认这个颜色做完了），
+   * 并放一次单色撒花；剩余为 0 时就是纯粹的庆祝。随后引导会自动挑下一种颜色。
+   */
+  const handleBeadColorDone = useCallback(() => {
+    const cur = beadCurrent;
+    if (!cur || !mappedPixelData || !gridDimensions) return;
+
+    const { N, M } = gridDimensions;
+    const next = new Set(beadPlaced);
+    let filled = 0;
+    for (let j = 0; j < M; j++) {
+      for (let i = 0; i < N; i++) {
+        const cell = mappedPixelData[j]?.[i];
+        if (cell && !cell.isExternal && cell.key === cur.key) {
+          const k = cellKey(i, j);
+          if (!next.has(k)) {
+            next.add(k);
+            filled++;
+          }
+        }
+      }
+    }
+    setBeadPlaced(next);
+    setBeadCurrentKey(null); // 交给引导自动挑下一种
+
+    if (beadCelebration) {
+      setBeadCelebrationSubtitle('这个颜色拼完了！');
+      setBeadCelebrating(true);
+    }
+    showToast(filled > 0 ? `${beadCurrentLabel} 完成（补记 ${filled} 颗）` : `${beadCurrentLabel} 完成！`);
+  }, [beadCurrent, mappedPixelData, gridDimensions, beadPlaced, beadCelebration, beadCurrentLabel]);
+
+  // 卸载定位闪烁的定时器
+  useEffect(() => {
+    return () => {
+      if (beadLocateTimerRef.current) window.clearTimeout(beadLocateTimerRef.current);
+    };
+  }, []);
+
+  /**
+   * 专注拼豆（清屏）：顶栏 / 底栏 / 色板条 / 信息行全藏掉，只留施工条和右下角三个钮。
+   * 只影响手机（所有隐藏都用 max-lg:hidden），桌面行为不变。
+   */
+  const toggleBeadCleanMode = useCallback(() => {
+    setBeadCleanMode((prev) => {
+      const next = !prev;
+      if (next) {
+        // 清屏时把抽屉与调色盘一并收起，否则它们会残留成悬浮层
+        setMobileDockTab(null);
+        setIsFloatingPaletteOpen(false);
+      }
+      return next;
+    });
+  }, []);
+
 
   // 顶栏四个视图互斥切换：编辑态沿用原有的手动上色模式。
   // 用 useCallback 固化引用——库存预检的确认/跳过回调依赖它，引用不稳定会
@@ -3591,6 +3727,8 @@ export default function Home() {
         setIsFloatingPaletteOpen(window.matchMedia('(min-width: 1024px)').matches);
         // 换模式时抽屉也跟着收起：从别的模式带过来的 tab（比如「调整」）在编辑态根本不存在
         setMobileDockTab(null);
+        // 编辑态不在拼豆里，清屏专注不能残留
+        setBeadCleanMode(false);
         return;
       }
       if (isManualColoringMode) {
@@ -3609,6 +3747,8 @@ export default function Home() {
       setMobileDockTab(null);
       // 进入拼豆模式就开始计时（施工用的秒表）
       if (mode === 'beads') setBeadTimerRunning(true);
+      // 离开拼豆模式就把清屏专注收掉，否则回到别的模式界面是空的
+      else setBeadCleanMode(false);
     },
     [isManualColoringMode, clearEditHistory]
   );
@@ -3741,7 +3881,10 @@ export default function Home() {
       }
     >
     <header
-      className="sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/85 backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/85"
+      className={`sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/85 backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/85 ${
+        // 专注拼豆（清屏）：手机上把顶栏一并藏掉，只剩施工条和右下角三个钮
+        beadCleanMode && displayMode === 'beads' ? 'max-lg:hidden' : ''
+      }`}
       // 装到主屏（standalone）时页面从屏幕顶端开始，不补这段 padding 会被刘海/状态栏压住。
       // 浏览器里这个 env 是 0，不影响现有布局。
       style={{ paddingTop: 'env(safe-area-inset-top)' }}
@@ -4077,6 +4220,15 @@ export default function Home() {
                     className="max-h-[70vh] overflow-auto overscroll-contain lg:rounded-lg lg:bg-gray-100 lg:p-2 max-lg:h-full max-lg:max-h-none dark:lg:bg-gray-700"
                     style={{ minHeight: '150px' }}
                   >
+                    {/* 放大后给画布四周留出可滚动余量（仅手机、拼豆、放大态）。
+                        没有这圈留白时，靠边的格子永远滚不到屏幕中央 ——
+                        scrollLeft 最小是 0，左边缘格子只能贴在视口左边。
+                        默认缩放（整图可见）不加，免得画布被推出视口中心。 */}
+                    <div
+                      className={`mx-auto w-fit ${
+                        displayMode === 'beads' && canvasZoom > 1 ? 'max-lg:px-[50vw] max-lg:py-[40vh]' : ''
+                      }`}
+                    >
                     <div className="relative mx-auto w-fit">
                       <canvas ref={originalCanvasRef} className="hidden"></canvas>
                       <PixelatedPreviewCanvas
@@ -4117,6 +4269,19 @@ export default function Home() {
                           }}
                         />
                       )}
+                      {/* 「定位」后的闪烁标记：白+琥珀双色描边，深浅底色上都看得见 */}
+                      {displayMode === 'beads' && beadLocateFlash && gridDimensions && (
+                        <div
+                          className="pointer-events-none absolute animate-pulse rounded-md shadow-[0_0_0_2px_rgba(255,255,255,0.95),0_0_0_5px_rgba(245,158,11,0.95)]"
+                          style={{
+                            left: `${(beadLocateFlash.i / gridDimensions.N) * 100}%`,
+                            top: `${(beadLocateFlash.j / gridDimensions.M) * 100}%`,
+                            width: `${100 / gridDimensions.N}%`,
+                            height: `${100 / gridDimensions.M}%`,
+                            zIndex: 30,
+                          }}
+                        />
+                      )}
                       {referenceLayers
                         .filter((layer) => layer.visible)
                         .map((layer, index) => (
@@ -4139,6 +4304,7 @@ export default function Home() {
                           onCancel={() => setIsCanvasCropMode(false)}
                         />
                       )}
+                    </div>
                     </div>
                   </div>
 
@@ -4182,7 +4348,7 @@ export default function Home() {
                   )}
                 </div>
 
-                <div className="mt-2 flex items-center justify-between text-[11px] text-gray-400 dark:text-gray-500">
+                <div className={`mt-2 flex items-center justify-between text-[11px] text-gray-400 dark:text-gray-500 ${beadCleanMode && displayMode === 'beads' ? 'max-lg:hidden' : ''}`}>
                   <span className="flex items-center gap-2">
                     <span>
                       {isManualColoringMode
@@ -4596,7 +4762,7 @@ export default function Home() {
           选中态常驻，和参考站的交互一致。 */}
       {/* 拼豆：底栏上方的常驻色板条（手机）。点一下直接换当前要摆的色，
           不必开抽屉；抽屉（z-35）打开时正好把它盖住，收起即见。 */}
-      {hasWork && displayMode === 'beads' && !isManualColoringMode && (
+      {hasWork && displayMode === 'beads' && !isManualColoringMode && !beadCleanMode && (
         <BeadPaletteStrip
           colors={beadStats.map((s) => ({
             key: s.key,
@@ -4614,10 +4780,21 @@ export default function Home() {
       <CelebrationAnimation
         isVisible={beadCelebrating}
         onComplete={() => setBeadCelebrating(false)}
-        subtitle="全部拼完啦！"
+        subtitle={beadCelebrationSubtitle}
       />
 
-      {hasWork && (
+      {/* 拼豆右下角三个关键钮：专注（清屏）/ 定位 / ✓ 完成本色。
+          清屏模式下底栏和色板条都没了，这三颗是仅存的操作入口。 */}
+      {hasWork && displayMode === 'beads' && !isManualColoringMode && (
+        <BeadFloatingActions
+          cleanMode={beadCleanMode}
+          onToggleClean={toggleBeadCleanMode}
+          onLocate={handleBeadLocate}
+          onColorDone={handleBeadColorDone}
+        />
+      )}
+
+      {hasWork && !beadCleanMode && (
         <MobileDock
           mode={isManualColoringMode ? 'edit' : displayMode}
           activeTab={mobileDockTab}
