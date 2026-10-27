@@ -3865,7 +3865,10 @@ export default function Home() {
     <style dangerouslySetInnerHTML={{ __html: '@keyframes toastFadeInOut{0%{opacity:0;transform:translate(-50%,10px)}15%{opacity:1;transform:translate(-50%,0)}85%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-10px)}}' }} />
     
     {/* PWA 安装按钮 */}
-    <InstallPWA hideOnMobile={hasWork} />
+    {/* 2026-10-28：落地面只在桌面挂悬浮安装钮；手机上它会压住「上传图片」卡片，
+        改由 HomeLanding 的「更多信息」里的 inline 版提供安装入口。
+        工作台手机端本来就不显示，桌面端也不显示（右栏更密，浮钮会盖住卡片）。 */}
+    {!hasWork && <InstallPWA hideOnMobile />}
 
     {/* 顶部工具栏：品牌 / 视图切换 / 色板 / 导入下载 / 账号 */}
     {/* 用 min-h-dvh 的纵向 flex 把 header 与主容器串起来：主容器 flex-1 自动吃掉剩余高度，
@@ -3881,7 +3884,13 @@ export default function Home() {
       }
     >
     <header
-      className={`sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/85 backdrop-blur dark:border-gray-700/80 dark:bg-gray-900/85 ${
+      className={`sticky top-0 z-40 w-full border-b backdrop-blur ${
+        // 落地页：顶栏让彩色背景透上来（原来是 85% 白，压在渐变色上像一条白边，
+        // 用户会读成「背景没铺满」）。有作品时恢复原样，免得滚动时文字压到画布。
+        hasWork
+          ? 'border-gray-200/80 bg-white/85 dark:border-gray-700/80 dark:bg-gray-900/85'
+          : 'border-transparent bg-white/35 dark:bg-gray-900/30'
+      } ${
         // 专注拼豆（清屏）：手机上把顶栏一并藏掉，只剩施工条和右下角三个钮
         beadCleanMode && displayMode === 'beads' ? 'max-lg:hidden' : ''
       }`}

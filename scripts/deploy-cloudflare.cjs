@@ -90,6 +90,18 @@ function checkOutDir() {
   for (const [, file] of checks) {
     if (!fs.existsSync(path.join(OUT_DIR, file))) missing.push(file);
   }
+  // SEO 基线产物（PRELAUNCH SEO-02/03/06）：缺任何一条都在**上传前**停住。
+  // 分享图的名字由 make-og-image.cjs 按体积在 jpg/png 间择优，IndexNow 的密钥名是随机
+  // 十六进制，两者都不能写死文件名，只能按模式找。
+  const rootNames = fs.readdirSync(OUT_DIR);
+  for (const [label, present] of [
+    ['robots.txt', rootNames.includes('robots.txt')],
+    ['sitemap.xml', rootNames.includes('sitemap.xml')],
+    ['og-default.{jpg|png}', rootNames.some((n) => /^og-default\.(jpg|png)$/.test(n))],
+    ['<32位hex>.txt（IndexNow 密钥）', rootNames.some((n) => /^[0-9a-f]{32}\.txt$/.test(n))],
+  ]) {
+    if (!present) missing.push(label);
+  }
   const files = [];
   (function walk(dir) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -177,7 +189,17 @@ function serveAndProbe(port) {
           return { path: p, status: 0, len: 0, err: e.message };
         }
       };
-      for (const p of ['/', '/gallery', '/sw.js', '/manifest.json', '/icon-192x192.png']) {
+      // SEO 产物一并探测：robots.txt / sitemap.xml 是爬虫唯一的入口文件，
+      // 静态服务里 404 就等于线上一整天没人知道站点地图在哪。
+      const outNames = fs.readdirSync(OUT_DIR);
+      const ogName = outNames.find((n) => /^og-default\.(jpg|png)$/.test(n));
+      const indexNowKey = outNames.find((n) => /^[0-9a-f]{32}\.txt$/.test(n));
+      for (const p of [
+        '/', '/gallery', '/sw.js', '/manifest.json', '/icon-192x192.png',
+        '/robots.txt', '/sitemap.xml',
+        ...(ogName ? [`/${ogName}`] : []),
+        ...(indexNowKey ? [`/${indexNowKey}`] : []),
+      ]) {
         results.push(await probe(p));
       }
       // 平台消费掉的 _headers 必须是 404，反过来验证本机确实复刻了 Cloudflare 行为
@@ -330,7 +352,10 @@ function printAuthHelp() {
 
   // 3. 自检
   const stat = checkOutDir();
-  const { results: probe, manifest, manifestResults } = await serveAndProbe(5188);
+  // 5188 可能被别的本地服务占用（2026-10-28 实测：另一个工具会反复拉起仓库里的
+  // server.js 并占 5188，导致部署自检 listen EADDRINUSE 直接崩）。留一个 env 覆盖口。
+  const probePort = Number(process.env.DEPLOY_PROBE_PORT || 5188);
+  const { results: probe, manifest, manifestResults } = await serveAndProbe(probePort);
   console.log(`▶ 产物自检：${stat.count} 个文件 / ${(stat.bytes / 1048576).toFixed(2)} MB`);
   if (stat.missing.length) console.log(`   ⚠️  缺少文件：${stat.missing.join(', ')}`);
   for (const r of probe) {

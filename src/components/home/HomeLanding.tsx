@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import InstallPWA from '../InstallPWA';
 
 export type HomeLandingProps = {
   brandName: string;
@@ -238,10 +239,14 @@ export default function HomeLanding(props: HomeLandingProps) {
 
   return (
     <section className="relative isolate mx-auto w-full max-w-[1400px]">
-      {/* 背景光晕：纯装饰，isolate 让它压在自己这层的背景之下，不会盖住文字。
-          玻璃卡片要有东西可「透」才像玻璃，所以这三团比之前放大、加亮一些，
-          但仍然只是淡彩，不抢文字。 */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      {/* 背景光晕：纯装饰。2026-10-28 改成 fixed 铺满整个视口 ——
+          原来是 absolute inset-0，被外层 p-4 容器的内容盒裁住，四周会露出白边，
+          看上去像一张彩色卡片贴在页面上。fixed 之后跟着视口走（手机首页不锁滚动，
+          滚动时背景也不会跑）。isolate 让它压在自己这层背景之下，不会盖住文字。 */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        {/* 打底一层很淡的三色渐变：只有三团光晕的话，视口四角（尤其左下）会留纯白，
+            看上去仍然像「没铺满」。这层保证任意角落都有底色，光晕只负责层次。 */}
+        <div className="absolute inset-0 bg-gradient-to-br from-rose-100/70 via-amber-50/50 to-sky-100/70 dark:from-rose-900/25 dark:via-gray-900/10 dark:to-sky-900/25" />
         <div className="absolute -left-24 top-8 h-96 w-96 rounded-full bg-rose-300/40 blur-3xl dark:bg-rose-500/10" />
         <div className="absolute -right-24 -top-10 h-[26rem] w-[26rem] rounded-full bg-sky-300/35 blur-3xl dark:bg-sky-500/10" />
         <div className="absolute -bottom-16 left-1/3 h-80 w-[28rem] rounded-full bg-amber-200/45 blur-3xl dark:bg-amber-500/10" />
@@ -292,13 +297,13 @@ export default function HomeLanding(props: HomeLandingProps) {
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{tagline}</p>
 
           {/* 上传入口：一个区域同时承担「点击」与「拖放」。
-              原来是 2px 橙色虚线框 + 橙粉渐变按钮，视觉重量全压在壳子上；
-              现在改成一块玻璃容器 + 单色实心按钮，拖放提示靠文案而不是靠虚线。 */}
+              2026-10-28：去掉下面那行「或把图片拖到这里 · 支持 JPG / PNG / GIF / CSV」——
+              手机上拖放本来就用不了，格式说明对用户也没信息量，只让卡片变高、把首屏挤满。 */}
           <div
             onDrop={onDrop}
             onDragOver={onDragOver}
             onDragEnter={onDragOver}
-            className={`${GLASS} mt-6 rounded-[28px] p-4 transition-colors hover:bg-white/75 lg:mt-7 lg:max-w-sm lg:p-5 dark:hover:bg-white/[0.08] ${
+            className={`${GLASS} mt-6 rounded-[28px] p-3 transition-colors hover:bg-white/75 lg:mt-7 lg:max-w-sm lg:p-4 dark:hover:bg-white/[0.08] ${
               isMounted ? '' : 'opacity-70'
             }`}
           >
@@ -313,9 +318,6 @@ export default function HomeLanding(props: HomeLandingProps) {
               </span>
               上传图片 / 导入底稿
             </button>
-            <p className="mt-3 text-[11px] text-gray-500 dark:text-gray-400">
-              或把图片拖到这里 · 支持 JPG / PNG / GIF / CSV
-            </p>
           </div>
 
           {/* 快捷入口：原来是一行文字链接，现在换成带图标的卡片（功能不变） */}
@@ -324,7 +326,7 @@ export default function HomeLanding(props: HomeLandingProps) {
               const inner = (
                 <>
                   <span
-                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl transition-colors [&>svg]:h-4 [&>svg]:w-4 ${
+                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-xl transition-colors [&>svg]:h-3.5 [&>svg]:w-3.5 ${
                       action.active
                         ? 'bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-400'
                         : 'bg-gray-900/5 text-gray-500 group-hover:bg-gray-900/10 group-hover:text-gray-700 dark:bg-white/10 dark:text-gray-400 dark:group-hover:bg-white/15 dark:group-hover:text-gray-200'
@@ -333,7 +335,9 @@ export default function HomeLanding(props: HomeLandingProps) {
                     {action.icon}
                   </span>
                   <span className="min-w-0 flex-1 text-left">
-                    <span className="block truncate text-xs font-semibold text-gray-800 dark:text-gray-100">
+                    {/* 390px 屏三栏时每张卡只有 ~117px，12px 字号会被截成「空白画…」，
+                        手机上降到 11px 并给够行高，四个字刚好排得下 */}
+                    <span className="block whitespace-nowrap text-[11px] font-semibold text-gray-800 sm:text-xs dark:text-gray-100">
                       {action.title}
                     </span>
                     <span className="mt-0.5 hidden truncate text-[11px] text-gray-400 dark:text-gray-500 sm:block">
@@ -342,7 +346,7 @@ export default function HomeLanding(props: HomeLandingProps) {
                   </span>
                 </>
               );
-              const cls = `${GLASS} group flex min-h-[56px] items-center gap-2.5 rounded-2xl px-3 py-2 text-left transition-colors hover:bg-white/75 dark:hover:bg-white/[0.09]`;
+              const cls = `${GLASS} group flex min-h-[56px] items-center gap-2 rounded-2xl px-2.5 py-2 text-left transition-colors hover:bg-white/75 sm:gap-2.5 sm:px-3 dark:hover:bg-white/[0.09]`;
               return action.href ? (
                 <a key={action.key} href={action.href} className={cls}>
                   {inner}
@@ -390,7 +394,11 @@ export default function HomeLanding(props: HomeLandingProps) {
               更多信息
               <span className="text-gray-300 dark:text-gray-600">云端图纸 · 素材隐私 · 反馈与建议</span>
             </summary>
-            <div className="space-y-3 px-3 pb-3">{infoCards}</div>
+            <div className="space-y-3 px-3 pb-3">
+              {infoCards}
+              {/* 手机上原来那颗右下角悬浮的「安装应用」会压住上传卡片，改到这里内联 */}
+              <InstallPWA variant="inline" />
+            </div>
           </details>
         </aside>
       </div>
