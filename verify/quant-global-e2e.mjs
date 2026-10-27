@@ -29,11 +29,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MIME = /\.png$/i.test(PHOTO) ? 'image/png' : 'image/jpeg';
 const photoB64 = fs.readFileSync(PHOTO).toString('base64');
 
-// G8 探针：600x600 平滑渐变，源图有近 3.2 万种颜色。
+// G8 探针：在页面里用 canvas 现画一张 600x600 平滑渐变（源图约 3.2 万种颜色）。
 // 全局调色板必须把它压到几十色以内；一旦全局法退化成逐格映射，
 // 100x100 格会有上千种颜色，这条断言立刻失败。（比"去杂点是空操作"更能说明问题）
-const GRADIENT = process.env.GRADIENT || 'D:/git/my-project/zippland-perler-beads/verify/quant/flat-gradient.png';
-const gradientB64 = fs.readFileSync(GRADIENT).toString('base64');
+// 故意不落成文件：verify/quant/*.png 不在版本库里，克隆后跑不了。
 const G8_MAX_COLORS = 40;
 const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qglobal-'));
 const child = spawn(CHROME, [
@@ -251,12 +250,27 @@ check('G6 去杂点只对原版开放，且开启后输出变化、用色不增'
 // G8：算法层回归保护 —— 换一张平滑渐变图当探针，全局法不能退化成逐格映射
 {
   await ev(`(async () => {
+    const W = 600, H = 600;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const u = x / (W - 1), v = y / (H - 1);
+      const i = (y * W + x) * 4;
+      img.data[i] = 30 + u * 200;
+      img.data[i + 1] = 58 + u * 60 + v * 90;
+      img.data[i + 2] = 138 * u + 20 + v * 40;
+      img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
     const input = document.querySelector('input[type=file]');
-    const blob = await (await fetch('data:image/png;base64,${gradientB64}')).blob();
     const dt = new DataTransfer();
     dt.items.add(new File([blob], 'gradient.png', { type: 'image/png' }));
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
+    return 'ok';
   })()`);
   await waitFor("document.querySelectorAll('#color-card ul li button').length > 0", 60000);
   await sleep(2500);
