@@ -123,6 +123,18 @@ export interface DeserializedGrid {
 
 const MODE_VALUES = new Set<string>(Object.values(PixelationMode));
 
+/**
+ * 界面上还能选的处理模式。实验期的 5 个算法（分箱众数/感知均值/最小误差/簇内均值/中位数）
+ * 已从调整面板撤掉，但枚举仍保留给 verify/ 实验台用。旧草稿或云端作品里若存着这 5 个值，
+ * 恢复后会变成「四个按钮全不选中」，所以在这里归一到全局中位。
+ */
+const SELECTABLE_MODES = new Set<string>([
+  PixelationMode.MedianCut,
+  PixelationMode.GlobalKMeans,
+  PixelationMode.Dominant,
+  PixelationMode.Average,
+]);
+
 /** 云端 payload → 页面能直接用的 MappedPixel[][]（带完整校验） */
 export function deserializeGrid(input: unknown): DeserializedGrid | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
@@ -143,10 +155,13 @@ export function deserializeGrid(input: unknown): DeserializedGrid | null {
   const colors = o.colors as string[];
   const keys = o.keys as string[];
   const cells = o.cells as unknown[];
-  const mode =
+  const storedMode =
     typeof o.mode === 'string' && MODE_VALUES.has(o.mode)
       ? (o.mode as PixelationMode)
       : undefined;
+  const mode = storedMode === undefined
+    ? undefined
+    : SELECTABLE_MODES.has(storedMode) ? storedMode : PixelationMode.MedianCut;
   const despeckle =
     o.despeckle === 'off' || o.despeckle === 'islandLowFreq'
       ? (o.despeckle as DespeckleMode)

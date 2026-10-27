@@ -5,12 +5,13 @@
  *
  * 断言：
  *   G0 上传后默认选中「全局中位」
- *   G1 面板里 4 个主模式 + 5 个实验模式都在
+ *   G1 面板里只剩 4 个主模式（实验期的 5 个算法已从 UI 撤掉）
  *   G2 全局中位真的重算了（指纹与卡通不同），且用色数明显少于「卡通」
  *   G3 全局聚类同上，且与全局中位产出不同
  *   G4 原版「卡通」「真实」仍然不同（没被改动）
  *   G5 全局模式禁用「颜色合并」，原版模式可用
  *   G6 全局模式禁用「清理孤立杂点」，原版模式可用；在原版上开启会改输出并减少用色
+ *   G8 平滑渐变图上全局法不退化（用色必须远小于格数）
  *   G7 全程无未捕获异常
  */
 import { spawn } from 'node:child_process';
@@ -27,6 +28,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const MIME = /\.png$/i.test(PHOTO) ? 'image/png' : 'image/jpeg';
 const photoB64 = fs.readFileSync(PHOTO).toString('base64');
+
+// G8 探针：600x600 平滑渐变，源图有近 3.2 万种颜色。
+// 全局调色板必须把它压到几十色以内；一旦全局法退化成逐格映射，
+// 100x100 格会有上千种颜色，这条断言立刻失败。（比"去杂点是空操作"更能说明问题）
+const GRADIENT = process.env.GRADIENT || 'D:/git/my-project/zippland-perler-beads/verify/quant/flat-gradient.png';
+const gradientB64 = fs.readFileSync(GRADIENT).toString('base64');
+const G8_MAX_COLORS = 40;
 const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qglobal-'));
 const child = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--hide-scrollbars',
@@ -107,7 +115,7 @@ await ev(`(() => { const b = [...document.querySelectorAll('nav button')].find((
 await sleep(1000);
 
 const labels = await ev(`(() => {
-  const want = ['真实','卡通','分箱众数','感知均值','最小误差','簇内均值','中位数','全局中位','全局聚类'];
+  const want = ['全局中位','全局聚类','卡通','真实'];
   const out = [];
   for (const b of document.querySelectorAll('button')) {
     const t = b.textContent.trim().split('\\n')[0];
@@ -115,7 +123,7 @@ const labels = await ev(`(() => {
   }
   return out;
 })()`);
-check('G1 九个模式按钮都在（4 主模式 + 5 实验）', labels.length === 9, labels.join(' / '));
+check('G1 四个主模式按钮都在（全局中位 / 全局聚类 / 卡通 / 真实）', labels.length === 4, labels.join(' / '));
 
 // 留一张手机端面板截图，人工确认 4 按钮 + 去杂点开关的排版
 {
@@ -240,6 +248,26 @@ check('G6 去杂点只对原版开放，且开启后输出变化、用色不增'
   mCartoonSpeckle.colors <= mCartoon.colors,
   `全局 disabled=${sGlobal.speckleDisabled}，卡通 disabled=${sCartoon.speckleDisabled}，` +
   `用色 ${mCartoon?.colors} → ${mCartoonSpeckle?.colors}`);
+// G8：算法层回归保护 —— 换一张平滑渐变图当探针，全局法不能退化成逐格映射
+{
+  await ev(`(async () => {
+    const input = document.querySelector('input[type=file]');
+    const blob = await (await fetch('data:image/png;base64,${gradientB64}')).blob();
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], 'gradient.png', { type: 'image/png' }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor("document.querySelectorAll('#color-card ul li button').length > 0", 60000);
+  await sleep(2500);
+  await ev(`(() => { const b = [...document.querySelectorAll('nav button')].find((x) => x.textContent.trim() === '调整'); if (b) b.click(); })()`);
+  await sleep(900);
+  const g = await measure('全局中位');
+  check(`G8 渐变图上全局中位没退化成逐格映射（用色 ≤ ${G8_MAX_COLORS}）`,
+    g && g.colors > 0 && g.colors <= G8_MAX_COLORS,
+    `用色=${g?.colors}`);
+}
+
 check('G7 无未捕获异常', exceptions.length === 0, exceptions.slice(0, 2).join(' | '));
 
 if (consoleErrors.length) console.log('  console.error:', consoleErrors.slice(0, 3).join(' | '));
