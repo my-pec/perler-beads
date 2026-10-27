@@ -1,13 +1,66 @@
 import type { Metadata, Viewport } from "next";
 import { brand } from "../config/brand";
+import { OG_IMAGES, abs } from "../lib/seo";
 import PwaRegister from "../components/PwaRegister";
 import ResourceGuard from "../components/ResourceGuard";
+import StructuredData from "../components/seo/StructuredData";
 import "./globals.css";
 
+/**
+ * 根 metadata 同时承担两件事：全站默认值（子路由不写就继承）+ 首页自己的元数据
+ * （首页的 layout 就是根 layout）。其余路由在各自的 layout.tsx 里走 src/lib/seo.ts 的 pageSeo。
+ */
 export const metadata: Metadata = {
-  // 品牌名 + 品类词两层，和参考站「七卡瓦拼豆底稿生成器 2.0 | …」同构
-  title: `${brand.name} · ${brand.product} | Perler Beads Generator`,
-  description: "上传图片，调整精细度，一键生成像素画图纸，简单实用的像素画生成工具",
+  // K-02：所有相对地址（og:image 等）都以品牌域名解析，而不是当前请求的 host。
+  metadataBase: new URL(brand.siteUrl),
+
+  // 品牌名 + 品类词两层。B-05：英文尾巴从 <title> 摘掉了 —— 中文站的标题里
+  // 挂一段英文既占字数又抢不到英文词，英文品类词改放 keywords 与 JSON-LD 的 alternateName。
+  // template 读 brand.name，不在这里硬编码「豆格」，否则换品牌要改的地方就不止 brand.ts。
+  title: {
+    default: `${brand.name} · ${brand.product}`,
+    template: `%s | ${brand.name}`,
+  },
+  description: brand.description,
+  keywords: brand.keywords,
+  applicationName: `${brand.name} · ${brand.product}`,
+  creator: brand.name,
+  authors: [{ name: brand.name, url: brand.siteUrl }],
+
+  // 绝对地址且带尾斜杠，与 sitemap 第一条逐字一致（见 src/lib/seo.ts 的 abs 注释）
+  alternates: { canonical: abs("/") },
+
+  openGraph: {
+    type: "website",
+    url: abs("/"),
+    siteName: `${brand.name} · ${brand.product}`,
+    locale: brand.ogLocale,
+    images: OG_IMAGES,
+  },
+  twitter: { card: "summary_large_image" },
+
+  // 百度/神马判断「这是移动版还是 PC 版」看这个；不写时它们只能靠响应式猜
+  other: { "applicable-device": "pc,mobile" },
+
+  // 站长平台验证 token。留空时不输出标签，所以可以先合代码、拿到 token 再填（SEO-07 / D-7）。
+  // baidu 不在 Next 的具名键里，要走 verification.other。
+  verification: {
+    ...Object.fromEntries(
+      (
+        [
+          ["google", brand.siteVerification.google],
+          ["bing", brand.siteVerification.bing],
+          ["yandex", brand.siteVerification.yandex],
+        ] as const
+      )
+        .filter(([, token]) => Boolean(token))
+        .map(([key, token]) => [key, token]),
+    ),
+    ...(brand.siteVerification.baidu
+      ? { other: { "baidu-site-verification": brand.siteVerification.baidu } }
+      : {}),
+  } as Metadata["verification"],
+
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -48,6 +101,9 @@ export default function RootLayout({
       <body
         className="antialiased overflow-x-hidden bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100"
       >
+        {/* 站点级结构化数据：放在 body 起始处，静态导出时会烧进每个 out/*.html
+            的原始字节，不执行 JS 的抓取器也能读到。 */}
+        <StructuredData />
         <ResourceGuard />
         {children}
         <PwaRegister />

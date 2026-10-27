@@ -47,6 +47,50 @@ export const brand = {
   /** 隐私政策 / 用户协议的最后更新日期（改内容时同步更新） */
   policyUpdatedAt: '2026-10-27',
 
+  /* ───────────────── SEO / 分享卡片文案 ─────────────────
+     集中在这里的原因同本文件顶部注释：品牌文案只此一处。
+     各路由自己的 title/description 在 src/lib/seo.ts 的调用点上传，
+     但模板串、OG 站点名这类全站共用的必须读这里的字段，不许写进 layout。 */
+
+  /** 搜索结果摘要 / 分享卡片描述：一句话，控制在 80 字内，不堆关键词 */
+  description:
+    '上传照片一键生成拼豆图纸：自动像素化、匹配品牌色号、逐格标注色号与豆数，支持导出打印，也能照着摆完一整张。',
+
+  /**
+   * keywords meta。Google 明确不使用它，百度权重也极低，
+   * 留着主要是给国内站长工具一个交代，以及承载从 <title> 摘掉的英文品类词。
+   */
+  keywords: ['拼豆图纸生成器', '拼豆底稿', '像素画生成器', 'perler beads pattern', 'hama 拼豆图纸', '豆格'],
+
+  /**
+   * 全站默认分享图。由 `node scripts/make-og-image.cjs` 生成 ——
+   * 当前产物是 .jpg 而不是 .png：PNG 量化后仍 111KB，超过微信抓图的 100KB 安全线，
+   * 脚本自动退到 JPEG 81.5KB。**换格式必须同步改这里**，否则 og:image:type 与真实编码不一致。
+   */
+  ogImage: '/og-default.jpg',
+  ogImageType: 'image/jpeg',
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  ogImageAlt: '豆格 · 拼豆图纸生成器：上传照片，一键生成像素画拼豆底稿',
+
+  /** OG 用下划线（zh_CN），schema.org 用连字符（zh-CN），两者不能共用一个字段 */
+  ogLocale: 'zh_CN',
+  inLanguage: 'zh-CN',
+
+  /** sitemap 的 lastModified / JSON-LD 的 dateModified：内容没实质变化就别改，改了全站一起动 */
+  seoUpdatedAt: '2026-10-28',
+
+  /**
+   * 各站长平台的站点验证 token（PRELAUNCH SEO-07 / 决策 D-7）。
+   * 留空字符串时 Next 不会输出对应标签，所以可以先合代码、拿到 token 再填。
+   */
+  siteVerification: {
+    google: '',
+    bing: '',
+    baidu: '',
+    yandex: '',
+  },
+
   /** 页面底部的外链，留空数组即完全不渲染（当前不展示任何外链） */
   sourceLinks: [] as { label: string; href: string }[],
 

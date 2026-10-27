@@ -1,11 +1,17 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { brand } from '@/config/brand';
+import { pageSeo } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: `隐私政策 | ${brand.name}`,
+/**
+ * 原来这里手写的是 `隐私政策 | ${brand.name}`。根 layout 加了 title.template
+ * （`%s | 豆格`）之后，那个手写的后缀会被再拼一次，渲染成「隐私政策 | 豆格 | 豆格」。
+ * 改走 pageSeo 只给短标题，后缀交给模板统一处理。
+ */
+export const metadata = pageSeo({
+  title: '隐私政策',
   description: `${brand.name}（${brand.product}）的隐私政策：我们收集哪些信息、如何保存、以及你如何查阅与删除。`,
-};
+  path: '/privacy',
+});
 
 /**
  * 隐私政策页。
