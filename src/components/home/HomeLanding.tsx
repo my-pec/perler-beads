@@ -26,15 +26,15 @@ export type HomeLandingProps = {
 
 /** 左侧装饰像素画：字符 -> Tailwind 背景色（对齐 2.0 首页"像素画"观感，图案自绘） */
 const ART_COLORS: Record<string, string> = {
-  R: 'bg-red-500',                          // 伞面
-  D: 'bg-rose-800',                         // 伞布下沿（内侧暗红）
+  R: 'bg-[#e8101c]',                        // 伞面：比 red-500 更实更饱和的红
+  D: 'bg-[#a3081a]',                        // 伞布下沿（内侧暗红）
   W: 'bg-zinc-300 dark:bg-zinc-200',        // 伞面上的白点（比卡片底稍深，浅色模式也看得见）
-  k: 'bg-zinc-800 dark:bg-zinc-600',        // 描边（暗色模式提亮，免得糊在背景里）
-  K: 'bg-zinc-800 dark:bg-zinc-600',        // 伞尖 / 伞柄 / 挂钩
+  k: 'bg-black dark:bg-zinc-500',           // 描边：浅色模式纯黑；暗色模式提亮，免得糊在背景里
+  K: 'bg-black dark:bg-zinc-500',           // 伞尖 / 伞柄 / 挂钩
 };
 
 // 一顶红底白点伞：伞尖 + 半圆伞面 + 暗红下沿 + 伞柄挂钩（17×16）
-// 由 verify/home-art4.cjs 参数化栅格化生成，改参数即可重排。
+// 由 verify/home-umbrella-art.cjs 参数化栅格化生成，改参数即可重排。
 const ART_ROWS: string[] = [
   '........K........', '........K........',
   '.....kkkKkkk.....', '....kRRWWRRRk....',
