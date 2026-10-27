@@ -15,12 +15,14 @@ import { ApiError, getSharedProject } from '../lib/api';
 import {
   PixelationMode,
   calculatePixelGrid,
+  despeckleIslands,
   RgbColor,
   PaletteColor,
   MappedPixel,
   hexToRgb,
   colorDistance,
-  findClosestPaletteColor
+  findClosestPaletteColor,
+  type DespeckleMode
 } from '../utils/pixelation';
 
 // 导入新的类型和组件
@@ -220,7 +222,11 @@ export default function Home() {
   const [similarityThreshold, setSimilarityThreshold] = useState<number>(0);
   const [similarityThresholdInput, setSimilarityThresholdInput] = useState<string>("0");
   // 添加像素化模式状态
-  const [pixelationMode, setPixelationMode] = useState<PixelationMode>(PixelationMode.Dominant); // 默认为卡通模式
+  // 2026-10-27：全局中位升为默认。100 网格实测 16.3 色 / 色差 5.56，
+  // 原版卡通 49.0 色 / 5.59 —— 用色少 2/3 且色差持平（见 QUANT-EXPERIMENT-2026-10-27.md 第七节）
+  const [pixelationMode, setPixelationMode] = useState<PixelationMode>(PixelationMode.MedianCut);
+  // 去杂点：默认关闭（会改变原版模式的输出，属于用户可选动作）
+  const [despeckleMode, setDespeckleMode] = useState<DespeckleMode>('off');
   
   // 新增：色号系统选择状态
   const [selectedColorSystem, setSelectedColorSystem] = useState<ColorSystem>('MARD');
@@ -1765,7 +1771,11 @@ export default function Home() {
   };
 
   // 修改pixelateImage函数接收模式参数
-  const pixelateImage = (imageSrc: string, detailLevel: number, threshold: number, currentPalette: PaletteColor[], mode: PixelationMode) => {
+  const pixelateImage = (imageSrc: string, detailLevel: number, threshold: number, currentPalette: PaletteColor[], mode: PixelationMode, speckle: DespeckleMode = 'off') => {
+    // 全局调色板已经控制色数；再走相似色合并会把子色板整体塌掉。
+    // UI 置灰只是提示，这里才是真正的约束（用户可能先在卡通模式拖到 20 再切过来）。
+    const effectiveThreshold =
+      mode === PixelationMode.MedianCut || mode === PixelationMode.GlobalKMeans ? 0 : threshold;
     console.log(`Attempting to pixelate with detail: ${detailLevel}, threshold: ${threshold}, mode: ${mode}`);
     const originalCanvas = originalCanvasRef.current;
     const pixelatedCanvas = pixelatedCanvasRef.current;
@@ -1871,7 +1881,7 @@ export default function Home() {
 
       // 1. 使用calculatePixelGrid进行初始颜色映射
       console.log("Starting initial color mapping using calculatePixelGrid...");
-      const initialMappedData = calculatePixelGrid(
+      let initialMappedData = calculatePixelGrid(
           originalCtx,
           sampleWidth,
           sampleHeight,
@@ -1881,6 +1891,11 @@ export default function Home() {
           mode,
           t1FallbackColor
       );
+      // 去杂点：只在原版模式生效。全局模式已自带色数控制，
+      // 实测再清孤岛一个色都减不掉（剩下的孤岛是高频色，不是噪点）。
+      if (speckle !== 'off' && mode !== PixelationMode.MedianCut && mode !== PixelationMode.GlobalKMeans) {
+        initialMappedData = despeckleIslands(initialMappedData, speckle);
+      }
       console.log(`Initial data mapping complete using mode ${mode}. Starting global color merging...`);
 
       // --- 新的全局颜色合并逻辑 ---
@@ -1917,7 +1932,7 @@ export default function Home() {
       );
       
       // 5. 处理相似颜色合并
-      const similarityThresholdValue = threshold;
+      const similarityThresholdValue = effectiveThreshold;
       
       // 已被合并（替换）的颜色集合
       const replacedColors = new Set<string>();
@@ -2032,7 +2047,7 @@ export default function Home() {
        const timeoutId = setTimeout(() => {
          if (originalImageSrc && originalCanvasRef.current && pixelatedCanvasRef.current && activeBeadPalette.length > 0) {
            console.log("useEffect triggered: Processing image due to src, granularity, threshold, palette selection, mode or remap trigger.");
-           pixelateImage(originalImageSrc, granularity, similarityThreshold, activeBeadPalette, pixelationMode);
+           pixelateImage(originalImageSrc, granularity, similarityThreshold, activeBeadPalette, pixelationMode, despeckleMode);
          } else {
             console.warn("useEffect check failed inside timeout: Refs or active palette not ready/empty.");
          }
@@ -2057,7 +2072,7 @@ export default function Home() {
         // setTotalBeadCount(0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [originalImageSrc, granularity, similarityThreshold, customPaletteSelections, pixelationMode, remapTrigger, gridAlignment]);
+  }, [originalImageSrc, granularity, similarityThreshold, customPaletteSelections, pixelationMode, despeckleMode, remapTrigger, gridAlignment]);
 
   // 确保文件输入框引用在组件挂载后正确设置
   useEffect(() => {
@@ -2108,7 +2123,10 @@ export default function Home() {
     if (!isMounted || !draftReady) return;
     if (!mappedPixelData) return; // 没作品不写（也不删），旧草稿保留
     scheduleSave(() => {
-      const data = serializeGridData(mappedPixelData);
+      const data = serializeGridData(mappedPixelData, {
+        mode: pixelationMode,
+        despeckle: despeckleMode,
+      });
       if (!data) return null;
       return {
         id: 'draft',
@@ -2135,6 +2153,8 @@ export default function Home() {
     selectedColorSystem,
     isManualColoringMode,
     stickerLayers,
+    pixelationMode,
+    despeckleMode,
   ]);
 
   // 恢复草稿：把网格灌回画布（和云端载入同一套逻辑：跳过重新像素化）
@@ -2158,6 +2178,9 @@ export default function Home() {
     setMappedPixelData(grid.rows);
     setStickerLayers(deserializeStickerLayers(doc.layers));
     setGridDimensions({ N: grid.w, M: grid.h });
+    // 旧草稿没有 mode 字段：回退到改动前的默认（卡通）
+    setPixelationMode(grid.mode ?? PixelationMode.Dominant);
+    setDespeckleMode(grid.despeckle ?? 'off');
     const counts: { [key: string]: { count: number; color: string } } = {};
     let total = 0;
     grid.rows.forEach((row) =>
@@ -2203,7 +2226,10 @@ export default function Home() {
         setAccountOpen(true);
         return;
       }
-      const bundle = serializeGrid(compositeGrid);
+      const bundle = serializeGrid(compositeGrid, {
+        mode: pixelationMode,
+        despeckle: despeckleMode,
+      });
       if (!bundle) {
         alert('还没有生成图纸，先上传一张图片。');
         return;
@@ -2235,6 +2261,9 @@ export default function Home() {
 
       setMappedPixelData(p.rows);
       setGridDimensions({ N: p.w, M: p.h });
+      // 旧作品没有 mode 字段：回退到改动前的默认（卡通）
+      setPixelationMode(p.mode ?? PixelationMode.Dominant);
+      setDespeckleMode(p.despeckle ?? 'off');
 
       // 颜色统计（和 CSV 导入同一套逻辑）
       const counts: { [key: string]: { count: number; color: string } } = {};
@@ -2315,6 +2344,8 @@ export default function Home() {
             w: grid.w,
             h: grid.h,
             shareCode: res.project.shareCode ?? code.toUpperCase(),
+            mode: grid.mode,
+            despeckle: grid.despeckle,
           });
           showToast('已导入分享图纸');
         })
@@ -3467,7 +3498,10 @@ export default function Home() {
     return sortColorsByHue(selectedColors);
   }, [customPaletteSelections, selectedColorSystem]);
 
-  const shareBundle = useMemo(() => serializeGrid(compositeGrid), [compositeGrid]);
+  const shareBundle = useMemo(
+    () => serializeGrid(compositeGrid, { mode: pixelationMode, despeckle: despeckleMode }),
+    [compositeGrid, pixelationMode, despeckleMode]
+  );
 
   // 拼豆施工：按颜色统计进度，当前该摆的颜色由「引导模式」决定（最近 / 大块 / 边缘优先）
   const beadStats = useMemo(
@@ -4378,6 +4412,22 @@ export default function Home() {
                   onThresholdInputChange={handleSimilarityThresholdInputChange}
                   onApply={handleConfirmParameters}
                   pixelationMode={pixelationMode}
+                  mergeDisabled={
+                    pixelationMode === PixelationMode.MedianCut ||
+                    pixelationMode === PixelationMode.GlobalKMeans
+                  }
+                  despeckleEnabled={despeckleMode !== 'off'}
+                  onDespeckleToggle={(enabled) => {
+                    setDespeckleMode(enabled ? 'islandLowFreq' : 'off');
+                    // 去杂点会改整张图，旧的手动编辑差分不再适用
+                    clearEditHistory();
+                    setIsManualColoringMode(false);
+                    setSelectedColor(null);
+                  }}
+                  despeckleDisabled={
+                    pixelationMode === PixelationMode.MedianCut ||
+                    pixelationMode === PixelationMode.GlobalKMeans
+                  }
                   onModeChange={(mode) => {
                     setPixelationMode(mode);
                     setRemapTrigger((prev) => prev + 1);

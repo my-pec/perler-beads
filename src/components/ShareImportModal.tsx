@@ -78,6 +78,8 @@ export default function ShareImportModal({ isOpen, onClose, onImported }: Props)
         w: grid.w,
         h: grid.h,
         shareCode: res.project.shareCode ?? normalized,
+        mode: grid.mode,
+        despeckle: grid.despeckle,
       });
       onClose();
     } catch (e) {

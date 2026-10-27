@@ -1,4 +1,4 @@
-import { transparentColorData } from './pixelEditingUtils';
+import { transparentColorData, TRANSPARENT_KEY } from './pixelEditingUtils';
 
 // 定义像素化模式
 //
@@ -16,6 +16,10 @@ export enum PixelationMode {
   MinError = 'minError', // 实验：最小感知误差选色（直接优化块内平均色差）
   Cluster = 'cluster',   // 实验：Oklab k-means 最大簇均值
   Median = 'median',     // 实验：通道中位数
+  // 2026-10-27 新增：全局调色板。先把整张图压到 24 色再逐格映射，
+  // 人物/卡通实测用色只有逐格法的 1/3，色差几乎不变（见 QUANT-EXPERIMENT-2026-10-27.md）。
+  GlobalKMeans = 'globalKMeans', // 实验：全图 k-means++ 子色板
+  MedianCut = 'medianCut',       // 实验：全图 median-cut 子色板
 }
 
 // 定义色号系统类型
@@ -85,6 +89,13 @@ function rgbToOklab(rgb: RgbColor): OklabColor {
   };
 }
 
+/**
+ * Oklab 缓存容量上限。
+ * 缓存只该装「色板色 + 格代表色」这类高复用色（几千条）；
+ * 照片源像素几乎两两不同，走 getOklabColor 只会把 Map 撑爆且命中率≈0。
+ */
+const OKLAB_CACHE_MAX = 20000;
+
 const oklabCache = new Map<string, OklabColor>();
 
 function getOklabColor(rgb: RgbColor): OklabColor {
@@ -95,8 +106,21 @@ function getOklabColor(rgb: RgbColor): OklabColor {
   }
 
   const oklab = rgbToOklab(rgb);
+  // 超限整体清空：宁可重算，也不让内存无限涨（浏览器标签页里尤其重要）
+  if (oklabCache.size >= OKLAB_CACHE_MAX) {
+    oklabCache.clear();
+  }
   oklabCache.set(cacheKey, oklab);
   return oklab;
+}
+
+/**
+ * 不缓存的 Oklab 转换：用于「逐源像素」的路径。
+ * 一张 2000px 照片有 400 万个几乎各不相同的 RGB，
+ * 进缓存不但命中率≈0，还会常驻 ~400MB 且跨图片不释放。
+ */
+function rgbToOklabUncached(rgb: RgbColor): OklabColor {
+  return rgbToOklab(rgb);
 }
 
 // 使用 Oklab 空间计算颜色距离，并保持与现有 0-100 阈值输入兼容。
@@ -189,7 +213,7 @@ function oklabToRgb(o: OklabColor): RgbColor {
 function oklabMeanColor(pixels: RgbColor[]): RgbColor {
     let l = 0, a = 0, b = 0;
     for (const p of pixels) {
-        const o = getOklabColor(p);
+        const o = rgbToOklabUncached(p);
         l += o.l; a += o.a; b += o.b;
     }
     const n = pixels.length;
@@ -232,15 +256,17 @@ function medianColor(pixels: RgbColor[]): RgbColor {
 /** 实验：Oklab k-means(3) 最大簇均值（代表块里的主色块） */
 function clusterMeanColor(pixels: RgbColor[]): RgbColor {
     if (pixels.length <= 3) return { ...pixels[0] };
+    // 逐像素只转换一次（原先每轮迭代都重算，缓存又会把源像素囤起来）
+    const labs = pixels.map(rgbToOklabUncached);
     let centers: OklabColor[] = [
-        getOklabColor(pixels[0]),
-        getOklabColor(pixels[Math.floor(pixels.length / 2)]),
-        getOklabColor(pixels[pixels.length - 1]),
+        labs[0],
+        labs[Math.floor(labs.length / 2)],
+        labs[labs.length - 1],
     ];
     const assign = new Array<number>(pixels.length).fill(0);
     for (let iter = 0; iter < 6; iter++) {
         for (let i = 0; i < pixels.length; i++) {
-            const o = getOklabColor(pixels[i]);
+            const o = labs[i];
             let bi = 0, bd = Infinity;
             for (let k = 0; k < centers.length; k++) {
                 const c = centers[k];
@@ -252,7 +278,7 @@ function clusterMeanColor(pixels: RgbColor[]): RgbColor {
         const sum = centers.map(() => ({ l: 0, a: 0, b: 0, n: 0 }));
         for (let i = 0; i < pixels.length; i++) {
             const s = sum[assign[i]];
-            const o = getOklabColor(pixels[i]);
+            const o = labs[i];
             s.l += o.l; s.a += o.a; s.b += o.b; s.n++;
         }
         centers = centers.map((c, k) => (sum[k].n
@@ -264,6 +290,285 @@ function clusterMeanColor(pixels: RgbColor[]): RgbColor {
     let best = 0;
     for (let k = 1; k < cnt.length; k++) if (cnt[k] > cnt[best]) best = k;
     return oklabToRgb(centers[best]);
+}
+
+/**
+ * 实验：全局调色板（2026-10-27 新增）。
+ *
+ * 与上面所有策略的区别：上面都是「每格独立决定颜色」，这里是**先看整张图**，
+ * 把全图压成 K 个代表色、映射回豆色板得到子色板，再让每格去子色板里找最近色。
+ * 人物 / 卡通实测：用色压到逐格法的 1/3，平均色差几乎不变（见 QUANT-EXPERIMENT-2026-10-27.md）。
+ */
+
+interface CellSample {
+    /** 格内不透明像素数（做权重） */
+    count: number;
+    /** 格内 sRGB 均值 */
+    rgb: RgbColor;
+    /** 格内 Oklab 均值 */
+    lab: OklabColor;
+}
+
+/** 加权 Oklab 重心（权重 = 格内像素数） */
+function weightedLabCenter(items: CellSample[]): OklabColor {
+    let l = 0, a = 0, b = 0, w = 0;
+    for (const s of items) {
+        l += s.lab.l * s.count;
+        a += s.lab.a * s.count;
+        b += s.lab.b * s.count;
+        w += s.count;
+    }
+    if (w <= 0) return { l: 0, a: 0, b: 0 };
+    return { l: l / w, a: a / w, b: b / w };
+}
+
+/** 加权 SSE：box 内各格均色到重心的 Oklab 平方距离之和 */
+function weightedLabSse(items: CellSample[], center: OklabColor): number {
+    let sse = 0;
+    for (const s of items) {
+        const dl = s.lab.l - center.l;
+        const da = s.lab.a - center.a;
+        const db = s.lab.b - center.b;
+        sse += (dl * dl + da * da + db * db) * s.count;
+    }
+    return sse;
+}
+
+function labChannel(item: CellSample, ch: 0 | 1 | 2): number {
+    return ch === 0 ? item.lab.l : ch === 1 ? item.lab.a : item.lab.b;
+}
+
+/**
+ * 切分通道 = **加权方差最大**的 Oklab 通道。
+ * 用方差而不是「极差」比较，天然处理了 L/a/b 尺度不同的问题
+ * （极差直接比大小会让 L 永远压过 a/b，切分退化成只沿亮度切）。
+ */
+function widestLabChannel(items: CellSample[]): 0 | 1 | 2 {
+    let channel: 0 | 1 | 2 = 0;
+    let best = -1;
+    for (const ch of [0, 1, 2] as const) {
+        let w = 0, mean = 0;
+        for (const s of items) { w += s.count; mean += labChannel(s, ch) * s.count; }
+        if (w <= 0) continue;
+        mean /= w;
+        let vsum = 0;
+        for (const s of items) {
+            const d = labChannel(s, ch) - mean;
+            vsum += d * d * s.count;
+        }
+        const variance = vsum / w;
+        if (variance > best) { best = variance; channel = ch; }
+    }
+    return channel;
+}
+
+/**
+ * Heckbert 1982 的 median-cut 盒子划分，带**误差停止准则**：
+ * 每次切分后，若「SSE 下降量 / 全图总 SSE」低于 EPS，就不值得再开一个盒子。
+ * 这样 K 由图像内容决定（3 色插画自然停在 3 附近），而不是写死 24。
+ */
+function heckbertBoxes(samples: CellSample[], kMax: number, eps: number, kMin: number): CellSample[][] {
+    if (samples.length === 0) return [];
+    const boxes: CellSample[][] = [samples.slice()];
+    const totalWeight = samples.reduce((sum, s) => sum + s.count, 0);
+    if (totalWeight <= 0) return boxes;
+
+    let totalSse = weightedLabSse(samples, weightedLabCenter(samples));
+    const limit = Math.min(kMax, Math.max(2, samples.length));
+
+    while (boxes.length < limit) {
+        // 优先切误差贡献最大的盒子
+        let bi = -1;
+        let bestSse = 0;
+        for (let i = 0; i < boxes.length; i++) {
+            if (boxes[i].length < 2) continue;
+            const sse = weightedLabSse(boxes[i], weightedLabCenter(boxes[i]));
+            if (sse > bestSse) { bestSse = sse; bi = i; }
+        }
+        if (bi < 0) break;
+
+        const box = boxes[bi];
+        const channel = widestLabChannel(box);
+        box.sort((x, y) => labChannel(x, channel) - labChannel(y, channel));
+        const total = box.reduce((sum, s) => sum + s.count, 0);
+        if (total <= 0) break;
+        let running = 0;
+        let cut = 1;
+        for (let i = 0; i < box.length; i++) {
+            running += box[i].count;
+            if (running >= total / 2) {
+                cut = Math.max(1, Math.min(box.length - 1, i + 1));
+                break;
+            }
+        }
+        const left = box.slice(0, cut);
+        const right = box.slice(cut);
+        const parentSse = weightedLabSse(box, weightedLabCenter(box));
+        const newSse =
+            weightedLabSse(left, weightedLabCenter(left)) +
+            weightedLabSse(right, weightedLabCenter(right));
+        const gain = parentSse - newSse;
+
+        // 收益占比太小 → 停（内容已经分得够细了）
+        if (boxes.length >= kMin && (totalSse <= 0 || gain / totalSse < eps)) break;
+
+        boxes.splice(bi, 1, left, right);
+        totalSse = Math.max(0, totalSse - gain);
+    }
+    return boxes;
+}
+
+/** 把全图格均色压成子色板：kmeans 走 Oklab k-means++，medianCut 走 Heckbert 中位切分 */
+function buildGlobalPalette(
+    samples: CellSample[],
+    palette: PaletteColor[],
+    kind: 'kmeans' | 'medianCut',
+    k: number
+): PaletteColor[] {
+    if (samples.length === 0) return palette.slice(0, 1);
+    const hexSet = new Set<string>();
+
+    if (kind === 'kmeans') {
+        // K 由内容决定（Heckbert 的 SSE 停止准则），再用 32 封顶：
+        // 实测 K>32 后色差几乎不再下降，只是多花色数。
+        const boxes = heckbertBoxes(samples, Math.min(k, 64), 0.02, 8);
+        const K = Math.max(2, Math.min(Math.min(boxes.length, 32), samples.length));
+        const dist2 = (x: OklabColor, y: OklabColor) =>
+            (x.l - y.l) ** 2 + (x.a - y.a) ** 2 + (x.b - y.b) ** 2;
+        const centers: OklabColor[] = [];
+        // 首个中心 = 加权平均；之后用确定性的 k-means++（每次挑离已有中心最远的格均色）
+        let lSum = 0, aSum = 0, bSum = 0, wSum = 0;
+        for (const s of samples) {
+            lSum += s.lab.l * s.count;
+            aSum += s.lab.a * s.count;
+            bSum += s.lab.b * s.count;
+            wSum += s.count;
+        }
+        centers.push({ l: lSum / wSum, a: aSum / wSum, b: bSum / wSum });
+        while (centers.length < K) {
+            let best: CellSample = samples[0];
+            let bestScore = -1;
+            for (const s of samples) {
+                let nearest = Infinity;
+                for (const c of centers) nearest = Math.min(nearest, dist2(s.lab, c));
+                const score = nearest * s.count;
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = s;
+                }
+            }
+            centers.push({ l: best.lab.l, a: best.lab.a, b: best.lab.b });
+        }
+        for (let iter = 0; iter < 12; iter++) {
+            const acc = centers.map(() => ({ l: 0, a: 0, b: 0, w: 0 }));
+            for (const s of samples) {
+                let bestIdx = 0;
+                let bestDist = Infinity;
+                for (let i = 0; i < centers.length; i++) {
+                    const d = dist2(s.lab, centers[i]);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestIdx = i;
+                    }
+                }
+                acc[bestIdx].l += s.lab.l * s.count;
+                acc[bestIdx].a += s.lab.a * s.count;
+                acc[bestIdx].b += s.lab.b * s.count;
+                acc[bestIdx].w += s.count;
+            }
+            for (let i = 0; i < centers.length; i++) {
+                if (acc[i].w > 0) {
+                    centers[i] = { l: acc[i].l / acc[i].w, a: acc[i].a / acc[i].w, b: acc[i].b / acc[i].w };
+                }
+            }
+        }
+        for (const c of centers) {
+            hexSet.add(findClosestPaletteColor(oklabToRgb(c), palette).hex);
+        }
+    } else {
+        // median-cut（Heckbert 1982）：盒子划分与停止准则见 heckbertBoxes。
+        // K 不再写死：3 色插画会停在 3 附近，复杂照片才会切到 40+。
+        const boxes = heckbertBoxes(samples, k, 0.02, 8);
+        for (const box of boxes) {
+            const center = weightedLabCenter(box);
+            hexSet.add(findClosestPaletteColor(oklabToRgb(center), palette).hex);
+        }
+    }
+
+    const picked = palette.filter((p) => hexSet.has(p.hex));
+    return picked.length ? picked : palette.slice(0, 1);
+}
+
+/**
+ * 全局调色板的网格计算：两遍扫描（先统计格均色，再把全图子色板套回去）。
+ */
+function calculateGlobalPaletteGrid(
+    fullImageData: ImageData,
+    imgWidth: number,
+    imgHeight: number,
+    N: number,
+    M: number,
+    palette: PaletteColor[],
+    mode: PixelationMode
+): MappedPixel[][] {
+    const cellWidthOriginal = imgWidth / N;
+    const cellHeightOriginal = imgHeight / M;
+    const samples: CellSample[][] = [];
+    const result: MappedPixel[][] = Array(M).fill(null).map(() =>
+        Array(N).fill({ ...transparentColorData })
+    );
+
+    for (let j = 0; j < M; j++) {
+        const rowSamples: CellSample[] = [];
+        for (let i = 0; i < N; i++) {
+            const startX = Math.floor(i * cellWidthOriginal);
+            const startY = Math.floor(j * cellHeightOriginal);
+            const w = Math.max(1, Math.min(imgWidth, Math.ceil((i + 1) * cellWidthOriginal)) - startX);
+            const h = Math.max(1, Math.min(imgHeight, Math.ceil((j + 1) * cellHeightOriginal)) - startY);
+            const pixels = collectCellPixels(fullImageData, startX, startY, w, h);
+            if (pixels.length === 0) {
+                rowSamples.push({ count: 0, rgb: { r: 0, g: 0, b: 0 }, lab: { l: 0, a: 0, b: 0 } });
+                continue;
+            }
+            let r = 0, g = 0, b = 0;
+            let l = 0, a = 0, bb = 0;
+            for (const p of pixels) {
+                r += p.r;
+                g += p.g;
+                b += p.b;
+                const o = rgbToOklabUncached(p);
+                l += o.l;
+                a += o.a;
+                bb += o.b;
+            }
+            const n = pixels.length;
+            rowSamples.push({
+                count: n,
+                rgb: { r: r / n, g: g / n, b: b / n },
+                lab: { l: l / n, a: a / n, b: bb / n },
+            });
+        }
+        samples.push(rowSamples);
+    }
+
+    const filled = samples.flat().filter((s) => s.count > 0);
+    const subPalette = buildGlobalPalette(
+        filled,
+        palette,
+        mode === PixelationMode.GlobalKMeans ? 'kmeans' : 'medianCut',
+        // 只作为 K 的上限：实际 K 由 Heckbert 的 SSE 停止准则按内容决定
+        64
+    );
+
+    for (let j = 0; j < M; j++) {
+        for (let i = 0; i < N; i++) {
+            const sample = samples[j][i];
+            if (sample.count === 0) continue;
+            const bead = findClosestPaletteColor(oklabToRgb(sample.lab), subPalette);
+            result[j][i] = { key: bead.key, color: bead.hex };
+        }
+    }
+    return result;
 }
 
 /**
@@ -284,7 +589,7 @@ export function pickLowestErrorPaletteColor(
 
     let l = 0, a = 0, b = 0;
     for (const p of pixels) {
-        const o = getOklabColor(p);
+        const o = rgbToOklabUncached(p);
         l += o.l; a += o.a; b += o.b;
     }
     const n = pixels.length;
@@ -299,7 +604,7 @@ export function pickLowestErrorPaletteColor(
         .slice(0, Math.max(1, Math.min(topK, palette.length)))
         .map(x => x.p);
 
-    const labs = pixels.map(p => getOklabColor(p));
+    const labs = pixels.map(p => rgbToOklabUncached(p));
     let best = candidates[0];
     let bestErr = Infinity;
     for (const c of candidates) {
@@ -447,6 +752,11 @@ export function calculatePixelGrid(
         return mappedData;
     }
 
+    // 实验·全局调色板：需要先看全图，走独立的两遍扫描路径（原版两模式不经过这里）
+    if (mode === PixelationMode.GlobalKMeans || mode === PixelationMode.MedianCut) {
+        return calculateGlobalPaletteGrid(fullImageData, imgWidth, imgHeight, N, M, palette, mode);
+    }
+
     for (let j = 0; j < M; j++) {
         for (let i = 0; i < N; i++) {
             const startXOriginal = Math.floor(i * cellWidthOriginal);
@@ -499,3 +809,116 @@ export function calculatePixelGrid(
     console.log(`Pixel grid calculation complete for mode: ${mode}`);
     return mappedData;
 } 
+
+// --- 去杂点（2026-10-27） ---
+
+export type DespeckleMode = 'off' | 'islandLowFreq';
+
+/** 空洞：外部背景或手动擦除格。去杂点时既不处理，也不当邻居。 */
+function isHoleCell(cell: MappedPixel | null | undefined): boolean {
+    return !cell || cell.isExternal === true || cell.key === TRANSPARENT_KEY;
+}
+
+/**
+ * 去杂点：把「全局出现次数很少」且「四邻全是异色」的碎点换成邻域众数。
+ *
+ * 为什么不直接用 freq<=3：那是绝对计数。10×10 里出现 3 次是主体色（会被误杀），
+ * 300×300 里 3 次又微不足道。这里加一道「碎片度」判据：只有该颜色的
+ * **最大 4-连通块也只有 1 格**（纯散点、构不成任何形状）才算噪点，
+ * 于是一根 1×5 的细线会被保留。频次上限也随格数缩放。
+ *
+ * 默认不开启：它会改变原版模式的输出，属于用户可选的清理动作。
+ */
+export function despeckleIslands(
+    grid: MappedPixel[][],
+    mode: DespeckleMode,
+    maxGlobalFreq?: number
+): MappedPixel[][] {
+    if (mode === 'off') return grid;
+    const M = grid.length;
+    if (!M) return grid;
+    const N = grid[0]?.length ?? 0;
+    if (!N) return grid;
+
+    const freq = new Map<string, number>();
+    const colorByKey = new Map<string, string>();
+    for (const row of grid) {
+        for (const cell of row) {
+            if (isHoleCell(cell)) continue;
+            freq.set(cell!.key, (freq.get(cell!.key) ?? 0) + 1);
+            if (!colorByKey.has(cell!.key)) colorByKey.set(cell!.key, cell!.color);
+        }
+    }
+    // 比例阈值：10×10 → 2，100×100 → 3，300×300 → 27
+    const maxFreq = maxGlobalFreq ?? Math.max(2, Math.round(N * M * 0.0003));
+
+    // 每种颜色的最大 4-连通块大小（只沿同色格走，别把邻居色也标记成已访问）
+    const visited: Uint8Array[] = Array.from({ length: M }, () => new Uint8Array(N));
+    const largest = new Map<string, number>();
+    for (let j = 0; j < M; j++) {
+        for (let i = 0; i < N; i++) {
+            if (visited[j][i]) continue;
+            const start = grid[j][i];
+            if (isHoleCell(start)) { visited[j][i] = 1; continue; }
+            const key = start!.key;
+            let size = 0;
+            const stack: Array<[number, number]> = [[j, i]];
+            visited[j][i] = 1;
+            while (stack.length) {
+                const [r, c] = stack.pop()!;
+                const cell = grid[r]?.[c];
+                if (isHoleCell(cell) || cell!.key !== key) continue;
+                size++;
+                const neigh: Array<[number, number]> = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+                for (const [nr, nc] of neigh) {
+                    if (nr < 0 || nr >= M || nc < 0 || nc >= N || visited[nr][nc]) continue;
+                    const nb = grid[nr][nc];
+                    if (isHoleCell(nb) || nb!.key !== key) continue;
+                    visited[nr][nc] = 1;
+                    stack.push([nr, nc]);
+                }
+            }
+            largest.set(key, Math.max(largest.get(key) ?? 0, size));
+        }
+    }
+
+    const out = grid.map((row) => row.map((cell) => (cell ? { ...cell } : cell)));
+    for (let j = 0; j < M; j++) {
+        for (let i = 0; i < N; i++) {
+            const cell = out[j][i];
+            if (isHoleCell(cell)) continue;
+            const key = cell!.key;
+            if ((freq.get(key) ?? 0) > maxFreq) continue;
+            if ((largest.get(key) ?? 0) >= 2) continue; // 能连成形状，保留
+
+            const neighbors: string[] = [];
+            const pushNeighbor = (r: number, c: number) => {
+                if (r < 0 || r >= M || c < 0 || c >= N) return;
+                const nb = out[r][c];
+                if (!isHoleCell(nb)) neighbors.push(nb!.key);
+            };
+            pushNeighbor(j - 1, i);
+            pushNeighbor(j + 1, i);
+            pushNeighbor(j, i - 1);
+            pushNeighbor(j, i + 1);
+            if (!neighbors.length) continue;
+            if (!neighbors.every((k) => k !== key)) continue; // 不是孤岛
+
+            const tally = new Map<string, number>();
+            for (const k of neighbors) tally.set(k, (tally.get(k) ?? 0) + 1);
+            let bestKey = '';
+            let bestCount = 0;
+            for (const [k, v] of tally) {
+                if (v > bestCount) { bestCount = v; bestKey = k; }
+            }
+            if (!bestKey || bestKey === key) continue;
+            out[j][i] = {
+                ...cell!,
+                key: bestKey,
+                color: colorByKey.get(bestKey) ?? cell!.color,
+                isExternal: false,
+            };
+        }
+    }
+    return out;
+}

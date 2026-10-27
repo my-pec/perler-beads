@@ -31,7 +31,12 @@ import path from 'node:path';
 
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const OUTDIR = 'D:/git/my-project/zippland-perler-beads/verify/quant';
-const PHOTOS = (process.env.PHOTOS || 'C:/Users/tmy/AppData/Local/Temp/workbuddy-update-x64/photo_1025.jpg,C:/Users/tmy/AppData/Local/Temp/workbuddy-update-x64/photo_1074.jpg,C:/Users/tmy/AppData/Local/Temp/workbuddy-update-x64/photo_1080.jpg').split(',');
+const PHOTOS = (process.env.PHOTOS || [
+  'D:/git/my-project/zippland-perler-beads/verify/quant/src/cartoon-flat.png',
+  'D:/git/my-project/zippland-perler-beads/verify/quant/src/anime-portrait.png',
+  'D:/git/my-project/zippland-perler-beads/verify/quant/src/real-portrait.png',
+  'D:/git/my-project/zippland-perler-beads/verify/quant/src/chibi.png',
+].join(',')).split(',');
 const GRID = Number(process.env.GRID || 44);
 const PORT = Number(process.env.CDP_PORT || 9387);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -89,6 +94,19 @@ const mapping = JSON.parse(fs.readFileSync('D:/git/my-project/zippland-perler-be
 const paletteHexes = Object.keys(mapping);
 const PAGE_FN = fs.readFileSync('D:/git/my-project/zippland-perler-beads/verify/quant-impl.js', 'utf8');
 
+// 度量自检：CIEDE2000 必须对得上 Sharma 2005 的公开测试对，否则 de00 结果不可信
+{
+  const { de00 } = new Function(PAGE_FN + '\nreturn { de00 };')();
+  const cases = [
+    [[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425],
+    [[50, 0, 0], [50, -1, 2], 2.3669],
+    [[50, 2.5, 0], [73, 25, -18], 27.1492],
+  ];
+  const bad = cases.filter(([a, b, exp]) => Math.abs(de00(a, b) - exp) > 0.0002);
+  console.log(bad.length ? '✖ CIEDE2000 自检失败' : '✔ CIEDE2000 自检通过（Sharma 测试对）');
+  if (bad.length) process.exit(1);
+}
+
 const ALGS = [
   ['original-dominant', '原版·卡通', 'exactMode'],
   ['original-average', '原版·真实', 'srgbMean'],
@@ -97,6 +115,11 @@ const ALGS = [
   ['min-error', '最小误差', 'argminDE'],
   ['cluster', '簇内均值', 'clusterMean'],
   ['median', '中位数', 'median'],
+  ['edge-aware', '边缘感知', 'edgeAwareMean'],
+  ['line-guard', '线条保护', 'lineGuard'],
+  ['de00', 'ΔE2000 最近色', 'argminDE00'],
+  ['global-kmeans', '全局·k-means++', 'globalKMeans'],
+  ['median-cut', '全局·median-cut', 'medianCut'],
 ];
 
 const allMetrics = {};
@@ -104,14 +127,15 @@ for (const photo of PHOTOS) {
   if (!fs.existsSync(photo)) { console.log('跳过', photo); continue; }
   const name = path.basename(photo).replace(/\.\w+$/, '');
   const b64 = fs.readFileSync(photo).toString('base64');
+  const MIME = /.png$/i.test(photo) ? 'image/png' : 'image/jpeg';
 
   const out = await ev(`(async () => {
     const PAL = ${JSON.stringify(paletteHexes)};
     ${PAGE_FN}
     const img = new Image();
-    img.src = 'data:image/jpeg;base64,${b64}';
+    img.src = 'data:${MIME};base64,${b64}';
     await img.decode();
-    const MAXS = 900;
+    const MAXS = 2000; // 与生产 src/app/page.tsx 的 MAX_SAMPLE_SIZE 一致（1024 源图不会被放大）
     const sc = Math.min(1, MAXS / Math.max(img.width, img.height));
     const W = Math.round(img.width * sc), H = Math.round(img.height * sc);
     const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -129,7 +153,7 @@ for (const photo of PHOTOS) {
   allMetrics[out.name] = { N: out.N, M: out.M, res: out.res };
 
   console.log(`\n══ ${out.name}  网格 ${out.N}×${out.M} ══`);
-  console.log('  算法'.padEnd(20) + '用色'.padStart(6) + '孤立格%'.padStart(9) + '边界%'.padStart(8) + '平均色差'.padStart(9) + '细节'.padStart(8) + '耗时'.padStart(8));
+  console.log('  算法'.padEnd(20) + '用色'.padStart(6) + '孤立格%'.padStart(9) + '边界%'.padStart(8) + '平均色差'.padStart(9) + '细节'.padStart(8) + 'SSIM'.padStart(8) + '尾部%'.padStart(8) + '耗时'.padStart(8));
   for (const [key, label] of ALGS) {
     const r = out.res[key];
     console.log(
@@ -139,6 +163,8 @@ for (const photo of PHOTOS) {
       (r.edgeRatio.toFixed(1) + '%').padStart(8) +
       r.avgDE.toFixed(2).padStart(9) +
       r.detail.toFixed(3).padStart(8) +
+      r.ssim.toFixed(3).padStart(8) +
+      (r.tailPct.toFixed(1) + '%').padStart(8) +
       (Math.round(r.ms) + 'ms').padStart(8)
     );
   }
@@ -187,7 +213,7 @@ for (const photo of PHOTOS) {
     }
     return big.toDataURL('image/png').split(',')[1];
   })()`);
-  fs.writeFileSync(path.join(OUTDIR, `ab-${out.name}.png`), Buffer.from(png, 'base64'));
+  fs.writeFileSync(path.join(OUTDIR, `ab-${out.name}-g${GRID}.png`), Buffer.from(png, 'base64'));
 
   // 单算法大图
   for (const [key, label] of ALGS) {
@@ -205,15 +231,15 @@ for (const photo of PHOTOS) {
       bctx.drawImage(c, 0, 0, big.width, big.height);
       return big.toDataURL('image/png').split(',')[1];
     })()`);
-    fs.writeFileSync(path.join(OUTDIR, `ab-${out.name}--${key}.png`), Buffer.from(single, 'base64'));
+    fs.writeFileSync(path.join(OUTDIR, `ab-${out.name}-g${GRID}--${key}.png`), Buffer.from(single, 'base64'));
   }
 }
 
 // ── 汇总表 ──
 const names = Object.keys(allMetrics);
 if (names.length) {
-  console.log('\n\n═══════════ 汇总：各算法在 ' + names.length + ' 张照片上的平均 ═══════════');
-  console.log('算法'.padEnd(20) + '用色'.padStart(8) + '孤立格%'.padStart(10) + '边界%'.padStart(9) + '平均色差'.padStart(10) + '细节'.padStart(8));
+  console.log('\n\n═══════════ 汇总：各算法在 ' + names.length + ' 张图上的平均 ═══════════');
+  console.log('算法'.padEnd(20) + '用色'.padStart(8) + '孤立格%'.padStart(10) + '边界%'.padStart(9) + '平均色差'.padStart(10) + '细节'.padStart(8) + 'SSIM'.padStart(8) + '尾部%'.padStart(8));
   for (const [key, label] of ALGS) {
     const avg = (f) => names.reduce((s, n) => s + f(allMetrics[n].res[key]), 0) / names.length;
     console.log(
@@ -222,14 +248,16 @@ if (names.length) {
       (avg((r) => r.isolatedPct).toFixed(1) + '%').padStart(10) +
       (avg((r) => r.edgeRatio).toFixed(1) + '%').padStart(9) +
       avg((r) => r.avgDE).toFixed(2).padStart(10) +
-      avg((r) => r.detail).toFixed(3).padStart(8)
+      avg((r) => r.detail).toFixed(3).padStart(8) +
+      avg((r) => r.ssim).toFixed(3).padStart(8) +
+      (avg((r) => r.tailPct).toFixed(1) + '%').padStart(8)
     );
   }
   console.log('\n提示：孤立格% 越低越不"发花"；平均色差越低越贴原图；用色数少=省豆但层次少。');
   console.log('      三个指标天然互斥，没有单一最优 —— 靠并排图看观感再定。');
 }
 
-fs.writeFileSync(path.join(OUTDIR, 'ab-metrics.json'), JSON.stringify(allMetrics, null, 2));
+fs.writeFileSync(path.join(OUTDIR, 'ab-metrics-g' + GRID + '.json'), JSON.stringify(allMetrics, null, 2));
 child.kill();
 console.log('\n✓ 输出目录：' + OUTDIR);
 process.exit(0);

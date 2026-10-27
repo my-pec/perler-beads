@@ -11,7 +11,7 @@
  *   { v:1, w, h, colors:["#rrggbb"], keys:["A3"], cells:[index | -1] }
  *   - cells 长度 = w×h，按行优先；-1 表示空白（外部/透明）
  */
-import type { MappedPixel } from '../utils/pixelation';
+import { PixelationMode, type MappedPixel, type DespeckleMode } from '../utils/pixelation';
 import { buildPreview, type PreviewPayload } from './preview';
 
 export const GRID_VERSION = 1;
@@ -25,6 +25,18 @@ export interface GridPayload {
   colors: string[];
   keys: string[];
   cells: number[];
+  /**
+   * 生成这张网格时用的处理模式。
+   * 旧版本 payload 没有这个字段，恢复时回退到 Dominant（当时的默认）。
+   */
+  mode?: PixelationMode;
+  /** 是否开过「清理孤立杂点」；旧 payload 视为 off */
+  despeckle?: DespeckleMode;
+}
+
+export interface SerializeOptions {
+  mode?: PixelationMode;
+  despeckle?: DespeckleMode;
 }
 
 export interface SaveBundle {
@@ -38,7 +50,10 @@ const HEX = /^#[0-9a-f]{6}$/i;
  * 整张网格 → 云端 payload（不含缩略图）。
  * 本地草稿存储复用同一格式（见 src/utils/draftStore.ts），只是不要缩略图。
  */
-export function serializeGridData(rows: MappedPixel[][] | null | undefined): GridPayload | null {
+export function serializeGridData(
+  rows: MappedPixel[][] | null | undefined,
+  options?: SerializeOptions
+): GridPayload | null {
   if (!rows || rows.length === 0) return null;
   const h = rows.length;
   const w = rows[0]?.length ?? 0;
@@ -71,12 +86,24 @@ export function serializeGridData(rows: MappedPixel[][] | null | undefined): Gri
 
   if (filled === 0) return null;
 
-  return { v: GRID_VERSION, w, h, colors, keys, cells };
+  return {
+    v: GRID_VERSION,
+    w,
+    h,
+    colors,
+    keys,
+    cells,
+    ...(options?.mode ? { mode: options.mode } : {}),
+    ...(options?.despeckle ? { despeckle: options.despeckle } : {}),
+  };
 }
 
 /** 整张网格 → 云端 payload + 缩略图 */
-export function serializeGrid(rows: MappedPixel[][] | null | undefined): SaveBundle | null {
-  const data = serializeGridData(rows);
+export function serializeGrid(
+  rows: MappedPixel[][] | null | undefined,
+  options?: SerializeOptions
+): SaveBundle | null {
+  const data = serializeGridData(rows, options);
   if (!data || !rows) return null;
 
   const preview = buildPreview(rows, 32);
@@ -89,7 +116,12 @@ export interface DeserializedGrid {
   rows: MappedPixel[][];
   w: number;
   h: number;
+  /** 保存时的处理模式；旧数据没有则为 undefined */
+  mode?: PixelationMode;
+  despeckle?: DespeckleMode;
 }
+
+const MODE_VALUES = new Set<string>(Object.values(PixelationMode));
 
 /** 云端 payload → 页面能直接用的 MappedPixel[][]（带完整校验） */
 export function deserializeGrid(input: unknown): DeserializedGrid | null {
@@ -111,6 +143,14 @@ export function deserializeGrid(input: unknown): DeserializedGrid | null {
   const colors = o.colors as string[];
   const keys = o.keys as string[];
   const cells = o.cells as unknown[];
+  const mode =
+    typeof o.mode === 'string' && MODE_VALUES.has(o.mode)
+      ? (o.mode as PixelationMode)
+      : undefined;
+  const despeckle =
+    o.despeckle === 'off' || o.despeckle === 'islandLowFreq'
+      ? (o.despeckle as DespeckleMode)
+      : undefined;
 
   const rows: MappedPixel[][] = [];
   for (let y = 0; y < h; y++) {
@@ -130,7 +170,7 @@ export function deserializeGrid(input: unknown): DeserializedGrid | null {
     }
     rows.push(row);
   }
-  return { rows, w, h };
+  return { rows, w, h, mode, despeckle };
 }
 
 /** 统计非空格子数与用色数，给保存弹窗显示 */

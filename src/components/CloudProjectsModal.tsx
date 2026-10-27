@@ -18,7 +18,7 @@ import {
   type Project,
 } from '../lib/api';
 import type { AccountState } from '../hooks/useAccount';
-import type { MappedPixel } from '../utils/pixelation';
+import type { MappedPixel, PixelationMode, DespeckleMode } from '../utils/pixelation';
 import { gridStats, deserializeGrid, type SaveBundle } from '../lib/project';
 import { useModalStack } from '../hooks/useModalStack';
 
@@ -29,6 +29,9 @@ export interface LoadedProject {
   w: number;
   h: number;
   shareCode?: string | null;
+  /** 保存时的处理模式；旧作品没有则为 undefined */
+  mode?: PixelationMode;
+  despeckle?: DespeckleMode;
 }
 
 interface Props {
@@ -168,6 +171,8 @@ export default function CloudProjectsModal({
         w: grid.w,
         h: grid.h,
         shareCode: res.project.shareCode ?? null,
+        mode: grid.mode,
+        despeckle: grid.despeckle,
       });
       onClose();
     } catch (e) {

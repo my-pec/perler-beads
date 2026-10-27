@@ -21,6 +21,12 @@ interface AdjustCardProps {
   /** 打开「编辑图片」弹窗（裁剪 / 格子对齐） */
   onOpenImageEdit?: () => void;
   canEditImage?: boolean;
+  /** 全局模式禁用颜色合并（子色板已控制色数，再合并会塌掉全局优势） */
+  mergeDisabled?: boolean;
+  /** 去杂点开关（默认关；只对原版模式开放） */
+  despeckleEnabled?: boolean;
+  onDespeckleToggle?: (enabled: boolean) => void;
+  despeckleDisabled?: boolean;
   hint?: string;
 }
 
@@ -43,6 +49,10 @@ export default function AdjustCard({
   canRemoveBackground,
   onOpenImageEdit,
   canEditImage,
+  mergeDisabled,
+  despeckleEnabled,
+  onDespeckleToggle,
+  despeckleDisabled,
   hint,
 }: AdjustCardProps) {
   return (
@@ -87,15 +97,40 @@ export default function AdjustCard({
             <input
               type="number"
               id="similarityThresholdInput"
-              value={similarityThresholdInput}
+              value={mergeDisabled ? '0' : similarityThresholdInput}
               onChange={onThresholdInputChange}
               min="0"
               max="100"
-              className={numberInputClass}
+              disabled={mergeDisabled}
+              className={`${numberInputClass} disabled:cursor-not-allowed disabled:opacity-50`}
             />
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
-            自动合并相近颜色，0 为不合并
+            {mergeDisabled ? '全局模式自带色数控制，合并已停用' : '自动合并相近颜色，0 为不合并'}
+          </p>
+        </div>
+
+        <div>
+          <label
+            className={`flex items-center gap-2 text-xs font-medium ${
+              despeckleDisabled
+                ? 'cursor-not-allowed text-gray-400 dark:text-gray-600'
+                : 'cursor-pointer text-gray-700 dark:text-gray-300'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={Boolean(despeckleEnabled) && !despeckleDisabled}
+              onChange={(e) => onDespeckleToggle?.(e.target.checked)}
+              disabled={despeckleDisabled}
+              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed"
+            />
+            清理孤立杂点
+          </label>
+          <p className="mt-1 pl-6 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500">
+            {despeckleDisabled
+              ? '全局模式不需要：子色板里几乎没有低频噪点'
+              : '只清「出现很少且四邻全异色」的单格，细线会保留。默认关闭'}
           </p>
         </div>
 
@@ -109,11 +144,13 @@ export default function AdjustCard({
 
         <div>
           <p className="mb-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">处理模式</p>
-          {/* 原版两个模式：位置按用户要求调换（真实在前，卡通在后） */}
+          {/* 默认全局中位；原版两模式保留在右侧，行为一字未改 */}
           <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-900/60">
             {([
-              [PixelationMode.Average, '真实', '原版·平均色'],
+              [PixelationMode.MedianCut, '全局中位', '省豆·块面整'],
+              [PixelationMode.GlobalKMeans, '全局聚类', '省豆·过渡顺'],
               [PixelationMode.Dominant, '卡通', '原版·主色'],
+              [PixelationMode.Average, '真实', '原版·平均色'],
             ] as Array<[PixelationMode, string, string]>).map(([mode, label, sub]) => (
               <button
                 key={mode}
