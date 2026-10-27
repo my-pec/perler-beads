@@ -49,9 +49,11 @@
 | **S-06** | 一次 `/api/*` = Pages Function 一跳 + Worker 一跳，**可能双计** 10 万/天请求额度 | 上线后看 Dashboard 实际计数确认；所有文案禁止写「不限次数」 | 记录实测倍率到本条 |
 | **S-07** | 付费相关空转：`orders` / `subscriptions` / `/api/billing` / `/api/webhook` 永远空，且没有购买入口 | 先摘掉这 3 条路由（表保留），等真做付费再挂 | 路由返回 404；`grep 升级` 无结果（配合 X-02/X-03） |
 | **S-08** | `ALLOWED_ORIGINS` 没有 `https://pindou.showai.online`，只有 pages.dev + 两个本地地址 | 补齐自有域名；或改成「只信任代理来源」 | 直连 worker 用自有域名 Origin 请求 → 返回带 CORS 头 |
-| **S-11** | 没有 `robots.txt`，`/pwa-debug` 是公开可索引的诊断页（暴露 manifest/SW 实现细节） | 加 `public/robots.txt`（Disallow `/pwa-debug`、`/admin`、`/api/`），必要时给这两页加 `noindex` | `curl /robots.txt` 200；`/pwa-debug` 头部有 noindex |
+| **S-11** | 没有 `robots.txt`，`/pwa-debug` 是公开可索引的诊断页（暴露 manifest/SW 实现细节） | 由 **SEO-03** 承接（robots + noindex 一起做）。⚠️ 2026-10-28 实测：线上 `/robots.txt` 已返回 200，但 1248 字节**全是注释、零条生效指令**，且 `pages.dev` 与自定义域名返回同一份 —— 仓库从无 robots 来源文件，故为 Cloudflare content-signals **平台注入**。落地前必须先按 **SEO-00** 实测「追加还是整份替换」，否则代码白写 | 见 SEO-00 / SEO-03 的验收 |
 
 > ⚠️ 与 SW 联动：`scripts/build-sw.cjs` 是**遍历 `out/` 全量**生成 precache 的，所以增删普通静态文件会自动跟随；只有**平台会消费掉的配置文件**（`_headers`、`_redirects`）必须留在 `IGNORE` 里，否则线上 404 → 整个 SW 装不上（T-19 踩过）。新增这类文件时记得同步。
+>
+> **SEO 同样适用这条**（2026-10-28 补）：`robots.txt`、`sitemap.xml`、`og-default.png`、IndexNow 的 `<32位hex>.txt` 四个新产物**只有爬虫和 IM 抓取会消费，浏览器与 PWA 永远用不到**，一律加进 `IGNORE`。否则那张约 100KB 的分享图会随每次部署全员重下（`cacheName` 掺了 `Date.now()`，见 `build-sw.cjs:69-76`），而当前 `out/` 总共才 2.1 MB。注意 `isIgnored` 是 `Set.has(rel)` **精确匹配**：IndexNow 的 key 是随机文件名，要加正则而不是写死；二期若把图挪进子目录，不改这里会**静默回到预缓存**。
 
 ### 2.2 文案与提示（X-*）
 
@@ -91,7 +93,24 @@
 | **K-03** | T-13 | `scripts/generate-icons.js` 会**覆盖并毁掉现有图标**（生成另一套含「拼豆」二字的图） | 脚本删除，或改成读 `brand.ts` 生成 |
 | **K-04** | T-15 | `/pwa-debug` 生产可见（`ResourceGuard` 出错时会链过去，所以不能直接删） | 加 `noindex` + robots 屏蔽（同 S-11） |
 | **K-05b** | T-23 | logout 不吊销 token（旧 token 30 天内仍有效）；无邮箱验证（可用别人邮箱注册） | 加 `users.token_version` 比对；或明确接受并写进隐私政策 |
-| **K-09** | T-29 | `workbench/Minimap.tsx` 仍在用 `.dark` 类判断（恒 false），小地图暗色不跟随 | 改 `matchMedia`；深色下小地图变深 |
+| **K-09** | T-29 | ~~`workbench/Minimap.tsx` 仍在用 `.dark` 类判断（恒 false），小地图暗色不跟随~~ | ✅ **已被更上位的决策吸收**（2026-10-27，commit f35735d）：整站固定浅色，`Minimap.tsx` 与 `PixelatedPreviewCanvas.tsx` 统一改读 `utils/colorScheme.ts` 的 `prefersDarkMode()`，恒 false。本条原目标「深色下小地图变深」已作废 —— 现在没有深色模式。判据：`grep -rn "prefers-color-scheme" src/` 只剩注释 |
+
+### 2.5 SEO 技术基线（SEO-*，2026-10-28 立项）
+
+> 背景：实测 `out/` 下 8 个 HTML **只有 3 种标题**（5 个共用首页那句），全仓 `openGraph` / `metadataBase` / `twitter` / `canonical` / `ld+json` **零命中**，`/sitemap.xml` 404。链接丢进微信/QQ/小红书只有一行灰字 —— 对靠传图纸链接活着的产品，这是最直接的损失。方案与逐条论证见 `~/.qoder/plans/slim-peak-marten.md`（已批准）。
+>
+> **预期管理**：一期不做英文版，Google/Bing 只吃中文查询，**不指望任何英文词排名**；一期不备案、不换国内接入，百度/神马收录以周计，属已知代价而非 bug。
+
+| ID | 内容 | 为什么 / 不做会怎样 | 验收 |
+|---|---|---|---|
+| **SEO-00** | **闸门：实测 Cloudflare 的 robots 注入是「追加」还是「整份替换」**（用 `--branch=seo-probe` 部署预览分支，不碰生产） | 现在那份样板是平台注入的，若不先测就写 robots 代码，可能整条白干；同时回答「元数据路由在 `output:"export"` 下出不出文件」 | 预览分支 `curl /robots.txt` 的结论写进 S-11；`ls -l out/robots.txt out/sitemap.xml` |
+| **SEO-01** | 分页 metadata：`src/lib/seo.ts` 作唯一构造器 + 4 个路由级服务端 layout（业务页全是 `'use client'`，不能导 metadata） | 不做的后果是 8 个页面顶同一句标题、搜索结果里互相认不出来 | 8 个 HTML 每路由 title/description 独立；`/gallery/detail` 的 canonical 指向 `/gallery` 不自指（noindex 页不该自指 canonical） |
+| **SEO-02** | 全站分享图 `public/og-default.png`（1200×630、**≤100KB**）：模型出底图 + SVG 出中文 + sharp 合成 | 微信/QQ 抓链接图读 `og:image`；模型渲染中文必错，所以文字层必须自己画。超 100KB 微信易丢图（按平台惯例收严，未本地验证） | `sharp.metadata()` = 1200×630 且 bytes ≤ 100_000 |
+| **SEO-03** | `robots.txt` + `sitemap.xml`（按 SEO-00 结论选元数据路由或 `public/`）；**不 Disallow `/404`**（屏蔽即不抓取，Google 就读不到那页 noindex）、**不写 `host:`**（只 Yandex 认，噪音） | 没有 sitemap，收录只能等爬虫自己发现 | `curl /robots.txt` 生效指令 ≥5 行（改前 0）；`/sitemap.xml` 200 且 `<loc>` 恰 3 条；`git ls-files` 里 robots 只有一个来源 |
+| **SEO-04** | 站点级 JSON-LD（`WebSite` + `WebApplication`）。**一期不输出 `Organization`/`logo`** —— `icon-512x512.png` 是上游作者的爱心图（B-09 未做），登记成组织 logo 等于公开认领别人的图 | 不写的代价只是少一个富媒体字段；写错的代价是把别人的作品登记成本站标识 | HTML 里 `JSON.parse` 成功、`@type` 含 `WebApplication`、**断言不存在 `Organization`/`aggregateRating`/`SearchAction`** |
+| **SEO-05** | `verify/seo-check.mjs`：前置闸门 Z1~Z8 + 功能断言。量的是**爬虫拿到的原始字节**，不用 Chrome | 部署自检跑的是 127.0.0.1，**测不出域名写错**这类只在公网才暴露的问题 | 本地 + 线上各跑一次，两次 `N/N` 全绿 |
+| **SEO-06** | IndexNow（`public/<key>.txt` + `scripts/indexnow-ping.cjs`，`npm run seo:ping`） | Bing/Yandex 免费秒收录，成本是一个 key 文件加一次 POST；key 文件也要进 SW 的 `IGNORE` | `curl /<key>.txt` 200；POST `api.indexnow.org` 返回 200/202 |
+| **SEO-07** | 各站长平台 `verification` 标签（Google / Bing / 百度 / Yandex），token 从 `brand.ts` 读，**留空则 Next 不输出标签** → 可先合代码后填 | 没有验证，sitemap 只能等爬虫自己发现，国内收录慢到像没生效 | 填 token 后各平台显示「已验证」；⏸ 依赖决策 D-7 |
 
 ---
 
@@ -116,6 +135,7 @@
 | **D-4** 找回密码（K-05a） | A 后台手动重置（零成本）／ B 邮箱验证码（要发信服务，要钱） | 决定上线后第一批投诉量 |
 | **D-5** 5 套色卡来源声明（B-08） | A 在色板选择处加一行脚注／ B 只在隐私/关于页说明 | 商用合规的最低成本做法是 A |
 | **D-6** 付费路由（S-07） | A 现在摘掉，等真做再挂／ B 留着 | 摘掉少一个被扫面，但以后要恢复 |
+| **D-7** 国内搜索投入（SEO-07） | A 只填 Google/Bing 验证（免费、几分钟）／ B 连百度站长 + 主动推送一起做（要注册、可能要备案才好用）／ C 都不做，只靠 IndexNow 与外链自然收录 | 选 C 就要接受百度收录以周计；主动推送是目前唯一能给百度提速的手段，但要 `site` + `token`，代码拿不到，必须人来注册 |
 
 ---
 
@@ -127,11 +147,14 @@
 1. npm run export                         构建（P0 的 K-01/B-03 都在产物里验）
 2. grep 校验：奶茶 / 七卡瓦 / website_qrcode / busuanzi / 400KB 上限
 3. node scripts/serve-static.cjs 5180 out  本地起站，跑核心 verify 套件
+   APP_BASE=http://127.0.0.1:5180 node verify/seo-check.mjs   ← SEO-05，元数据/robots/sitemap/分享图
 4. cd worker && npm run smoke             67 项
 5. cd worker && npm run edge              34 项对抗
 6. npx wrangler d1 export perler --remote --output backup-YYYYMMDD.sql   基线备份
 7. npm run deploy:cf -- pindou-tuyang --skip-build
 8. 线上复跑：bead-actions-e2e / alignment-acceptance / feedback-images-e2e / auth-e2e
+   APP_BASE=https://pindou.showai.online node verify/seo-check.mjs   ← 部署自检测不出域名写错，必须公网跑
+   curl -s https://pindou.showai.online/robots.txt | grep -c '^[^#]'  ← 生效指令数，>0 才说明没被平台整份替换
 9. 清测试数据：DELETE FROM feedback; feedback_images; auth_attempts; users WHERE email LIKE '%@example.com'
 10. 24 小时盯 §5.2 的五个指标
 ```
