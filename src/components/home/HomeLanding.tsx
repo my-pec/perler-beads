@@ -306,9 +306,9 @@ export default function HomeLanding(props: HomeLandingProps) {
               type="button"
               onClick={onPickFile}
               disabled={!isMounted}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-zinc-900 px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-14px_rgba(24,24,27,0.9)] transition-colors hover:bg-zinc-700 active:bg-zinc-800 disabled:cursor-wait disabled:opacity-40 dark:bg-white dark:text-zinc-900 dark:shadow-[0_10px_24px_-14px_rgba(255,255,255,0.35)] dark:hover:bg-zinc-200 dark:active:bg-zinc-100"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-gray-900/10 bg-white/85 px-6 text-[15px] font-semibold text-gray-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_14px_30px_-18px_rgba(15,23,42,0.55)] backdrop-blur-xl transition-[background-color,border-color,box-shadow] hover:border-gray-900/20 hover:bg-white active:bg-gray-100/80 disabled:cursor-wait disabled:opacity-40"
             >
-              <span className="text-white/85 [&>svg]:h-5 [&>svg]:w-5 dark:text-zinc-900/70">
+              <span className="text-gray-500 [&>svg]:h-5 [&>svg]:w-5">
                 <IconUpload />
               </span>
               上传图片 / 导入底稿

@@ -3,6 +3,7 @@
 import React, { useRef, useEffect, TouchEvent, MouseEvent, useState } from 'react';
 import { MappedPixel } from '../utils/pixelation';
 import { computeZoomedCanvasSize, type ZoomedCanvasSize } from '../utils/canvasOps';
+import { prefersDarkMode, subscribeDarkMode } from '../utils/colorScheme';
 import {
   backdropFill,
   drawMaterial,
@@ -104,11 +105,10 @@ const drawPixelatedCanvas = (
   }
 
   // Respect current dark mode preference
-  // 暗色来自 prefers-color-scheme，不是 <html> 上的 .dark 类（globals.css 没有 @custom-variant dark，
-  // layout.tsx 的 <html className=""> 永远是空的）。原来查 classList.contains('dark') 恒为 false，
-  // 深色下整张图纸的底色与网格线都画错了。
-  const isDarkMode =
-    typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  // 走 utils/colorScheme 而不是自己读 matchMedia：全站已固定浅色，CSS 锁浅色改不了
+  // prefers-color-scheme 本身，系统深色下 matchMedia 依然返回 true —— 那样会画成
+  // 「白页面 + 灰图纸」的错位。恢复跟随系统只需改 colorScheme.ts 里的 FOLLOW_OS。
+  const isDarkMode = prefersDarkMode();
 
   // Define colors based on mode
   const externalBackgroundColor = isDarkMode ? '#374151' : '#F3F4F6'; // gray-700 : gray-100
@@ -309,20 +309,17 @@ const PixelatedPreviewCanvas: React.FC<PixelatedPreviewCanvasProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // 跟随系统深浅色：判断源从 <html>.classList 换成 matchMedia 之后，监听方式也得跟着换。
-  // 原来的 MutationObserver 监听 <html> 的 class 变化，但项目从不给 <html> 加 .dark 类，
-  // 那个观察器永远等不到变化 —— 系统切深浅色时画布不会重绘。
+  // 深浅色状态：固定浅色期间恒为 false，保留 state + 订阅的结构是因为绘制 effect 依赖它触发，
+  // 也方便日后把 FOLLOW_OS 打开时不必再改这里。
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => setDarkModeState((prev) => (prev === mq.matches ? prev : mq.matches));
+    const apply = () => setDarkModeState((prev) => (prev === prefersDarkMode() ? prev : prefersDarkMode()));
 
     // 初次取值
     apply();
 
-    mq.addEventListener('change', apply);
-    return () => mq.removeEventListener('change', apply);
+    return subscribeDarkMode(apply);
   }, []);
 
   // 空白画布/尺寸调整时，<canvas> 刚挂载还是默认的 300×150。

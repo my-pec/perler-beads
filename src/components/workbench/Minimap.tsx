@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { MappedPixel } from '../../utils/pixelation';
+import { prefersDarkMode, subscribeDarkMode } from '../../utils/colorScheme';
 
 interface MinimapProps {
   rows: MappedPixel[][] | null;
@@ -45,11 +46,9 @@ export default function Minimap({ rows, dims, scrollRef, className = '', mobileS
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // 暗色只跟随系统（globals.css 的 prefers-color-scheme），项目从不给 <html> 加 .dark 类，
-    // 所以 classList.contains('dark') 恒为 false —— 深色下地图底色与视口框一直是浅色。
-    const isDark =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches;
+    // 深浅色走 utils/colorScheme（全站已固定浅色），别在这里直接读 matchMedia：
+    // CSS 锁浅色改不了 prefers-color-scheme，系统深色下会画成「白页面 + 深色地图」。
+    const isDark = prefersDarkMode();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
     ctx.fillStyle = isDark ? '#111827' : '#F3F4F6';
@@ -143,14 +142,8 @@ export default function Minimap({ rows, dims, scrollRef, className = '', mobileS
     };
   }, [scrollRef, scheduleDraw]);
 
-  // 系统切换深浅色时重绘。判断源换成 matchMedia 之后，监听方式必须跟着换。
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => scheduleDraw();
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, [scheduleDraw]);
+  // 系统切换深浅色时重绘。固定浅色期间订阅是空实现，保留结构是为了日后打开 FOLLOW_OS 不用再改。
+  useEffect(() => subscribeDarkMode(() => scheduleDraw()), [scheduleDraw]);
 
   if (!rows || !dims) return null;
 

@@ -26,11 +26,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // 与页面实际底色一致：浅色纯白、深色 #0a0a0a（globals.css 的 body 背景）
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
-  ],
+  // 全站固定浅色，所以不再按 prefers-color-scheme 分档：深色系统下浏览器状态栏也保持白底。
+  // colorScheme: 'light' 输出 <meta name="color-scheme">，管的是滚动条与表单控件这些浏览器自带样式。
+  themeColor: "#ffffff",
+  colorScheme: "light",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
