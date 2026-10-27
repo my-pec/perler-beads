@@ -36,6 +36,17 @@ export const brand = {
   /** 站点地址（用于导出图纸/完成卡片上的署名） */
   siteUrl: 'https://pindou.showai.online',
 
+  /**
+   * 对外联系邮箱 —— 隐私政策页与账号相关事务会展示它。
+   *
+   * ⚠️ 上线前请确认这个邮箱真实可用（能收信）。隐私政策里必须给出
+   * 有效的联系方式，否则用户无法行使查阅 / 更正 / 删除个人信息的权利。
+   */
+  contactEmail: 'support@pindou.showai.online',
+
+  /** 隐私政策 / 用户协议的最后更新日期（改内容时同步更新） */
+  policyUpdatedAt: '2026-10-27',
+
   /** 页面底部的外链，留空数组即完全不渲染（当前不展示任何外链） */
   sourceLinks: [] as { label: string; href: string }[],
 

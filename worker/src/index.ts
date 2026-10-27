@@ -38,6 +38,8 @@ app.use(
     credentials: true,
     allowHeaders: ['Content-Type', 'Authorization'],
     allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    // 限流时后端会返回 Retry-After，不 expose 的话跨域前端读不到
+    exposeHeaders: ['Retry-After'],
     maxAge: 86400,
   })
 );

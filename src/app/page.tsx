@@ -4657,6 +4657,13 @@ export default function Home() {
                 图片读取、取色、底稿生成、图纸导出全部在浏览器里完成，不经过任何第三方；
                 只有你主动点「保存到云端」时，网格数据才会写进自己的账号。
               </p>
+              {/* 手机端 footer 被隐藏，这里必须给一个能到达隐私政策的入口 */}
+              <a
+                href="/privacy"
+                className="mt-2 inline-flex text-xs text-pink-600 underline decoration-dotted underline-offset-2 dark:text-pink-400"
+              >
+                查看完整隐私政策 →
+              </a>
             </div>
 
             {/* 社区与支持 */}
@@ -4812,6 +4819,15 @@ export default function Home() {
             原来两个字段都是品类词，渲染成「拼豆图纸生成器 拼豆底稿生成器」是病句。 */}
         <p className="font-medium text-gray-600 dark:text-gray-300">
           {brand.name} · {brand.product} &copy; {new Date().getFullYear()}
+        </p>
+        {/* 隐私政策入口：法规要求在站内可便捷到达，不能只放在登录弹层里 */}
+        <p className="mt-2">
+          <a
+            href="/privacy"
+            className="text-gray-400 underline decoration-dotted underline-offset-2 transition hover:text-pink-500 dark:text-gray-500"
+          >
+            隐私政策
+          </a>
         </p>
       </footer>
 

@@ -255,6 +255,27 @@ export function fetchMe() {
   return request<{ user: UserProfile }>('/api/auth/me');
 }
 
+/** 修改密码：必须提供当前密码（拿到 token 的人不能静默改密） */
+export function changePassword(currentPassword: string, newPassword: string) {
+  return request<{ ok: boolean }>('/api/auth/password', {
+    method: 'POST',
+    body: { currentPassword, newPassword },
+  });
+}
+
+/**
+ * 注销账号：真删，不可撤销，所以要带密码二次确认。
+ *
+ * 注意后端在「密码不正确」时返回 400 而不是 401 —— 401 会触发上面的
+ * clearToken()，用户会被当场踢下线，这里只是密码打错不该有这种副作用。
+ */
+export function deleteAccount(password: string) {
+  return request<{ ok: boolean }>('/api/auth/account', {
+    method: 'DELETE',
+    body: { password },
+  });
+}
+
 export function listProjects(limit = 50) {
   return request<{ projects: Project[]; plan: Plan; limits: PlanLimits }>(
     `/api/projects?limit=${limit}`

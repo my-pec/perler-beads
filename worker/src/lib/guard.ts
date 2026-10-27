@@ -4,9 +4,15 @@
 import { MiddlewareHandler } from 'hono';
 import { verifyJwt } from '../lib/auth';
 import { fail } from '../lib/util';
-import { AppVars } from '../types';
+import { AppVars, Env } from '../types';
 
-export const requireAuth: MiddlewareHandler<{ Bindings: any; Variables: AppVars }> = async (c, next) => {
+/**
+ * 注意 `Bindings` 必须是具体的 `Env`，不能写 `any`。
+ * 写成 any 会让 Hono 把后续 handler 里的 `c.env` 推断成 any，
+ * 于是 `c.env.DB.prepare(...).bind(...).first<T>()` 这种带类型参数的调用
+ * 会直接报 TS2347「Untyped function calls may not accept type arguments」。
+ */
+export const requireAuth: MiddlewareHandler<{ Bindings: Env; Variables: AppVars }> = async (c, next) => {
   const header = c.req.header('Authorization') || '';
   if (!header.startsWith('Bearer ')) {
     return fail(c, 401, 'unauthorized', '缺少 Authorization: Bearer <token>');

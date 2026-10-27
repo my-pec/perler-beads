@@ -10,8 +10,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ApiError,
   UserProfile,
+  changePassword as apiChangePassword,
   checkHealth,
   clearToken,
+  deleteAccount as apiDeleteAccount,
   fetchMe,
   getToken,
   login as apiLogin,
@@ -34,6 +36,10 @@ export interface AccountState {
   login: (email: string, password: string) => Promise<boolean>;
   register: (email: string, password: string, displayName?: string) => Promise<boolean>;
   logout: () => Promise<void>;
+  /** 改密码；成功返回 true，失败把原因放进 error */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
+  /** 注销账号；成功后本地登录态一并清空 */
+  deleteAccount: (password: string) => Promise<boolean>;
   refresh: () => Promise<void>;
   clearError: () => void;
 }
@@ -133,6 +139,37 @@ export function useAccount(): AccountState {
     }
   }, []);
 
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiChangePassword(currentPassword, newPassword);
+      return true;
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : '修改密码失败，请稍后再试');
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  }, []);
+
+  const deleteAccount = useCallback(async (password: string) => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiDeleteAccount(password);
+      // 后端已经删干净，本地登录态必须跟着清，否则刷新会用失效 token 反复 401
+      clearToken();
+      setUser(null);
+      return true;
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : '注销失败，请稍后再试');
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  }, []);
+
   const refresh = useCallback(async () => {
     if (!getToken()) {
       setUser(null);
@@ -158,6 +195,8 @@ export function useAccount(): AccountState {
     login,
     register,
     logout,
+    changePassword,
+    deleteAccount,
     refresh,
     clearError,
   };

@@ -49,7 +49,14 @@ export const onRequest = async (context: {
   const base = (context.env.API_ORIGIN || DEFAULT_API_ORIGIN).replace(/\/+$/, '');
 
   const headers = new Headers(req.headers);
+  // 原始用户 IP 必须在这里取：下面 HOP_BY_HOP 会把 cf-connecting-ip 删掉，
+  // 而这一层（Pages Functions）看到的 cf-connecting-ip 才是真实用户 IP。
+  // Worker 拿到的那一跳的 IP 已经是 Cloudflare 内部地址，拿来限流会误伤所有人。
+  const clientIp = req.headers.get('cf-connecting-ip') || '';
   for (const name of HOP_BY_HOP) headers.delete(name);
+  // 先删再接，避免客户端自己伪造 x-client-ip 绕过 IP 维度限流
+  headers.delete('x-client-ip');
+  if (clientIp) headers.set('x-client-ip', clientIp);
 
   const init: RequestInit = { method: req.method, headers, redirect: 'manual' };
   // GET/HEAD 不能带 body，其余方法原样透传（Request.body 是流，不占额外内存）
