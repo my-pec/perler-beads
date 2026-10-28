@@ -49,7 +49,7 @@
 | **S-06** | 一次 `/api/*` = Pages Function 一跳 + Worker 一跳，**可能双计** 10 万/天请求额度 | 上线后看 Dashboard 实际计数确认；所有文案禁止写「不限次数」 | 记录实测倍率到本条 |
 | **S-07** | 付费相关空转：`orders` / `subscriptions` / `/api/billing` / `/api/webhook` 永远空，且没有购买入口 | 先摘掉这 3 条路由（表保留），等真做付费再挂 | 路由返回 404；`grep 升级` 无结果（配合 X-02/X-03） |
 | **S-08** | `ALLOWED_ORIGINS` 没有 `https://pindou.showai.online`，只有 pages.dev + 两个本地地址 | 补齐自有域名；或改成「只信任代理来源」 | 直连 worker 用自有域名 Origin 请求 → 返回带 CORS 头 |
-| **S-11** | 没有 `robots.txt`，`/pwa-debug` 是公开可索引的诊断页（暴露 manifest/SW 实现细节） | 由 **SEO-03** 承接（robots + noindex 一起做）。⚠️ 2026-10-28 实测：线上 `/robots.txt` 已返回 200，但 1248 字节**全是注释、零条生效指令**，且 `pages.dev` 与自定义域名返回同一份 —— 仓库从无 robots 来源文件，故为 Cloudflare content-signals **平台注入**。**已由 SEO-00 判定走路线 A**：源站放了文件平台就不再注入，robots 可控 | 见 SEO-03 的验收 |
+| **S-11** | ✅ **已修**（2026-10-28，SEO-03）。原先没有 `robots.txt`，`/pwa-debug` 是公开可索引的诊断页 | 由 SEO-03 落地。⚠️ 一条容易误判的事实：改造前线上 `/robots.txt` 就返回 200，但 1248 字节**全是注释、零条生效指令** —— 那是 Cloudflare content-signals 平台注入的样板（仓库从无该文件）。**只断言 200 会一路绿灯**，必须断"有没有生效指令"（seo-check 的 Z3 就是干这个的） | 线上实测：生效指令 0 → 12 行；诊断页与后台均带 noindex |
 
 > ⚠️ 与 SW 联动：`scripts/build-sw.cjs` 是**遍历 `out/` 全量**生成 precache 的，所以增删普通静态文件会自动跟随；只有**平台会消费掉的配置文件**（`_headers`、`_redirects`）必须留在 `IGNORE` 里，否则线上 404 → 整个 SW 装不上（T-19 踩过）。新增这类文件时记得同步。
 >
@@ -77,7 +77,7 @@
 |---|---|---|---|
 | **B-02** | A-5 / E-4 | 删 5 个脚手架 SVG（`file/globe/next/vercel/window.svg`） | 全仓库零引用；产物里搜不到 |
 | **B-04** | E-3 / T-18 | `npm uninstall @vercel/analytics` | `package.json` 无 vercel；构建通过 |
-| **B-05** | C-18 | 浏览器标题 `豆格 · 拼豆图纸生成器 \| Perler Beads Generator` → 去掉英文段或换中文 | `<title>` 全中文 |
+| **B-05** | C-18 | ✅ **已改**（2026-10-28，SEO-01）：`<title>` 去掉 `| Perler Beads Generator`，英文品类词移入 `brand.keywords` 与 JSON-LD 的 `alternateName` | 首页 `<title>` 实测 = `豆格 · 拼豆图纸生成器`（纯中文） |
 | **B-06** | C-20 | 注释残留 3 处：`layout.tsx:8`、`page.tsx:2231`、`brand.ts:11`（七卡瓦 / zippland） | `grep -rn 七卡瓦 src` 为空 |
 | **B-07** | C-4 | slogan「让像素创意属于每一个人」**与上游 2.0 原话一模一样** → 撞车。⏸ 决策 D-1 | 拍板后落到 `brand.tagline` + `page.tsx:4913` |
 | **B-08** | D-1 | 5 套色号牌（MARD / COCO / 漫漫 / 盼盼 / 咪小窝）是别人家色卡，商用必须注明「参考某某品牌色卡」 | UI 有来源说明或设置页脚注 |
@@ -89,9 +89,9 @@
 
 | ID | 原 ID | 待办 | 验收 |
 |---|---|---|---|
-| **K-02** | T-17 | 缺 `metadataBase` → 以后加 OG 图 / 分享卡会抓到相对 URL | `layout.tsx` 有 `metadataBase: new URL(brand.siteUrl)` |
+| **K-02** | T-17 | ✅ **已修**（2026-10-28，SEO-01）：`layout.tsx` 有 `metadataBase: new URL(brand.siteUrl)` | 顺带发现 canonical 不能指望它补尾斜杠，见 SEO-00c |
 | **K-03** | T-13 | `scripts/generate-icons.js` 会**覆盖并毁掉现有图标**（生成另一套含「拼豆」二字的图） | 脚本删除，或改成读 `brand.ts` 生成 |
-| **K-04** | T-15 | `/pwa-debug` 生产可见（`ResourceGuard` 出错时会链过去，所以不能直接删） | 加 `noindex` + robots 屏蔽（同 S-11） |
+| **K-04** | T-15 | ✅ **已修**（2026-10-28，SEO-01/K-04）：`src/app/pwa-debug/layout.tsx` 带 `robots:{index:false,follow:false}`，robots.txt 同时 Disallow `/pwa-debug`；`ResourceGuard` 的入口链接保留未删 | 线上 HTML 实测含 noindex（seo-check 断言通过） |
 | **K-05b** | T-23 | logout 不吊销 token（旧 token 30 天内仍有效）；无邮箱验证（可用别人邮箱注册） | 加 `users.token_version` 比对；或明确接受并写进隐私政策 |
 | **K-09** | T-29 | ~~`workbench/Minimap.tsx` 仍在用 `.dark` 类判断（恒 false），小地图暗色不跟随~~ | ✅ **已被更上位的决策吸收**（2026-10-27，commit f35735d）：整站固定浅色，`Minimap.tsx` 与 `PixelatedPreviewCanvas.tsx` 统一改读 `utils/colorScheme.ts` 的 `prefersDarkMode()`，恒 false。本条原目标「深色下小地图变深」已作废 —— 现在没有深色模式。判据：`grep -rn "prefers-color-scheme" src/` 只剩注释 |
 
@@ -103,15 +103,16 @@
 
 | ID | 内容 | 为什么 / 不做会怎样 | 验收 |
 |---|---|---|---|
-| **SEO-00** | **✅ 完成（2026-10-28）**。闸门：实测 Cloudflare 的 robots 注入是「追加」还是「整份替换」 | 结论：**走路线 A**。源站一旦有 `robots.txt`，平台就**原样返回我们的文件**，不注入也不替换 —— 那份 1248 字节样板只在「源站没有这个文件」时出现。证据：探测分支 `https://seo-probe.pindou-tuyang.pages.dev/robots.txt` 返回 105 字节，与本地产物逐字节一致；`/sitemap.xml` 200 + `application/xml` | 已实测。**遗留一项**：以上在 `*.pages.dev` 上验证，自定义域名待正式部署后由 SEO-05 的 Z3 复验（注入按 host 生效，理论上可能不同） |
-| **SEO-00b** | 附带实测出的两条硬约束（不测不会知道） | ① `output: "export"` 下元数据路由**必须** `export const dynamic = 'force-static'`，否则构建直接失败并报 `not configured on route "/robots.txt"`；② 字段名是 **`lastModified`**（写 `lastmod` 过不了类型检查），输出的 XML 标签才是 `<lastmod>`；③ 这两个路由会连带产出 **两个没人用的 client chunk**，precache 从 52 → 56 条 | 三条都已写进代码注释；chunk 与两个新文件一并由 SEO-05/§2.1 的 IGNORE 处理 |
-| **SEO-01** | 分页 metadata：`src/lib/seo.ts` 作唯一构造器 + 4 个路由级服务端 layout（业务页全是 `'use client'`，不能导 metadata） | 不做的后果是 8 个页面顶同一句标题、搜索结果里互相认不出来 | 8 个 HTML 每路由 title/description 独立；`/gallery/detail` 的 canonical 指向 `/gallery` 不自指（noindex 页不该自指 canonical） |
-| **SEO-02** | 全站分享图 `public/og-default.png`（1200×630、**≤100KB**）：模型出底图 + SVG 出中文 + sharp 合成 | 微信/QQ 抓链接图读 `og:image`；模型渲染中文必错，所以文字层必须自己画。超 100KB 微信易丢图（按平台惯例收严，未本地验证） | `sharp.metadata()` = 1200×630 且 bytes ≤ 100_000 |
-| **SEO-03** | `robots.txt` + `sitemap.xml`（按 SEO-00 结论选元数据路由或 `public/`）；**不 Disallow `/404`**（屏蔽即不抓取，Google 就读不到那页 noindex）、**不写 `host:`**（只 Yandex 认，噪音） | 没有 sitemap，收录只能等爬虫自己发现 | `curl /robots.txt` 生效指令 ≥5 行（改前 0）；`/sitemap.xml` 200 且 `<loc>` 恰 3 条；`git ls-files` 里 robots 只有一个来源 |
-| **SEO-04** | 站点级 JSON-LD（`WebSite` + `WebApplication`）。**一期不输出 `Organization`/`logo`** —— `icon-512x512.png` 是上游作者的爱心图（B-09 未做），登记成组织 logo 等于公开认领别人的图 | 不写的代价只是少一个富媒体字段；写错的代价是把别人的作品登记成本站标识 | HTML 里 `JSON.parse` 成功、`@type` 含 `WebApplication`、**断言不存在 `Organization`/`aggregateRating`/`SearchAction`** |
-| **SEO-05** | `verify/seo-check.mjs`：前置闸门 Z1~Z8 + 功能断言。量的是**爬虫拿到的原始字节**，不用 Chrome | 部署自检跑的是 127.0.0.1，**测不出域名写错**这类只在公网才暴露的问题 | 本地 + 线上各跑一次，两次 `N/N` 全绿 |
-| **SEO-06** | IndexNow（`public/<key>.txt` + `scripts/indexnow-ping.cjs`，`npm run seo:ping`） | Bing/Yandex 免费秒收录，成本是一个 key 文件加一次 POST；key 文件也要进 SW 的 `IGNORE` | `curl /<key>.txt` 200；POST `api.indexnow.org` 返回 200/202 |
-| **SEO-07** | 各站长平台 `verification` 标签（Google / Bing / 百度 / Yandex），token 从 `brand.ts` 读，**留空则 Next 不输出标签** → 可先合代码后填 | 没有验证，sitemap 只能等爬虫自己发现，国内收录慢到像没生效 | 填 token 后各平台显示「已验证」；⏸ 依赖决策 D-7 |
+| **SEO-00** | ✅ **完成（2026-10-28）**。闸门：实测 Cloudflare 的 robots 注入是「追加」还是「整份替换」 | 结论：**走路线 A**。源站一旦有 `robots.txt`，平台就**原样返回我们的文件**，不注入也不替换 —— 那份 1248 字节样板只在「源站没有这个文件」时出现。探测分支返回 105 字节，与本地产物逐字节一致 | ✅ **遗留项已关闭**：正式部署后在自定义域名上复验，`https://pindou.showai.online/robots.txt` 同样是 12 行生效指令（seo-check 的 Z3 在线上 38/38 全绿）。注入按 host 差异不存在 |
+| **SEO-00b** | ✅ 附带实测出的硬约束（不测不会知道） | ① `output: "export"` 下元数据路由**必须** `export const dynamic = 'force-static'`，否则构建直接失败并报 `not configured on route "/robots.txt"`；② 字段名是 **`lastModified`**（写 `lastmod` 过不了类型检查），输出的 XML 标签才是 `<lastmod>`；③ 服务端组件的**路由级 layout 也会各产一个 client chunk**，precache 基线因此 52 → 55（这一条动手前判断错了，以为不产） | 三条都写进了代码注释；新产物与空 chunk 一并进 `IGNORE` |
+| **SEO-00c** | ✅ 新增一条：根路径 canonical 会被 Next **规范化掉尾斜杠** | 在 `abs('/')` 里写成 `https://host/` 也没用，输出的 canonical 仍是 `https://host`，于是 sitemap（带斜杠）与 canonical（不带）对不上，同一页出现两个规范地址、权重拆两半 | 已统一成**不带尾斜杠**，由 sitemap 对齐 canonical；seo-check 有一条断言专门钉死「首页 canonical 与 sitemap 首条逐字相同」 |
+| **SEO-01** | ✅ **完成**（commit ef866d0 / 187ac0a）。分页 metadata：`src/lib/seo.ts` 作唯一构造器 + 4 个路由级服务端 layout | 业务页全是 `'use client'` 不能导 metadata；且 Next 合并 metadata 是按字段**整体覆盖**，子路由写半个 openGraph 就会把根级分享图整个抹掉 | 实测：8 个 HTML 从「3 种标题」变成每路由独立；三页 description 53/48/42 字互不相同；`/gallery/detail` canonical 指向 `/gallery` 不自指 ✅ |
+| **SEO-02** | ✅ **完成**（commit b8e1849）。全站分享图 —— 实际产物是 **`public/og-default.jpg`** 不是 .png | PNG 量化后仍 111KB 超线，生成器按体积自动退到 JPEG；**编码与扩展名不一致微信会不认**，所以文件名跟着编码走 | 实测 1200×630、81.5KB、线上与本地 sha256 一致（`60ef833d4def`） |
+| **SEO-03** | ✅ **完成**（commit 5ee1cea）。`src/app/robots.ts` + `src/app/sitemap.ts`（元数据路由路线，未退 public） | 不 Disallow `/404`（屏蔽即不抓取，爬虫读不到那页 noindex）；不写 `host:`（只 Yandex 认）；AI 爬虫按决策**明文放行**并写明理由 | 实测：生效指令 0 行 → **12 行**；`/sitemap.xml` 200 + `application/xml`，`<loc>` 恰 3 条且每条的 canonical 指回自己 |
+| **SEO-04** | ✅ **完成**（commit ef866d0）。站点级 JSON-LD 只声明 `WebSite` + `WebApplication`，**不输出 `Organization`/logo** | `icon-*.png` 仍是上游作者的爱心图（B-09 未做），登记成组织 logo 等于公开认领别人的图；也不加 `aggregateRating`（无真实评分，Google 人工处罚级别的雷）与 `SearchAction`（无公开可搜端点）；screenshot 复用 og 图而非 manifest 里那两个不存在的路径（K-01） | 实测：`JSON.parse` 成功、`@graph=[WebSite,WebApplication]`、`price=0`、screenshot 抓回 200，且脚本反向断言这三项**不存在** ✅ |
+| **SEO-05** | ✅ **完成**（commit 1d87aad）。`verify/seo-check.mjs`，量的是爬虫拿到的原始字节，不用 Chrome | Z3 专门防「HTTP 200 但不是我们的文件」—— 只断状态码会一路绿灯 | **本地 41/41、线上 38/38 全绿**；另跑 alignment-acceptance 18/18、light-lock-check 12/12 确认没打破 DOM 与浅色锁定 |
+| **SEO-06** | ✅ **完成**（commit 1d87aad）。IndexNow：`public/<32hex>.txt` + `scripts/indexnow-ping.cjs`（`npm run seo:ping`），URL 从线上 sitemap 现读 | 收录范围只有 SITEMAP_PAGES 一个来源，不会「改了路由忘了改推送清单」；手动执行不挂定时 | 实测：key 文件 200 且内容等于 key；POST `api.indexnow.org` → **HTTP 202 Accepted**（3 条） |
+| **SEO-07** | ⬜ **未做，卡在外部输入**。各站长平台 `verification` 标签的**代码已就位**：`brand.siteVerification` 四个字段留空即不输出标签 | 没有验证，sitemap 只能等爬虫自己发现，国内收录慢到像没生效 | 需要你去各平台拿 token 填进 `src/config/brand.ts`；⏸ 依赖决策 D-7。填完重跑 `npm run export` + seo-check 即可，不必改代码 |
 
 ---
 
