@@ -16,7 +16,9 @@
     "deploy:cf:dry": "node scripts/deploy-cloudflare.cjs --dry-run",
     "og:image": "node scripts/make-og-image.cjs",
     "seo:ping": "node scripts/indexnow-ping.cjs",
-    "seo:check": "node verify/seo-check.mjs"
+    "seo:check": "node verify/seo-check.mjs",
+    "home:check": "node verify/home-mobile-ui-check.mjs",
+    "home:contrast": "node verify/home-mobile-contrast.mjs"
   },
   "dependencies": {
     "@vercel/analytics": "^1.5.0",

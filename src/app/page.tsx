@@ -3,6 +3,7 @@
 import React, { useState, useRef, ChangeEvent, DragEvent, useEffect, useMemo, useCallback } from 'react';
 import InstallPWA from '../components/InstallPWA';
 import HomeLanding from '../components/home/HomeLanding';
+import homeStyles from '../components/home/HomeLanding.module.css';
 import AccountPanel from '../components/AccountPanel';
 import CloudProjectsModal, { type LoadedProject } from '../components/CloudProjectsModal';
 import ShareModal from '../components/ShareModal';
@@ -3880,7 +3881,7 @@ export default function Home() {
       className={
         hasWork
           ? 'flex h-dvh flex-col overflow-hidden lg:h-auto lg:min-h-dvh lg:overflow-visible'
-          : 'flex min-h-dvh flex-col'
+          : `${homeStyles.shell} flex min-h-dvh flex-col`
       }
     >
     <header
@@ -3915,6 +3916,7 @@ export default function Home() {
             <span className="h-2 w-2 rounded-full bg-sky-400" />
             <span className="h-2 w-2 rounded-full bg-violet-400" />
           </span>
+          {!hasWork && <span className={homeStyles.mobileWordmark}>{brand.name}</span>}
           {hasWork && (
             <span className="hidden flex-col text-left leading-tight sm:flex">
               <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{brand.name}</span>
