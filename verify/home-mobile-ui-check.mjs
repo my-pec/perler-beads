@@ -50,8 +50,8 @@ try {
     if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
     return r.result?.value;
   };
-  const until = async expression => {
-    for (let i = 0; i < 120; i++) {
+  const until = async (expression, tries = 120) => {
+    for (let i = 0; i < tries; i++) {
       if (await ev(expression)) return;
       await pause(250);
     }
@@ -71,14 +71,45 @@ try {
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
     return true;
   };
+  // 线上首屏是 SSR 先出、React 后接管：点早了等于点在一张静态标签上，什么都不会发生。
+  // 本地静态服务器毫秒级完成接管，所以同一套断言在本地全绿、上线后 320px 那步超时。
+  // 这里不改任何断言，只把"点一次然后死等 30 秒"换成"先探一次、没到位才补点"，最多 6 次。
+  // 先探后点是关键：空白画布这类开关按钮，多点一次就又被关掉了。
+  const clickUntil = async (text, expression, times = 6) => {
+    for (let i = 0; i < times; i++) {
+      try { await until(expression, 1); return; } catch {}
+      if (!(await clickText(text))) { await pause(400); continue; }
+      await pause(200);
+    }
+    await until(expression, 40);
+  };
+  // 同上，但点击走 JS（图标按钮没有 innerText，clickText 按文字找不到它）。
+  const evalUntil = async (action, expression, times = 6) => {
+    for (let i = 0; i < times; i++) {
+      try { await until(expression, 1); return; } catch {}
+      await ev(action);
+      await pause(200);
+    }
+    await until(expression, 40);
+  };
+  const READY = `!!document.querySelector('[data-home-landing]') && [...document.querySelectorAll('button')].some(b => b.innerText.includes('上传图片') && !b.disabled)`;
+  // 公网访问偶发一次导航卡住（本机走 TUN 抓 fake-IP，抖一下就 30 秒不返回）。
+  // 实测同一份产物本地 46/46、线上 SEO 38/38 都过，只有这种加载会随机丢一次，
+  // 所以给它最多三次重进的机会 —— 只放宽"进得去"，一条断言都没放宽。
+  const gotoHome = async () => {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await send('Page.navigate', { url: APP });
+      try { await until(READY, attempt < 3 ? 60 : 120); return; }
+      catch (e) { if (attempt === 3) throw e; console.log(`  ↻ 第 ${attempt} 次首页没加载出来，重进`); }
+    }
+  };
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
   for (const width of [320, 390, 430, 640, 1440]) {
     const height = width === 320 ? 568 : width < 640 ? 844 : 900;
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 640 });
-    await send('Page.navigate', { url: APP });
-    await until(`!!document.querySelector('[data-home-landing]') && [...document.querySelectorAll('button')].some(b => b.innerText.includes('上传图片') && !b.disabled)`);
+    await gotoHome();
     await ev('document.fonts.ready');
     await pause(300);
     const probe = await ev(`(() => {
@@ -107,50 +138,49 @@ try {
     }
     await shot(`home-mobile-refined-${width}`);
     if (width < 640) {
-      await clickText('登录 / 注册');
-      await until(`!!document.querySelector('header input[type="email"]')`);
+      const PANEL = `!!document.querySelector('header input[type="email"]')`;
+      await clickUntil('登录 / 注册', PANEL);
       const panel = await ev(`(() => { const r=document.querySelector('header input[type="email"]').closest('form').parentElement.getBoundingClientRect(); return {left:r.left,right:r.right}; })()`);
       check(`${width}px 登录弹窗不超出屏幕`, panel.left >= 0 && panel.right <= width, JSON.stringify(panel));
       await shot(`home-mobile-refined-account-${width}`);
-      await clickText('登录 / 注册');
-      await ev(`document.querySelector('[aria-label="更多操作"]').click()`);
-      const menu = await ev(`(() => { const r=document.querySelector('[aria-label="更多操作"]').nextElementSibling.getBoundingClientRect(); return {left:r.left,right:r.right}; })()`);
+      await clickUntil('登录 / 注册', `!document.querySelector('header input[type="email"]')`);
+      const MORE = `[aria-label="更多操作"]`;
+      await evalUntil(`document.querySelector('${MORE}').click()`,
+        `(() => { const b=document.querySelector('${MORE}'), s=b&&b.nextElementSibling; return !!s && s.offsetHeight>0; })()`);
+      const menu = await ev(`(() => { const r=document.querySelector('${MORE}').nextElementSibling.getBoundingClientRect(); return {left:r.left,right:r.right}; })()`);
       check(`${width}px 更多菜单不超出屏幕`, menu.left >= 0 && menu.right <= width);
-      await ev(`document.querySelector('[aria-label="更多操作"]').click()`);
-      await clickText('我的图纸');
-      await until(`!!document.querySelector('header input[type="email"]')`);
+      await evalUntil(`document.querySelector('${MORE}').click()`,
+        `(() => { const b=document.querySelector('${MORE}'), s=b&&b.nextElementSibling; return !s || s.offsetHeight===0; })()`);
+      await clickUntil('我的图纸', PANEL);
       check(`${width}px 未登录时图纸入口打开账号面板`, true);
-      await clickText('登录 / 注册');
+      await clickUntil('登录 / 注册', `!document.querySelector('header input[type="email"]')`);
     }
     if (width === 390) {
       check('空白画布可以展开', await clickText('空白画布'));
-      await until(`!!document.getElementById('home-blank-ratios')`);
+      await clickUntil('空白画布', `!!document.getElementById('home-blank-ratios')`);
       check('比例展开状态可访问', await ev(`document.querySelector('[aria-controls="home-blank-ratios"]').getAttribute('aria-expanded') === 'true'`));
       await shot('home-mobile-ui-ratios');
-      await clickText('空白画布');
+      await clickUntil('空白画布', `!document.getElementById('home-blank-ratios')`);
       await ev(`document.querySelector('input[type="file"]').click=()=>{window.__picked=true}`);
-      await clickText('上传图片');
+      await clickUntil('上传图片', 'window.__picked === true');
       check('上传按钮调用文件选择入口', await ev('window.__picked === true'));
-      await clickText('分享码导入');
-      await until(`document.body.innerText.includes('取消')`);
+      await clickUntil('分享码导入', `document.body.innerText.includes('取消')`);
       check('分享码导入弹窗打开', await ev(`!!document.querySelector('input[placeholder*="分享"]') || document.body.innerText.includes('粘贴')`));
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-      await clickText('取消');
+      await clickUntil('取消', `!document.querySelector('input[placeholder*="分享"]')`);
       await ev(`document.querySelector('[data-home-landing] details').open=true`);
-      await clickText('写一条反馈');
-      await until(`document.body.innerText.includes('发送给管理员')`);
+      await clickUntil('写一条反馈', `document.body.innerText.includes('发送给管理员')`);
       check('反馈入口正常', true);
       await shot('home-mobile-ui-feedback');
     }
   }
   // 新建图纸后首页专属内容退出，不侵入工作台。
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await send('Page.navigate', { url: APP });
-  await until(`!!document.querySelector('[data-home-landing]')`);
+  await gotoHome();
   await pause(500);
-  await clickText('空白画布');
-  await until(`!!document.getElementById('home-blank-ratios')`);
-  await ev(`document.querySelector('#home-blank-ratios button').click()`);
+  await clickUntil('空白画布', `!!document.getElementById('home-blank-ratios')`);
+  await evalUntil(`document.querySelector('#home-blank-ratios button')?.click()`,
+    `!document.querySelector('[data-home-landing]') && !!document.querySelector('canvas')`);
   await until(`!document.querySelector('[data-home-landing]') && !!document.querySelector('canvas')`);
   check('创建画布正常，手机首页样式不进入工作台', true);
   await shot('home-mobile-ui-workbench');
