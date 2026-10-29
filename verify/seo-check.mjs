@@ -266,7 +266,10 @@ if (isLocal) {
     // 55 = SEO 改造前的 52 + 3。多出的三条是 gallery、gallery/detail、pwa-debug
     // 三个新增路由 layout 各自带出的 client chunk —— 服务端组件也会产 chunk，
     // 这点在动手前没料到。它们都是真实存在且 200 的文件，不是漏进预缓存的 SEO 产物。
-    const baseline = process.env.PRECACHE_BASELINE ? Number(process.env.PRECACHE_BASELINE) : 55;
+    // 56 = 55 + 1。手机首页的 HomeLanding.module.css 单独产了一个 CSS chunk
+    // （/_next/static/css/<hash>.css）；全局样式那份 1d31d5cf…css 哈希未变，
+    // 说明多出来的确实只有 CSS 模块这一份，不是路由或依赖变化带来的。
+    const baseline = process.env.PRECACHE_BASELINE ? Number(process.env.PRECACHE_BASELINE) : 56;
     const diff = list.length - baseline;
     check(`预缓存条数与基线一致（基线 ${baseline}）`, diff === 0, diff === 0 ? `${list.length} 条` : `${list.length} 条，差 ${diff > 0 ? '+' : ''}${diff} —— 若属预期请更新 PRECACHE_BASELINE`);
     let bad = 0;
