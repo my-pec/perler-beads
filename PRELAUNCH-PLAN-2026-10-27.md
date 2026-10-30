@@ -76,7 +76,7 @@
 | ID | 原 ID | 待办 | 验收 |
 |---|---|---|---|
 | **B-02** | A-5 / E-4 | 删 5 个脚手架 SVG（`file/globe/next/vercel/window.svg`） | 全仓库零引用；产物里搜不到 |
-| **B-04** | E-3 / T-18 | `npm uninstall @vercel/analytics` | `package.json` 无 vercel；构建通过 |
+| **B-04** | E-3 / T-18 | ✅ **已改**（2026-10-31）：`npm uninstall @vercel/analytics`。全仓库确认零引用（`grep -rn "@vercel/analytics" src worker/src next.config.ts` 无结果），它从加上就没被 import 过 | `package.json` 无 vercel；构建通过 |
 | **B-05** | C-18 | ✅ **已改**（2026-10-28，SEO-01）：`<title>` 去掉 `| Perler Beads Generator`，英文品类词移入 `brand.keywords` 与 JSON-LD 的 `alternateName` | 首页 `<title>` 实测 = `豆格 · 拼豆图纸生成器`（纯中文） |
 | **B-06** | C-20 | 注释残留 3 处：`layout.tsx:8`、`page.tsx:2231`、`brand.ts:11`（七卡瓦 / zippland） | `grep -rn 七卡瓦 src` 为空 |
 | **B-07** | C-4 | slogan「让像素创意属于每一个人」**与上游 2.0 原话一模一样** → 撞车。⏸ 决策 D-1 | 拍板后落到 `brand.tagline` + `page.tsx:4913` |
