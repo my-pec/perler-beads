@@ -127,6 +127,9 @@ try {
       const quick=[...home.querySelectorAll('a,button')].filter(e=>visible(e) && ['空白画布','分享码导入','社区画廊'].some(t=>e.innerText.includes(t)));
       return {width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth, umbrella:r(umbrella), upload:r(upload), dots:umbrella.querySelectorAll('span').length,
       introVisible:visible(intro), quick:quick.map(e=>({text:e.innerText,rect:r(e),overflow:e.scrollWidth>e.clientWidth})),
+      feedback:(()=>{ const b=[...home.querySelectorAll('button')].find(x=>x.innerText.includes('想要什么'));
+        if(!b) return null; const rr=b.getBoundingClientRect();
+        return {visible:b.getClientRects().length>0 && getComputedStyle(b).display!=='none', h:Math.round(rr.height), bottom:Math.round(rr.bottom)}; })(),
       layout:getComputedStyle(umbrella.parentElement).display, libraryVisible:[...home.querySelectorAll('[aria-label="图纸与灵感"]')].some(visible),
       heading:r(home.querySelector('h1')), gallery:quick.find(e=>e.tagName==='A')?.getAttribute('href')};
     })()`);
@@ -138,8 +141,11 @@ try {
       check(`${width}px 上传入口在首屏上半区`, probe.upload.bottom < 520 && probe.upload.h >= 44, JSON.stringify(probe.upload));
       check(`${width}px 启用手机专属内容`, probe.introVisible && probe.libraryVisible && probe.layout === 'block');
       check(`${width}px 伞居中展示，不遮挡标题和上传`, Math.abs(probe.umbrella.x + probe.umbrella.w / 2 - width / 2) < 1 && probe.umbrella.bottom <= probe.heading.y && probe.heading.bottom < probe.upload.y);
+      // 反馈是现在最想收的东西：不展开「关于」就得看得到、点得到，且不能掉出一屏
+      check(`${width}px 反馈入口首屏可见可点`, !!probe.feedback && probe.feedback.visible && probe.feedback.bottom <= height && probe.feedback.h >= 44, JSON.stringify(probe.feedback));
     } else {
       check(`${width}px 桌面/平板保持旧网格且隐藏新增内容`, probe.layout === 'grid' && !probe.introVisible && !probe.libraryVisible);
+      check(`${width}px 桌面不重复出现手机反馈条（右侧信息栏本来就有反馈卡）`, !probe.feedback || !probe.feedback.visible);
     }
     await shot(`home-mobile-refined-${width}`);
     if (width < 640) {

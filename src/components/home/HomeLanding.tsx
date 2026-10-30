@@ -392,6 +392,18 @@ export default function HomeLanding(props: HomeLandingProps) {
               ))}
             </div>
           )}
+
+          {/* 反馈条：从「关于」折叠里拎到首屏来。产品现在最需要有人说话，
+              藏进抽屉等于没放。手机上才显示（.feedbackStrip 默认 display:none），
+              桌面右侧信息栏里本来就有那张反馈卡，不重复占位。 */}
+          <button type="button" onClick={onOpenFeedback} className={styles.feedbackStrip}>
+            <span className={styles.feedbackIcon} aria-hidden="true"><IconChat /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold leading-5">想要什么、哪里不对</span>
+              <span className="mt-0.5 block text-xs leading-4">一句话就行，不用登录</span>
+            </span>
+            <span className={styles.chevron} aria-hidden="true" />
+          </button>
         </div>
 
         {/* 右：信息侧栏。桌面常显，移动端折叠，首屏保持简洁 */}
