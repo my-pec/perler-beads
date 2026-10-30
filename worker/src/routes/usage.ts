@@ -110,15 +110,19 @@ usageRoutes.post('/e', async (c) => {
     clampInt(d.p, MAX_MODULE_MS),
     clampInt(d.b, MAX_MODULE_MS),
     clampInt(d.e, MAX_MODULE_MS),
+    // 画廊列表 / 作品详情：独立路由，和上面的工作台模块不是一回事
+    clampInt(d.g, MAX_MODULE_MS),
+    clampInt(d.dt, MAX_MODULE_MS),
     clampInt(n.o, MAX_COUNT),
     clampInt(n.p, MAX_COUNT),
     clampInt(n.b, MAX_COUNT),
     clampInt(n.e, MAX_COUNT),
+    clampInt(n.g, MAX_COUNT),
+    clampInt(n.dt, MAX_COUNT),
     clampInt(a.up, MAX_COUNT),
     clampInt(a.dl, MAX_COUNT),
     clampInt(a.sh, MAX_COUNT),
     clampInt(a.cl, MAX_COUNT),
-    clampInt(a.ga, MAX_COUNT),
     body.li ? 1 : 0,
     device,
   ];
@@ -128,11 +132,11 @@ usageRoutes.post('/e', async (c) => {
   await c.env.DB.prepare(
     `INSERT INTO usage_sessions (
        session_id, visitor_id, day, started_at, updated_at,
-       ms_optimize, ms_preview, ms_beads, ms_edit,
-       n_optimize, n_preview, n_beads, n_edit,
-       n_upload, n_download, n_share, n_cloud, n_gallery,
+       ms_optimize, ms_preview, ms_beads, ms_edit, ms_gallery, ms_detail,
+       n_optimize, n_preview, n_beads, n_edit, n_gallery, n_detail,
+       n_upload, n_download, n_share, n_cloud,
        logged_in, device
-     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)
      ON CONFLICT(session_id) DO UPDATE SET
        day = excluded.day,
        updated_at = excluded.updated_at,
@@ -140,15 +144,18 @@ usageRoutes.post('/e', async (c) => {
        ms_preview = excluded.ms_preview,
        ms_beads = excluded.ms_beads,
        ms_edit = excluded.ms_edit,
+       ms_gallery = excluded.ms_gallery,
+       ms_detail = excluded.ms_detail,
        n_optimize = excluded.n_optimize,
        n_preview = excluded.n_preview,
        n_beads = excluded.n_beads,
        n_edit = excluded.n_edit,
+       n_gallery = excluded.n_gallery,
+       n_detail = excluded.n_detail,
        n_upload = excluded.n_upload,
        n_download = excluded.n_download,
        n_share = excluded.n_share,
        n_cloud = excluded.n_cloud,
-       n_gallery = excluded.n_gallery,
        logged_in = excluded.logged_in,
        device = excluded.device`
   )

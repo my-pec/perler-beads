@@ -10,6 +10,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import ProjectPreview from '../../components/ProjectPreview';
 import { ApiError, listGallery, type GalleryItem } from '../../lib/api';
+import { startUsageTracking, usageEnter } from '../../lib/usageTracker';
 import { brand } from '../../config/brand';
 
 type Filter = 'all' | 'public' | 'private';
@@ -35,6 +36,14 @@ export default function GalleryPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needLogin, setNeedLogin] = useState(false);
+
+  // 匿名使用统计：画廊是独立路由，工作台的 displayMode 覆盖不到这里。
+  // 会话会从上一个页面接续过来（见 usageTracker 的 sessionStorage），
+  // 所以「首页 → 画廊」算同一个会话，不会把会话数拆成两笔。
+  useEffect(() => {
+    startUsageTracking();
+    usageEnter('gallery');
+  }, []);
 
   const load = useCallback(
     async (nextFilter: Filter, nextCursor: number | null, append: boolean) => {

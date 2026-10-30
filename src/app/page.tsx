@@ -4012,7 +4012,6 @@ export default function Home() {
           </button>
           <a
             href="/gallery"
-            onClick={() => usageAction('gallery')}
             className="hidden h-8 items-center rounded-lg px-2.5 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 md:inline-flex"
           >
             画廊
@@ -4095,10 +4094,7 @@ export default function Home() {
                   </button>
                   <a
                     href="/gallery"
-                    onClick={() => {
-                      setIsMoreMenuOpen(false);
-                      usageAction('gallery');
-                    }}
+                    onClick={() => setIsMoreMenuOpen(false)}
                     className="flex w-full items-center px-3.5 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
                   >
                     社区画廊
@@ -4903,7 +4899,6 @@ export default function Home() {
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <a
                   href="/gallery"
-                  onClick={() => usageAction('gallery')}
                   className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
                 >
                   社区画廊

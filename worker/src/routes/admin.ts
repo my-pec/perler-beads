@@ -185,17 +185,20 @@ adminRoutes.get('/usage', async (c) => {
               COALESCE(SUM(ms_preview), 0)  AS msP,
               COALESCE(SUM(ms_beads), 0)    AS msB,
               COALESCE(SUM(ms_edit), 0)     AS msE,
+              COALESCE(SUM(ms_gallery), 0)  AS msG,
+              COALESCE(SUM(ms_detail), 0)   AS msD,
               COALESCE(SUM(n_optimize), 0)  AS nO,
               COALESCE(SUM(n_preview), 0)   AS nP,
               COALESCE(SUM(n_beads), 0)     AS nB,
               COALESCE(SUM(n_edit), 0)      AS nE,
+              COALESCE(SUM(n_gallery), 0)   AS nG,
+              COALESCE(SUM(n_detail), 0)    AS nD,
               COALESCE(SUM(n_upload), 0)    AS nUp,
               COALESCE(SUM(n_download), 0)  AS nDl,
               COALESCE(SUM(n_share), 0)     AS nSh,
               COALESCE(SUM(n_cloud), 0)     AS nCl,
-              COALESCE(SUM(n_gallery), 0)   AS nGa,
               COALESCE(SUM(CASE WHEN n_download > 0 THEN 1 ELSE 0 END), 0) AS dlSessions,
-              COALESCE(SUM(CASE WHEN ms_optimize + ms_preview + ms_beads + ms_edit > 0 THEN 1 ELSE 0 END), 0) AS activeSessions
+              COALESCE(SUM(CASE WHEN ms_optimize + ms_preview + ms_beads + ms_edit + ms_gallery + ms_detail > 0 THEN 1 ELSE 0 END), 0) AS activeSessions
          FROM usage_sessions
         WHERE day >= ?1`
     )
@@ -220,6 +223,10 @@ adminRoutes.get('/usage', async (c) => {
     ['preview', '预览', 'msP', 'nP'],
     ['beads', '拼豆', 'msB', 'nB'],
     ['edit', '编辑上色', 'msE', 'nE'],
+    // 这两个是独立路由，和上面四个「工作台里的模块」不是同一层，
+    // 但放在同一张占比表里才能回答「用户时间花在哪」。
+    ['gallery', '逛画廊', 'msG', 'nG'],
+    ['detail', '看作品详情', 'msD', 'nD'],
   ];
   const totalMs = moduleDefs.reduce((acc, [, , msKey]) => acc + num(msKey), 0);
   const modules = moduleDefs.map(([key, label, msKey, nKey]) => {
@@ -242,7 +249,6 @@ adminRoutes.get('/usage', async (c) => {
     ['download', '导出图纸', 'nDl'],
     ['share', '分享', 'nSh'],
     ['cloud', '存云端', 'nCl'],
-    ['gallery', '逛画廊', 'nGa'],
   ];
   const actions = actionDefs.map(([key, label, nKey]) => ({ key, label, count: num(nKey) }));
 

@@ -11,6 +11,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import ProjectPreview from '../../../components/ProjectPreview';
 import { ApiError, getGalleryWork, type GalleryWork } from '../../../lib/api';
+import { startUsageTracking, usageEnter } from '../../../lib/usageTracker';
 import { brand } from '../../../config/brand';
 
 function workNumber(id: string): string {
@@ -24,6 +25,13 @@ export default function GalleryDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // 匿名使用统计：详情页单独算一个模块 —— 「图纸分享出去有没有人真点开看」
+  // 这个问题只能靠这里的停留时长回答，画廊列表的时长会把它淹没。
+  useEffect(() => {
+    startUsageTracking();
+    usageEnter('detail');
+  }, []);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('id') || '';

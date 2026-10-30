@@ -662,6 +662,7 @@ export default function AdminPage() {
                 <p className="mt-2 text-[11px] leading-relaxed text-gray-400">
                   时长只算页面在前台的时间：切到微信、锁屏都不计。所以这里比「打开到关闭」的跨度小，是正常的。
                   「每次」= 平均每次切进这个模块停留多久，比总时长更能说明这个模块好不好用。
+                  「逛画廊 / 看作品详情」是独立页面，单独计一项。
                 </p>
               </div>
 
@@ -672,7 +673,8 @@ export default function AdminPage() {
                     导出率 {Math.round(usage.totals.downloadRate * 100)}%（会话里真的导出了的比例）
                   </p>
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {/* 4 个动作（画廊已挪到上面的模块占比里，那才是它该在的位置） */}
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {usage.actions.map((a) => (
                     <div key={a.key} className="rounded-lg bg-gray-50 px-2 py-1.5 dark:bg-gray-800">
                       <p className="text-[11px] text-gray-500 dark:text-gray-400">{a.label}</p>

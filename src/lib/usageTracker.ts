@@ -22,23 +22,32 @@
  * 用户清掉站点数据就换一个身份。已在 /privacy 明示。
  */
 
-export type UsageModule = 'optimize' | 'preview' | 'beads' | 'edit';
-export type UsageAction = 'upload' | 'download' | 'share' | 'cloud' | 'gallery';
+export type UsageModule = 'optimize' | 'preview' | 'beads' | 'edit' | 'gallery' | 'detail';
+export type UsageAction = 'upload' | 'download' | 'share' | 'cloud';
 
 const ENDPOINT = '/api/e';
 const VID_KEY = 'perler.usage.vid';
+/** 会话状态。同一标签页跨路由（首页 → 画廊 → 详情）要接续，不能各算一次 */
+const SESSION_KEY = 'perler.usage.sess';
 /** 与 src/lib/api.ts 的 TOKEN_KEY 保持一致；这里只判断「有没有值」，不读内容 */
 const TOKEN_KEY = 'perler.auth.token';
 
 /** 节流：最快 30 秒上报一次（一次会话通常只发 1~3 次） */
 const FLUSH_MIN_INTERVAL = 30_000;
 
+/**
+ * 会话最长寿命 2 小时。
+ * 超过就换一个新会话：标签页开一整天，中间去吃饭回来接着用，
+ * 那是两次使用而不是一次连续 8 小时的使用，混在一起平均时长就没法看了。
+ */
+const SESSION_MAX_AGE = 2 * 3600 * 1000;
+
 /** 与后端一致的截断上限，防止客户端时钟错乱把数据写花 */
 const MAX_MODULE_MS = 6 * 3600 * 1000;
 const MAX_COUNT = 2000;
 
-const MODULES: UsageModule[] = ['optimize', 'preview', 'beads', 'edit'];
-const ACTIONS: UsageAction[] = ['upload', 'download', 'share', 'cloud', 'gallery'];
+const MODULES: UsageModule[] = ['optimize', 'preview', 'beads', 'edit', 'gallery', 'detail'];
+const ACTIONS: UsageAction[] = ['upload', 'download', 'share', 'cloud'];
 
 /** 22 位随机串（base36），与后端 /^[A-Za-z0-9_-]{8,40}$/ 对齐 */
 function randomId(): string {
@@ -48,11 +57,11 @@ function randomId(): string {
 }
 
 function emptyModuleMap(): Record<UsageModule, number> {
-  return { optimize: 0, preview: 0, beads: 0, edit: 0 };
+  return { optimize: 0, preview: 0, beads: 0, edit: 0, gallery: 0, detail: 0 };
 }
 
 function emptyActionMap(): Record<UsageAction, number> {
-  return { upload: 0, download: 0, share: 0, cloud: 0, gallery: 0 };
+  return { upload: 0, download: 0, share: 0, cloud: 0 };
 }
 
 interface TrackerState {
@@ -98,6 +107,62 @@ function readLoggedIn(): boolean {
   }
 }
 
+/** 把累计状态写进 sessionStorage，供下一次导航（画廊 → 详情）接续 */
+function persist(): void {
+  try {
+    // 还没 start 时不要写：否则一个空的 sid 会覆盖掉上一个页面的有效会话
+    if (!state.started || !state.sid) return;
+    sessionStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        sid: state.sid,
+        t: state.startedAt,
+        ms: state.ms,
+        c: state.counts,
+        a: state.actions,
+      })
+    );
+  } catch {
+    /* 隐私模式拒写：退化成「每次导航都是新会话」，数据偏高但不崩 */
+  }
+}
+
+/**
+ * 从 sessionStorage 恢复会话。成功返回 true。
+ *
+ * 为什么必须做：`/gallery`、`/gallery/detail` 是独立路由，每次跳转都是新的
+ * JS 上下文。不接续的话，一个人「首页 → 画廊 → 详情」会被记成 3 个会话，
+ * 会话数虚高、平均时长被砍成 1/3 —— 数据看着有其实不可用。
+ */
+function restore(): boolean {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return false;
+    const p = JSON.parse(raw) as {
+      sid?: string;
+      t?: number;
+      ms?: Partial<Record<UsageModule, number>>;
+      c?: Partial<Record<UsageModule, number>>;
+      a?: Partial<Record<UsageAction, number>>;
+    };
+    if (!p.sid || !/^[A-Za-z0-9_-]{8,40}$/.test(p.sid)) return false;
+    if (!p.t || Date.now() - p.t > SESSION_MAX_AGE || Date.now() < p.t) return false;
+
+    state.sid = p.sid;
+    state.startedAt = p.t;
+    for (const m of MODULES) {
+      state.ms[m] = Math.min(Number(p.ms?.[m]) || 0, MAX_MODULE_MS);
+      state.counts[m] = Math.min(Number(p.c?.[m]) || 0, MAX_COUNT);
+    }
+    for (const a of ACTIONS) {
+      state.actions[a] = Math.min(Number(p.a?.[a]) || 0, MAX_COUNT);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 把当前这段可见时间结算进累计值（会停表） */
 function settle(): void {
   if (state.activeModule && state.activeSince) {
@@ -106,6 +171,9 @@ function settle(): void {
     state.ms[key] = Math.min(state.ms[key] + delta, MAX_MODULE_MS);
   }
   state.activeSince = 0;
+  // 结算完立刻落盘：切模块之后用户可能直接关页面，
+  // 不存的话这段时长就跟着内存一起没了。
+  persist();
 }
 
 /** 取一份「含当前这段未结算时间」的快照，但不停表 */
@@ -125,19 +193,20 @@ function buildPayload() {
     v: state.vid,
     t: state.startedAt,
     u: Date.now(),
-    d: { o: ms.optimize, p: ms.preview, b: ms.beads, e: ms.edit },
+    d: { o: ms.optimize, p: ms.preview, b: ms.beads, e: ms.edit, g: ms.gallery, dt: ms.detail },
     c: {
       o: state.counts.optimize,
       p: state.counts.preview,
       b: state.counts.beads,
       e: state.counts.edit,
+      g: state.counts.gallery,
+      dt: state.counts.detail,
     },
     a: {
       up: state.actions.upload,
       dl: state.actions.download,
       sh: state.actions.share,
       cl: state.actions.cloud,
-      ga: state.actions.gallery,
     },
     li: readLoggedIn() ? 1 : 0,
     dv: typeof window !== 'undefined' && window.innerWidth < 1024 ? 'mobile' : 'desktop',
@@ -208,8 +277,13 @@ export function startUsageTracking(): void {
     if (state.started) return;
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-    state.sid = randomId();
-    state.startedAt = Date.now();
+    // 先试着接续上一次导航留下的会话（首页 → 画廊 → 详情 应该算同一个会话）。
+    // 接不上（首次进入 / 超过 2 小时 / 隐私模式）才新建。
+    const resumed = restore();
+    if (!resumed) {
+      state.sid = randomId();
+      state.startedAt = Date.now();
+    }
     state.loggedIn = readLoggedIn();
 
     // visitorId 跨会话复用；localStorage 被禁（隐私模式/无痕）时退回内存值，
@@ -228,6 +302,8 @@ export function startUsageTracking(): void {
 
     state.started = true;
     state.lastFlushAt = Date.now();
+    // 接续成功的话立刻回写一次，把 startedAt 之类的基准固定下来
+    persist();
 
     document.addEventListener('visibilitychange', () => {
       try {
@@ -295,6 +371,7 @@ export function usageAction(action: UsageAction): void {
   try {
     if (!state.started) return;
     state.actions[action] = Math.min(state.actions[action] + 1, MAX_COUNT);
+    persist();
     maybeFlush();
   } catch {
     /* 静默 */

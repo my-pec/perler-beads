@@ -91,9 +91,9 @@ function payload(over = {}) {
     v: VID,
     t: Date.now() - 60_000,
     u: Date.now(),
-    d: { o: 45_000, p: 12_000, b: 0, e: 0 },
-    c: { o: 2, p: 1, b: 0, e: 0 },
-    a: { up: 1, dl: 0, sh: 0, cl: 0, ga: 0 },
+    d: { o: 45_000, p: 12_000, b: 0, e: 0, g: 0, dt: 0 },
+    c: { o: 2, p: 1, b: 0, e: 0, g: 0, dt: 0 },
+    a: { up: 1, dl: 0, sh: 0, cl: 0 },
     li: 0,
     dv: 'mobile',
     ...over,
@@ -164,14 +164,47 @@ check('A6 爬虫 UA 被跳过（200 + skipped）', bot.status === 200 && jbot.sk
 const unauth = await fetch(`${BASE}/api/admin/usage?days=7`);
 check('A7 未鉴权读聚合返回 401', unauth.status === 401, `status=${unauth.status}`);
 
+// A7b：普通登录用户的 token 也必须被挡。
+// requireAdmin 要求 JWT 带 scope='admin'，普通账号签发的 token 没有这个域。
+// 这条是用户明确问过的「是不是没登录也能拿到使用情况」，端到端验一遍比读代码可靠。
+{
+  const email = `zztestusage${Date.now().toString(36)}@example.com`;
+  const password = 'zztest12345';
+  let userToken = '';
+  try {
+    const reg = await fetch(BASE + '/api/auth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const rj = await reg.json().catch(() => ({}));
+    userToken = rj.token || '';
+    const r = await fetch(`${BASE}/api/admin/usage?days=7`, {
+      headers: { authorization: `Bearer ${userToken}` },
+    });
+    check('A7b 普通用户 token 读使用统计被拒（401）', r.status === 401, `status=${r.status}`);
+  } catch (e) {
+    check('A7b 普通用户 token 读使用统计被拒（401）', false, String(e).slice(0, 80));
+  } finally {
+    // 一定要注销：这是真实写进 users 表的账号
+    if (userToken) {
+      await fetch(BASE + '/api/auth/account', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${userToken}` },
+        body: JSON.stringify({ password }),
+      }).catch(() => {});
+    }
+  }
+}
+
 // 超限值：客户端时钟错乱时，毫秒不能原样写进库
 // 注意这里也要带 dl:1 —— 上报是整行覆盖，任何一次漏带都会把上一轮的值清零，
 // 后面 B6 断言的「覆盖生效」就无从验证了（第一版脚本就栽在这）。
-await post('/api/e', payload({ d: { o: 999_999_999, p: 0, b: 0, e: 0 }, c: { o: 99_999, p: 0, b: 0, e: 0 }, a: { up: 1, dl: 1, sh: 0, cl: 0, ga: 0 } }));
+await post('/api/e', payload({ d: { o: 999_999_999, p: 0, b: 0, e: 0, g: 12_345, dt: 6_789 }, c: { o: 99_999, p: 0, b: 0, e: 0, g: 1, dt: 1 }, a: { up: 1, dl: 1, sh: 0, cl: 0 } }));
 
 // ── B. 数据落库 ─────────────────────────────────────────────────────────
 try {
-  const rows = d1(`SELECT session_id, day, ms_optimize, n_optimize, n_download, visitor_id FROM usage_sessions WHERE session_id = '${SID}'`);
+  const rows = d1(`SELECT session_id, day, ms_optimize, n_optimize, n_download, visitor_id, ms_gallery, ms_detail, n_detail FROM usage_sessions WHERE session_id = '${SID}'`);
   const row = rows[0];
   check('B1 该会话在 D1 里只有 1 行（幂等覆盖生效）', rows.length === 1, `行数=${rows.length}`);
   check('B2 毫秒被截断到 6 小时上限', Number(row?.ms_optimize) === 21_600_000, `ms_optimize=${row?.ms_optimize}`);
@@ -179,6 +212,8 @@ try {
   check('B4 日期分区是今天（UTC+8）', row?.day === dayKey(Date.now()), `day=${row?.day}`);
   check('B5 visitor_id 原样落库', row?.visitor_id === VID, `visitor_id=${row?.visitor_id}`);
   check('B6 最新一次上报覆盖了前一次（下载次数=1）', Number(row?.n_download) === 1, `n_download=${row?.n_download}`);
+  check('B8 画廊页停留可写入并原样读出', Number(row?.ms_gallery) === 12_345, `ms_gallery=${row?.ms_gallery}`);
+  check('B9 详情页停留与进入次数可写入', Number(row?.ms_detail) === 6789 && Number(row?.n_detail) === 1, `ms_detail=${row?.ms_detail} n_detail=${row?.n_detail}`);
 } catch (e) {
   check('B1 查 D1 校验落库内容', false, String(e).slice(0, 120));
 }
@@ -208,8 +243,8 @@ if (adminToken) {
   const shareSum = (body.modules || []).reduce((a, m) => a + (m.share || 0), 0);
   check('A11 模块占比之和约等于 1', Math.abs(shareSum - 1) < 0.02, `sum=${shareSum.toFixed(3)}`);
   check(
-    'A12 模块列表含调整/预览/拼豆/编辑上色',
-    ['optimize', 'preview', 'beads', 'edit'].every((k) => (body.modules || []).some((m) => m.key === k)),
+    'A12 模块列表含调整/预览/拼豆/编辑上色/画廊/详情',
+    ['optimize', 'preview', 'beads', 'edit', 'gallery', 'detail'].every((k) => (body.modules || []).some((m) => m.key === k)),
     (body.modules || []).map((m) => m.key).join(',')
   );
 } else {
@@ -389,6 +424,41 @@ if (SKIP_BROWSER) {
       parsed ? Object.keys(parsed).join(',') : ''
     );
     check('C5 浏览器控制台无 error', consoleErrors.length === 0, consoleErrors.slice(0, 2).join(' | '));
+
+    // ── D. 跨页面会话接续（首页 → 画廊）────────────────────────────────
+    // 验两件事：画廊页确实被统计到；以及跳路由不拆会话。
+    // 不接续的话「首页 → 画廊 → 详情」会被记成 3 笔独立会话，
+    // 会话数虚高、平均时长被砍成 1/3 —— 数据看着有其实没法用。
+    const firstSid = parsed?.s || '';
+    await send('Page.navigate', { url: BASE + '/gallery' });
+    await waitFor('document.readyState === "complete"');
+    await sleep(2600);
+    await ev(`(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      return true;
+    })()`);
+    await sleep(1800);
+
+    const galleryBodies = (await ev('(window.__usageSent || []).slice()')) || [];
+    let g = null;
+    for (const raw of galleryBodies) {
+      try {
+        const j = JSON.parse(raw);
+        if (!g || (j.d?.g || 0) >= (g.d?.g || 0)) g = j;
+      } catch { /* 跳过非 JSON */ }
+    }
+    check('D1 画廊页停留被统计', !!g && (g.d?.g || 0) > 0, g ? `d.g=${g.d?.g} c.g=${g.c?.g}` : '没抓到上报');
+    check(
+      'D2 首页 → 画廊 是同一个会话（sessionStorage 接续生效）',
+      !!g && !!firstSid && g.s === firstSid,
+      `首页 sid=${firstSid || '-'} / 画廊 sid=${g?.s || '-'}`
+    );
+    check(
+      'D3 画廊页上报带着上一页的累计值（不是从 0 重开）',
+      !!g && (g.d?.o || 0) > 0,
+      g ? `d.o=${g.d?.o} d.b=${g.d?.b}` : ''
+    );
 
     kill();
   }
