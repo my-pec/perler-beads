@@ -23,9 +23,43 @@
     "enabled": true
   },
 
+  // 限流（Workers 官方 Rate Limiting binding，边缘按 location 计数）
+  //
+  // 为什么不用自己写的内存计数器：isolate 是分散的，2026-10-31 实测
+  // 同一个 IP 连打 700 次上报，被分散到多个 isolate，每个各自计数，
+  // 一次都没触发 —— 等于没防。这个 binding 的计数在 location 级共享，
+  // 同地区所有 isolate 看到的是同一个数，才真正有约束力。
+  //
+  // 精度：文档明确说「approximate，最终一致」，突发时可能略微超限。
+  // 它的定位是「挡住脚本洪水」，不是「精确计费」，够用。
+  //
+  // 两个维度：
+  //  · USAGE_IP_LIMITER  单 IP 60 次/分钟。正常用户 30 秒最多上报一次（=2 次/分钟），
+  //    60 是 30 倍余量 —— 第一版设的 20 太紧了：一个宿舍/公司共用出口、
+  //    几个人同时开着页面就会踩线，统计被误伤得比被攻击还严重。
+  //  · USAGE_GLOBAL_LIMITER 全站 500 次/分钟。日活千级的站峰值也只有几十次/分钟，
+  //    留足余量；对「脚本洪水」它设了个硬上限（打满 10 万行要好几个小时）。
+  //
+  // namespace_id 是本账号内唯一的正整数，和别的 Worker 错开。
+  "ratelimits": [
+    {
+      "name": "USAGE_IP_LIMITER",
+      "namespace_id": "478301",
+      "simple": { "limit": 60, "period": 60 }
+    },
+    {
+      "name": "USAGE_GLOBAL_LIMITER",
+      "namespace_id": "478302",
+      "simple": { "limit": 500, "period": 60 }
+    }
+  ],
+
   "vars": {
     "ENV": "production",
     // 前端允许的来源，逗号分隔。改成自有域名后把 pages.dev 也留着。
-    "ALLOWED_ORIGINS": "https://pindou-tuyang.pages.dev,http://127.0.0.1:3000,http://127.0.0.1:5180"
+    // 2026-10-31 修正：原来漏了自定义域名 pindou.showai.online —— 之前没出问题
+    // 是因为浏览器同源请求不校验 CORS 头，纯属侥幸没被撞上。
+    // 现在这个名单还被 /api/e 的 Origin 校验用着，再漏就是直接拒掉真实用户。
+    "ALLOWED_ORIGINS": "https://pindou.showai.online,https://pindou-tuyang.pages.dev,http://127.0.0.1:3000,http://127.0.0.1:5180"
   }
 }

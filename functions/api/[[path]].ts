@@ -53,10 +53,17 @@ export const onRequest = async (context: {
   // 而这一层（Pages Functions）看到的 cf-connecting-ip 才是真实用户 IP。
   // Worker 拿到的那一跳的 IP 已经是 Cloudflare 内部地址，拿来限流会误伤所有人。
   const clientIp = req.headers.get('cf-connecting-ip') || '';
+  // 原始访问域名同样只在这一层看得到。Worker 那边看到的 host 是 worker 自己的域名，
+  // 想判断「这个请求是不是本站发出的」只能靠转发这一条。
+  // 不带过去的话，Worker 只能靠 ALLOWED_ORIGINS 白名单猜，
+  // 而白名单漏配一个域名就会把全部真实用户误伤（2026-10-31 就漏了自定义域名）。
+  const originHost = req.headers.get('host') || '';
   for (const name of HOP_BY_HOP) headers.delete(name);
-  // 先删再接，避免客户端自己伪造 x-client-ip 绕过 IP 维度限流
+  // 先删再接，避免客户端自己伪造 x-client-ip / x-origin-host 绕过校验
   headers.delete('x-client-ip');
   if (clientIp) headers.set('x-client-ip', clientIp);
+  headers.delete('x-origin-host');
+  if (originHost) headers.set('x-origin-host', originHost);
 
   const init: RequestInit = { method: req.method, headers, redirect: 'manual' };
   // GET/HEAD 不能带 body，其余方法原样透传（Request.body 是流，不占额外内存）

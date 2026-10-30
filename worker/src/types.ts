@@ -1,4 +1,16 @@
 /**
+ * Workers 官方限流 binding（wrangler.jsonc 的 ratelimits）。
+ *
+ * 手写一份类型而不是引 @cloudflare/workers-types 的 RateLimit：
+ * 这里只用到 limit()，自己声明能省掉对具体类型包版本的依赖。
+ * 可选（`?`）是有意的 —— 本地 `wrangler dev` 或配置缺失时不能把接口打挂，
+ * 调用处会先判空再降级。
+ */
+export interface RateLimiterBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+/**
  * Worker 运行时环境变量与绑定。
  */
 export interface Env {
@@ -14,6 +26,10 @@ export interface Env {
   WEBHOOK_SECRET?: string;
   /** 管理后台密码（wrangler secret put ADMIN_PASSWORD 设置，勿写进代码库） */
   ADMIN_PASSWORD?: string;
+  /** 匿名统计：单 IP 限流（20 次/分钟） */
+  USAGE_IP_LIMITER?: RateLimiterBinding;
+  /** 匿名统计：全站限流（300 次/分钟） */
+  USAGE_GLOBAL_LIMITER?: RateLimiterBinding;
 }
 
 /** 计划定义：与前端的权益判断保持一致 */
