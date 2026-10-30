@@ -73,22 +73,27 @@ try {
   };
   // 线上首屏是 SSR 先出、React 后接管：点早了等于点在一张静态标签上，什么都不会发生。
   // 本地静态服务器毫秒级完成接管，所以同一套断言在本地全绿、上线后 320px 那步超时。
-  // 这里不改任何断言，只把"点一次然后死等 30 秒"换成"先探一次、没到位才补点"，最多 6 次。
-  // 先探后点是关键：空白画布这类开关按钮，多点一次就又被关掉了。
-  const clickUntil = async (text, expression, times = 6) => {
+  // 这里不改任何断言，只把"点一次然后死等 30 秒"换成"先探一次、没到位才补点"，最多 4 次。
+  // 两个细节都是踩出来的：
+  // ① 先探后点——空白画布、登录胶囊这类开关按钮，多点一次就又被关掉了；
+  // ② 点完给 2 秒观察窗——公网上面板要几百毫秒才画出来，只给 250ms 会误判成没点开，
+  //    接着补点一次正好把刚打开的面板又关回去，来回拉锯永远等不到。
+  const clickUntil = async (text, expression, times = 4) => {
+    try { await until(expression, 1); return; } catch {}
     for (let i = 0; i < times; i++) {
-      try { await until(expression, 1); return; } catch {}
       if (!(await clickText(text))) { await pause(400); continue; }
-      await pause(200);
+      try { await until(expression, 8); return; } catch {}
+      await pause(300);
     }
     await until(expression, 40);
   };
   // 同上，但点击走 JS（图标按钮没有 innerText，clickText 按文字找不到它）。
-  const evalUntil = async (action, expression, times = 6) => {
+  const evalUntil = async (action, expression, times = 4) => {
+    try { await until(expression, 1); return; } catch {}
     for (let i = 0; i < times; i++) {
-      try { await until(expression, 1); return; } catch {}
       await ev(action);
-      await pause(200);
+      try { await until(expression, 8); return; } catch {}
+      await pause(300);
     }
     await until(expression, 40);
   };
@@ -177,7 +182,11 @@ try {
       // 上一步的反馈弹层还盖着页面，先关掉再点页脚
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
       await until(`!document.body.innerText.includes('发送给管理员')`, 20);
+      // 分两步等：先等弹层出现（此时按钮已被遮罩盖住，再点一次会点到遮罩把它关掉，
+      // 所以不能把"图加载完"塞进 clickUntil 的条件里），再单独等图片下载完。
       await clickUntil('赞赏支持', `!!document.querySelector('[role="dialog"] img[src="/donation-qr.png"]')`);
+      const QR_READY = `(() => { const i=document.querySelector('[role="dialog"] img[src="/donation-qr.png"]'); return !!i && i.complete && i.naturalWidth > 0; })()`;
+      await until(QR_READY, 80);
       check('手机页脚赞赏入口能开出赞赏码', await ev(`(() => {
         const img=document.querySelector('[role="dialog"] img[src="/donation-qr.png"]');
         return !!img && img.naturalWidth > 0 && (img.getAttribute('alt') || '').includes('赞赏码');
@@ -187,6 +196,7 @@ try {
     }
     if (width === 1440) {
       await clickUntil('请作者喝一杯奶茶', `!!document.querySelector('[role="dialog"] img[src="/donation-qr.png"]')`);
+      await until(`(() => { const i=document.querySelector('[role="dialog"] img[src="/donation-qr.png"]'); return !!i && i.complete && i.naturalWidth > 0; })()`, 80);
       check('桌面页脚赞赏按钮能开出赞赏码', true);
       await shot('home-donation-1440');
       await clickUntil('以后再说', `!document.querySelector('[role="dialog"]')`);
