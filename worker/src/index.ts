@@ -18,6 +18,7 @@ import { webhookRoutes } from './routes/webhooks';
 import { healthRoutes } from './routes/health';
 import { adminRoutes } from './routes/admin';
 import { adminFeedbackRoutes, feedbackRoutes } from './routes/feedback';
+import { usageRoutes } from './routes/usage';
 import { AppVars, Env } from './types';
 
 const app = new Hono<{ Bindings: Env; Variables: AppVars }>();
@@ -56,6 +57,10 @@ app.route('/api/webhook', webhookRoutes);
 app.route('/api/feedback', feedbackRoutes);
 app.route('/api/admin/feedback', adminFeedbackRoutes);
 app.route('/api/admin', adminRoutes);
+// 匿名使用统计上报。路径故意起得中性（/api/e 而不是 /api/track）：
+// 广告拦截器按路径名拦请求，带 track/analytics 字样的会被 uBlock 一类直接掐掉，
+// 而这类用户放弃上报会让「手机端时长」系统性偏低。
+app.route('/api', usageRoutes);
 
 app.notFound((c) => c.json({ error: 'not_found', path: c.req.path }, 404));
 

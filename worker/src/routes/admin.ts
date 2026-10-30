@@ -15,6 +15,9 @@ import { Hono, type Context } from 'hono';
 import { signJwt, verifyJwt } from '../lib/auth';
 import { requireAdmin } from '../lib/guard';
 import { fail } from '../lib/util';
+// 日期分区与保留期跟上报口共用同一份实现：如果这里另写一份，
+// 某天改了时区或保留天数，两边就会对不上（后台看到的日期和实际存的不是一回事）。
+import { RETENTION_DAYS, dayKey } from './usage';
 import { AppVars, Env } from '../types';
 
 type Bindings = { Bindings: Env; Variables: AppVars };
@@ -130,6 +133,140 @@ adminRoutes.get('/stats', async (c) => {
       hidden: hidden?.n ?? 0,
       newThisWeek: week?.n ?? 0,
     },
+  });
+});
+
+/**
+ * 使用情况统计：日活、模块时长占比、关键动作次数。
+ *
+ * 口径说明（不写清楚的话，看数字的人一定会误读）：
+ *  · visitors = 按 visitor_id 去重的**设备数**，不是人数也不是人次；
+ *    sessions = 会话数，同一个人换设备/清缓存都算新的。两个数字会差 2~3 倍，正常。
+ *  · 时长只统计**页面在前台**的时间。锁屏、切到微信都不计，所以「打开放着不管」
+ *    不会把平均时长拉到几小时。
+ *  · avgMinutes 是「有作品的会话」的平均时长 —— 只打开首页看一眼的会话会把均值
+ *    稀释到没意义，那是流量数据，不该混进「使用深度」里。
+ *
+ * 顺手做保留期清理：不引 cron（省一个要维护的额度项），管理员点开看的时候删一遍
+ * 半年前的行就够了 —— 这个接口一个月也不会被调用几次。
+ */
+adminRoutes.get('/usage', async (c) => {
+  if (!(await requireAdmin(c))) return fail(c, 401, 'unauthorized', '管理会话已失效，请重新登录');
+
+  const days = Math.min(Math.max(Number(c.req.query('days') || 30), 1), 180);
+  const from = dayKey(Date.now() - (days - 1) * 24 * 3600 * 1000);
+
+  // 保留期清理，失败不影响查询
+  const cutoff = dayKey(Date.now() - RETENTION_DAYS * 24 * 3600 * 1000);
+  await c.env.DB.prepare('DELETE FROM usage_sessions WHERE day < ?1')
+    .bind(cutoff)
+    .run()
+    .catch(() => {
+      /* 清理失败不该让后台打不开 */
+    });
+
+  const [dailyRes, sumRes, deviceRes] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT day,
+              COUNT(DISTINCT visitor_id) AS visitors,
+              COUNT(*) AS sessions,
+              CAST(COALESCE(SUM(ms_optimize + ms_preview + ms_beads + ms_edit), 0) / 60000 AS INTEGER) AS minutes
+         FROM usage_sessions
+        WHERE day >= ?1
+        GROUP BY day
+        ORDER BY day ASC`
+    )
+      .bind(from)
+      .all<{ day: string; visitors: number; sessions: number; minutes: number }>(),
+    c.env.DB.prepare(
+      `SELECT COUNT(*) AS sessions,
+              COUNT(DISTINCT visitor_id) AS visitors,
+              COALESCE(SUM(ms_optimize), 0) AS msO,
+              COALESCE(SUM(ms_preview), 0)  AS msP,
+              COALESCE(SUM(ms_beads), 0)    AS msB,
+              COALESCE(SUM(ms_edit), 0)     AS msE,
+              COALESCE(SUM(n_optimize), 0)  AS nO,
+              COALESCE(SUM(n_preview), 0)   AS nP,
+              COALESCE(SUM(n_beads), 0)     AS nB,
+              COALESCE(SUM(n_edit), 0)      AS nE,
+              COALESCE(SUM(n_upload), 0)    AS nUp,
+              COALESCE(SUM(n_download), 0)  AS nDl,
+              COALESCE(SUM(n_share), 0)     AS nSh,
+              COALESCE(SUM(n_cloud), 0)     AS nCl,
+              COALESCE(SUM(n_gallery), 0)   AS nGa,
+              COALESCE(SUM(CASE WHEN n_download > 0 THEN 1 ELSE 0 END), 0) AS dlSessions,
+              COALESCE(SUM(CASE WHEN ms_optimize + ms_preview + ms_beads + ms_edit > 0 THEN 1 ELSE 0 END), 0) AS activeSessions
+         FROM usage_sessions
+        WHERE day >= ?1`
+    )
+      .bind(from)
+      .first<Record<string, number>>(),
+    c.env.DB.prepare(
+      `SELECT COALESCE(device, 'unknown') AS device, COUNT(*) AS sessions
+         FROM usage_sessions
+        WHERE day >= ?1
+        GROUP BY COALESCE(device, 'unknown')
+        ORDER BY sessions DESC`
+    )
+      .bind(from)
+      .all<{ device: string; sessions: number }>(),
+  ]);
+
+  const s = sumRes ?? {};
+  const num = (k: string) => Number(s[k] ?? 0);
+
+  const moduleDefs: Array<[string, string, string, string]> = [
+    ['optimize', '调整', 'msO', 'nO'],
+    ['preview', '预览', 'msP', 'nP'],
+    ['beads', '拼豆', 'msB', 'nB'],
+    ['edit', '编辑上色', 'msE', 'nE'],
+  ];
+  const totalMs = moduleDefs.reduce((acc, [, , msKey]) => acc + num(msKey), 0);
+  const modules = moduleDefs.map(([key, label, msKey, nKey]) => {
+    const ms = num(msKey);
+    return {
+      key,
+      label,
+      ms,
+      minutes: Math.round(ms / 60000),
+      // 占比按毫秒算，避免四舍五入后加起来不等于 100%
+      share: totalMs > 0 ? Number((ms / totalMs).toFixed(4)) : 0,
+      enters: num(nKey),
+      // 平均每次进入停留多久 —— 比「总时长高」更能说明这个模块好不好用
+      avgSeconds: num(nKey) > 0 ? Math.round(ms / 1000 / num(nKey)) : 0,
+    };
+  });
+
+  const actionDefs: Array<[string, string, string]> = [
+    ['upload', '上传图片', 'nUp'],
+    ['download', '导出图纸', 'nDl'],
+    ['share', '分享', 'nSh'],
+    ['cloud', '存云端', 'nCl'],
+    ['gallery', '逛画廊', 'nGa'],
+  ];
+  const actions = actionDefs.map(([key, label, nKey]) => ({ key, label, count: num(nKey) }));
+
+  const sessions = num('sessions');
+  const activeSessions = num('activeSessions');
+  const totalMinutes = Math.round(totalMs / 60000);
+
+  return c.json({
+    ok: true,
+    retentionDays: RETENTION_DAYS,
+    range: { days, from, to: dayKey(Date.now()) },
+    totals: {
+      visitors: num('visitors'),
+      sessions,
+      minutes: totalMinutes,
+      // 只对有实际使用的会话求平均，避免「打开就走」把均值稀释成 0.2 分钟
+      avgMinutes: activeSessions > 0 ? Number((totalMinutes / activeSessions).toFixed(1)) : 0,
+      // 导出率：有使用的会话里，多大比例真的导出了图纸
+      downloadRate: sessions > 0 ? Number((num('dlSessions') / sessions).toFixed(3)) : 0,
+    },
+    daily: dailyRes.results ?? [],
+    modules,
+    actions,
+    devices: deviceRes.results ?? [],
   });
 });
 

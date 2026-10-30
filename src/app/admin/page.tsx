@@ -19,6 +19,7 @@ import {
   adminSetHidden,
   adminSetVisibility,
   adminStats,
+  adminUsage,
   adminUpdateFeedback,
   clearAdminToken,
   fetchAdminFeedbackImage,
@@ -26,6 +27,7 @@ import {
   type AdminFeedback,
   type AdminProject,
   type AdminStats,
+  type AdminUsage,
   type FeedbackStatus,
 } from '../../lib/api';
 
@@ -40,6 +42,22 @@ interface AdminUser {
 function formatTime(ts: number | null): string {
   if (!ts) return '—';
   return new Date(ts).toLocaleString('zh-CN', { hour12: false });
+}
+
+/** 分钟 → 人类可读。统计页里全是分钟数，直接显示「186 分」没人算得出几小时 */
+function fmtDuration(minutes: number): string {
+  if (!minutes) return '0';
+  if (minutes < 1) return '<1 分';
+  if (minutes < 60) return `${Math.round(minutes)} 分`;
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return m > 0 ? `${h} 时 ${m} 分` : `${h} 时`;
+}
+
+function fmtSeconds(seconds: number): string {
+  if (seconds < 1) return '0 秒';
+  if (seconds < 60) return `${Math.round(seconds)} 秒`;
+  return fmtDuration(Math.round(seconds / 60));
 }
 
 const FEEDBACK_CATEGORY_LABEL: Record<string, string> = {
@@ -376,6 +394,8 @@ export default function AdminPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [stats, setStats] = useState<AdminStats | null>(null);
+  const [usage, setUsage] = useState<AdminUsage | null>(null);
+  const [usageDays, setUsageDays] = useState(30);
   const [projects, setProjects] = useState<AdminProject[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [feedbacks, setFeedbacks] = useState<AdminFeedback[]>([]);
@@ -403,6 +423,16 @@ export default function AdminPage() {
     }
   }, []);
 
+  /** 使用统计单独拉：它挂了不该把整个后台打成错误页（统计是最不关键的那块） */
+  const loadUsage = useCallback(async (days: number) => {
+    setUsageDays(days);
+    try {
+      setUsage(await adminUsage(days));
+    } catch (e) {
+      console.warn('使用统计加载失败', e);
+    }
+  }, []);
+
   const load = useCallback(async (q: string) => {
     setLoading(true);
     setError(null);
@@ -419,6 +449,8 @@ export default function AdminPage() {
       setFeedbacks(f.feedback);
       setFeedbackCounts(f.counts);
       setFeedbackFilter('');
+      // 不 await：统计是附加信息，让它慢慢拉，别拖慢作品/用户列表的呈现
+      void loadUsage(30);
     } catch (e) {
       const status = e instanceof Error && 'status' in e ? (e as { status: number }).status : 0;
       if (status === 401) {
@@ -429,7 +461,7 @@ export default function AdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [toLogin]);
+  }, [toLogin, loadUsage]);
 
   useEffect(() => {
     if (!getAdminToken()) {
@@ -519,6 +551,149 @@ export default function AdminPage() {
               <p className="mt-1 text-xl font-semibold">{card.value}</p>
             </div>
           ))}
+        </section>
+      )}
+
+      {/* ── 使用情况（匿名埋点，src/lib/usageTracker.ts）────────────────────
+          口径提醒：visitors 是「按浏览器去重的设备数」，不是人数；
+          时长只统计页面在前台的时间。看数字前先看这两句，否则很容易误判。 */}
+      {usage && (
+        <section className="mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-medium text-gray-700 dark:text-gray-200">
+              使用情况
+              <span className="ml-2 text-[11px] font-normal text-gray-400">
+                保留 {usage.retentionDays} 天 · {usage.range.from} ~ {usage.range.to}
+              </span>
+            </h2>
+            <div className="flex gap-1">
+              {[7, 30, 90].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => void loadUsage(d)}
+                  className={`min-h-[32px] rounded-lg border px-2.5 text-xs transition-colors ${
+                    usageDays === d
+                      ? 'border-pink-300 bg-pink-50 text-pink-600 dark:border-pink-500/40 dark:bg-pink-500/10 dark:text-pink-300'
+                      : 'border-gray-200 text-gray-500 hover:border-pink-200 hover:text-pink-600 dark:border-gray-700 dark:text-gray-400'
+                  }`}
+                >
+                  {d} 天
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {usage.totals.sessions === 0 ? (
+            <p className="mt-3 rounded-xl border border-dashed border-gray-300 px-3 py-6 text-center text-xs leading-relaxed text-gray-400 dark:border-gray-700">
+              这段时间还没有统计数据。
+              <br />
+              有真实访问后才开始累积（每个会话最多 30 秒报一次，只记匿名模块时长与动作，不记图片与账号）。
+            </p>
+          ) : (
+            <>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  { label: '访客（设备）', value: usage.totals.visitors, hint: '按浏览器去重' },
+                  { label: '会话数', value: usage.totals.sessions, hint: '每次打开算一次' },
+                  { label: '总时长', value: fmtDuration(usage.totals.minutes), hint: '前台可见时间' },
+                  { label: '平均时长', value: `${usage.totals.avgMinutes} 分`, hint: '每个有效会话' },
+                ].map((card) => (
+                  <div
+                    key={card.label}
+                    className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900"
+                  >
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{card.label}</p>
+                    <p className="mt-1 text-xl font-semibold">{card.value}</p>
+                    <p className="mt-0.5 text-[11px] text-gray-400">{card.hint}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* 每日访客柱状图：只画有人来的日子，空白由 X 轴首尾日期交代 */}
+              <div className="mt-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                <div className="flex items-baseline justify-between">
+                  <p className="text-xs text-gray-500 dark:text-gray-400">每日访客</p>
+                  <p className="text-[11px] text-gray-400">
+                    单日最高 {Math.max(...usage.daily.map((d) => d.visitors), 0)} 人
+                  </p>
+                </div>
+                <div className="mt-2 flex h-24 items-end gap-[2px]">
+                  {usage.daily.map((d) => {
+                    const peak = Math.max(...usage.daily.map((x) => x.visitors), 1);
+                    const h = Math.max(3, Math.round((d.visitors / peak) * 92));
+                    return (
+                      <div
+                        key={d.day}
+                        className="min-w-[2px] flex-1 rounded-t bg-pink-400/70 hover:bg-pink-500"
+                        style={{ height: `${h}px` }}
+                        title={`${d.day}：${d.visitors} 人 / ${d.sessions} 个会话 / ${fmtDuration(d.minutes)}`}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="mt-1 flex justify-between text-[11px] text-gray-400">
+                  <span>{usage.daily[0]?.day}</span>
+                  <span>{usage.daily[usage.daily.length - 1]?.day}</span>
+                </div>
+              </div>
+
+              <div className="mt-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                <p className="text-xs text-gray-500 dark:text-gray-400">模块时长占比</p>
+                <div className="mt-2.5 space-y-2.5">
+                  {usage.modules.map((m) => (
+                    <div key={m.key}>
+                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="font-medium text-gray-700 dark:text-gray-200">{m.label}</span>
+                        <span className="text-gray-400">
+                          {Math.round(m.share * 100)}% · {fmtDuration(m.minutes)} · 进 {m.enters} 次 · 每次{' '}
+                          {fmtSeconds(m.avgSeconds)}
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+                        <div
+                          className="h-full rounded-full bg-pink-400"
+                          style={{ width: `${Math.max(1, Math.round(m.share * 100))}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] leading-relaxed text-gray-400">
+                  时长只算页面在前台的时间：切到微信、锁屏都不计。所以这里比「打开到关闭」的跨度小，是正常的。
+                  「每次」= 平均每次切进这个模块停留多久，比总时长更能说明这个模块好不好用。
+                </p>
+              </div>
+
+              <div className="mt-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                <div className="flex items-baseline justify-between">
+                  <p className="text-xs text-gray-500 dark:text-gray-400">关键动作</p>
+                  <p className="text-[11px] text-gray-400">
+                    导出率 {Math.round(usage.totals.downloadRate * 100)}%（会话里真的导出了的比例）
+                  </p>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {usage.actions.map((a) => (
+                    <div key={a.key} className="rounded-lg bg-gray-50 px-2 py-1.5 dark:bg-gray-800">
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400">{a.label}</p>
+                      <p className="text-base font-semibold">{a.count}</p>
+                    </div>
+                  ))}
+                </div>
+                {usage.devices.length > 0 && (
+                  <p className="mt-2 text-[11px] text-gray-400">
+                    设备分布：
+                    {usage.devices
+                      .map((d) =>
+                        `${d.device === 'mobile' ? '手机' : d.device === 'desktop' ? '桌面' : '未知'} ${d.sessions}`
+                      )
+                      .join(' · ')}
+                    个会话
+                  </p>
+                )}
+              </div>
+            </>
+          )}
         </section>
       )}
 

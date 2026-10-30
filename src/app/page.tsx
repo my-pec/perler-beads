@@ -33,6 +33,9 @@ import DownloadSettingsModal, { gridLineColorOptions } from '../components/Downl
 import CheckInModal from '../components/CheckInModal';
 import { brand } from '../config/brand';
 import { downloadImage, importCsvData } from '../utils/imageDownloader';
+// 匿名使用统计（第一方埋点，落到自己的 D1）。不接第三方，不记图片内容与账号。
+// 内部全包 try/catch，接口挂了也不会影响出图。
+import { startUsageTracking, usageAction, usageEnter, type UsageModule } from '../lib/usageTracker';
 
 import { 
   colorSystemOptions, 
@@ -391,6 +394,20 @@ export default function Home() {
       text: brand.sourceNote,
     },
   });
+
+  // ── 匿名使用统计（src/lib/usageTracker.ts）─────────────────────────────
+  // 回答「哪个模块用得多、停留多久」，不记图片、不记账号、不存 IP。
+  // 挂载即开始跟踪（这样「上传」这个动作才统计得到），但**有作品之后**才进模块计时——
+  // 落地面徘徊的时间不该算进「调整」模块。
+  useEffect(() => {
+    startUsageTracking();
+  }, []);
+
+  const usageModule: UsageModule = isManualColoringMode && displayMode === 'beads' ? 'edit' : displayMode;
+  useEffect(() => {
+    if (!hasWork) return;
+    usageEnter(usageModule);
+  }, [usageModule, hasWork]);
 
   // 水印设置：从本地读回上次的选择（对齐参考站的 perler-watermark-config）
   const watermarkLoadedRef = useRef(false);
@@ -1452,6 +1469,7 @@ export default function Home() {
         setExcludedColorKeys(new Set()); // ++ 重置排除列表 ++
         setCurrentCloudProjectId(null);
         setShareCode(null);
+        usageAction('upload');
         processFile(file);
       } else {
         alert(`不支持的文件类型: ${file.type || '未知'}。请选择 JPG、PNG、GIF 格式的图片文件，或 CSV 数据文件。\n文件名: ${file.name}`);
@@ -1488,6 +1506,7 @@ export default function Home() {
           setExcludedColorKeys(new Set()); // ++ 重置排除列表 ++
           setCurrentCloudProjectId(null);
           setShareCode(null);
+          usageAction('upload');
           processFile(file);
         } else {
           alert(`不支持的文件类型: ${file.type || '未知'}。请拖放 JPG、PNG、GIF 格式的图片文件，或 CSV 数据文件。\n文件名: ${file.name}`);
@@ -2323,6 +2342,7 @@ export default function Home() {
         showToast('当前画布没有可分享的豆子');
         return;
       }
+      usageAction('share');
       setIsShareOpen(true);
     };
 
@@ -2369,6 +2389,9 @@ export default function Home() {
 
     // --- Download function (ensure filename includes palette) ---
     const handleDownloadRequest = (options?: GridDownloadOptions, action: DownloadAction = 'pattern') => {
+        // 只在真的走导出时记一次：这个函数在「下载设置」弹窗确认后被调用，
+        // 单纯打开设置弹窗又关掉不算导出（那是最常见的半途流失，不能混进来）。
+        usageAction('download');
         // 调用移动到utils/imageDownloader.ts中的downloadImage函数
         downloadImage({
           mappedPixelData: compositeGrid,
@@ -3989,6 +4012,7 @@ export default function Home() {
           </button>
           <a
             href="/gallery"
+            onClick={() => usageAction('gallery')}
             className="hidden h-8 items-center rounded-lg px-2.5 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 md:inline-flex"
           >
             画廊
@@ -4071,7 +4095,10 @@ export default function Home() {
                   </button>
                   <a
                     href="/gallery"
-                    onClick={() => setIsMoreMenuOpen(false)}
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      usageAction('gallery');
+                    }}
                     className="flex w-full items-center px-3.5 py-2.5 text-left text-sm text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800"
                   >
                     社区画廊
@@ -4876,6 +4903,7 @@ export default function Home() {
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <a
                   href="/gallery"
+                  onClick={() => usageAction('gallery')}
                   className="rounded-xl border border-gray-200 px-3 py-3 text-left text-sm text-gray-700 transition hover:border-pink-300 hover:text-pink-600 dark:border-gray-700 dark:text-gray-200"
                 >
                   社区画廊
@@ -5171,6 +5199,7 @@ export default function Home() {
         onSaved={(p) => {
           setCurrentCloudProjectId(p.id);
           setShareCode(null);
+          usageAction('cloud');
         }}
       />
 

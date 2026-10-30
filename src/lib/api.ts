@@ -429,6 +429,53 @@ export function adminStats() {
   return request<{ stats: AdminStats }>('/api/admin/stats', { token: getAdminToken() || '' });
 }
 
+/** 某一天的汇总（只包含有数据的天，没访问的日子不会出现） */
+export interface AdminUsageDaily {
+  day: string;
+  visitors: number;
+  sessions: number;
+  minutes: number;
+}
+
+export interface AdminUsageModule {
+  key: string;
+  label: string;
+  ms: number;
+  minutes: number;
+  /** 占总时长的比例，0~1 */
+  share: number;
+  /** 进入次数 */
+  enters: number;
+  /** 平均每次进入停留多少秒 —— 比总时长更能说明这个模块好不好用 */
+  avgSeconds: number;
+}
+
+export interface AdminUsage {
+  ok: boolean;
+  retentionDays: number;
+  range: { days: number; from: string; to: string };
+  totals: {
+    visitors: number;
+    sessions: number;
+    minutes: number;
+    avgMinutes: number;
+    /** 有使用的会话里，真的导出过图纸的比例 */
+    downloadRate: number;
+  };
+  daily: AdminUsageDaily[];
+  modules: AdminUsageModule[];
+  actions: Array<{ key: string; label: string; count: number }>;
+  devices: Array<{ device: string; sessions: number }>;
+}
+
+/**
+ * 使用情况统计。
+ * visitors 是「按浏览器去重的设备数」不是人数，sessions 是会话数，两者差 2~3 倍属正常。
+ */
+export function adminUsage(days = 30) {
+  return request<AdminUsage>(`/api/admin/usage?days=${days}`, { token: getAdminToken() || '' });
+}
+
 export interface AdminProject {
   id: string;
   name: string;
