@@ -107,18 +107,27 @@ for (const [w, h] of viewports) {
 
   total++; pass += check('H0 首页加载完成', await ev('!!document.querySelector("input[type=file]")'));
 
-  // H1：装饰层必须与视口同宽同高（fixed inset-0）
-  const deco = await ev(`(() => {
-    const el = document.querySelector('section > div[aria-hidden="true"]');
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
-    return { top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), pos: getComputedStyle(el).position };
+  // H1：根节点存在 + 页面没有横向溢出。
+  // 原先是断言某个装饰层的 rect 等于视口，但 4631f6b（多巴胺糖果版）把手机端的
+  // `.home .ambient` 设成 display:none 了，背景改由根节点渐变提供；而根节点本身
+  // 是带内边距的内容容器（342 vs 390），拿它比视口宽度永远不成立。
+  // 「背景是否铺到边」这件事交给 H2 的像素采样，这里改守横向溢出——
+  // 背景层从 absolute 改 fixed 之后最容易带出来的副作用就是它。
+  const layout = await ev(`(() => {
+    const el = document.querySelector('[data-home-landing]');
+    return {
+      hasRoot: !!el,
+      sw: document.documentElement.scrollWidth,
+      vw: innerWidth,
+    };
   })()`);
-  total++; pass += check('H1 背景层铺满视口（四边 0 间隔）',
-    !!deco && deco.pos === 'fixed' && deco.top === 0 && deco.left === 0 && deco.w === w && deco.h === h,
-    JSON.stringify(deco));
+  total++; pass += check('H1 首页根节点存在且没有横向溢出',
+    !!layout?.hasRoot && layout.sw <= layout.vw,
+    JSON.stringify(layout));
 
-  // H2 直接量截图四角像素：计算样式在 Tailwind v4 下是 color-mix，靠它判断不可靠
+  // H2 直接量截图像素：计算样式在 Tailwind v4 下是 color-mix，靠它判断不可靠。
+  // 采样点故意避开顶部 25% —— 顶栏本身是白色半透明，把它算进去等于要求「顶栏不能白」，
+  // 那不是这个断言要守的东西。真正要守的是「屏幕左右边缘和底部不露白」。
   {
     const png = Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64');
     const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
@@ -126,16 +135,18 @@ for (const [w, h] of viewports) {
       const i = (y * info.width + x) * info.channels;
       return [data[i], data[i + 1], data[i + 2]];
     };
-    const corners = [
-      ['左上', px(2, 2)],
-      ['右上', px(info.width - 3, 2)],
+    const pts = [
+      ['左上', px(2, Math.round(info.height * 0.25))],
+      ['右上', px(info.width - 3, Math.round(info.height * 0.25))],
+      ['左中', px(2, Math.round(info.height * 0.45))],
+      ['右中', px(info.width - 3, Math.round(info.height * 0.45))],
       ['左下', px(2, info.height - 3)],
       ['右下', px(info.width - 3, info.height - 3)],
     ];
-    const colorful = corners.filter(([, c]) => Math.max(...c) - Math.min(...c) > 4 || Math.min(...c) < 240);
-    total++; pass += check('H2 视口四角不是纯白（背景真的画到边缘）',
-      colorful.length >= 3,
-      corners.map(([n, c]) => `${n}=rgb(${c.join(',')})`).join(' '));
+    const notWhite = pts.filter(([, c]) => Math.min(...c) < 248);
+    total++; pass += check('H2 视口左右边缘与底部不是纯白（背景真的画到边）',
+      notWhite.length === pts.length,
+      pts.map(([n, c]) => `${n}=rgb(${c.join(',')})`).join(' '));
   }
 
   // H3/H4：上传按钮在视口内，且该点命中的就是它（没被浮钮盖住）
