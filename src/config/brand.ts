@@ -100,6 +100,6 @@ export const brand = {
   /** 是否显示“专业工作台”引导弹窗（默认关闭） */
   showProWorkbenchModal: false,
 
-  /** 是否显示作者捐赠入口（默认关闭） */
-  showDonation: false,
+  /** 是否显示作者赞赏入口。开着的是微信赞赏码（public/donation-qr.png），不接任何支付 */
+  showDonation: true,
 };

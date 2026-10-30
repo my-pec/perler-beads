@@ -172,6 +172,24 @@ try {
       await clickUntil('写一条反馈', `document.body.innerText.includes('发送给管理员')`);
       check('反馈入口正常', true);
       await shot('home-mobile-ui-feedback');
+
+      // 赞赏码：手机上是一行低调文字入口，点开必须是真能显示的图，不能只剩一句"扫上方二维码"
+      // 上一步的反馈弹层还盖着页面，先关掉再点页脚
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await until(`!document.body.innerText.includes('发送给管理员')`, 20);
+      await clickUntil('赞赏支持', `!!document.querySelector('[role="dialog"] img[src="/donation-qr.png"]')`);
+      check('手机页脚赞赏入口能开出赞赏码', await ev(`(() => {
+        const img=document.querySelector('[role="dialog"] img[src="/donation-qr.png"]');
+        return !!img && img.naturalWidth > 0 && (img.getAttribute('alt') || '').includes('赞赏码');
+      })()`));
+      await shot('home-donation-390');
+      await clickUntil('以后再说', `!document.querySelector('[role="dialog"]')`);
+    }
+    if (width === 1440) {
+      await clickUntil('请作者喝一杯奶茶', `!!document.querySelector('[role="dialog"] img[src="/donation-qr.png"]')`);
+      check('桌面页脚赞赏按钮能开出赞赏码', true);
+      await shot('home-donation-1440');
+      await clickUntil('以后再说', `!document.querySelector('[role="dialog"]')`);
     }
   }
   // 新建图纸后首页专属内容退出，不侵入工作台。

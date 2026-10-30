@@ -5013,7 +5013,7 @@ export default function Home() {
         {brand.showDonation && (
         <button
           onClick={() => setIsDonationModalOpen(true)}
-          className="mb-5 px-6 py-2.5 bg-gradient-to-r from-pink-500 to-rose-500 text-white rounded-full shadow-lg transition-all duration-300 hover:shadow-xl hover:translate-y-[-2px] flex items-center justify-center mx-auto"
+          className="mb-5 hidden px-6 py-2.5 bg-gradient-to-r from-pink-500 to-rose-500 text-white rounded-full shadow-lg transition-all duration-300 hover:shadow-xl hover:translate-y-[-2px] md:mx-auto md:flex items-center justify-center"
         >
           <span>请作者喝一杯奶茶</span>
         </button>
@@ -5039,6 +5039,17 @@ export default function Home() {
           >
             反馈与建议
           </button>
+          {/* 手机上不给那颗粉色大按钮：和糖果主按钮抢焦点，也不该在"上传"旁边伸手要钱。
+              改成一行低调文字入口，桌面仍用上面的按钮，两边不重复出现。 */}
+          {brand.showDonation && (
+            <button
+              type="button"
+              onClick={() => setIsDonationModalOpen(true)}
+              className="text-gray-400 underline decoration-dotted underline-offset-2 transition hover:text-pink-500 dark:text-gray-500 md:hidden"
+            >
+              赞赏支持
+            </button>
+          )}
         </p>
       </footer>
 
