@@ -9,11 +9,15 @@
  * 安全要点：
  *  - 密码用恒定时间比较，避免响应时间差泄露；
  *  - 没配 ADMIN_PASSWORD 时接口直接 503，而不是放行；
+ *  - 登录失败限流（单 IP 10 次 / 10 分钟 + 全站 100 次 / 10 分钟）：
+ *    全站只有一个共享密码，是全站唯一没有「换账号」这一层的密码入口，
+ *    不限制就等于允许无限次猜；
  *  - 所有管理动作都要过 requireAdmin。
  */
 import { Hono, type Context } from 'hono';
 import { signJwt, verifyJwt } from '../lib/auth';
 import { requireAdmin } from '../lib/guard';
+import { checkRateLimit, clearIpFailures, clientIp, recordAttempt } from '../lib/ratelimit';
 import { fail } from '../lib/util';
 // 日期分区与保留期跟上报口共用同一份实现：如果这里另写一份，
 // 某天改了时区或保留天数，两边就会对不上（后台看到的日期和实际存的不是一回事）。
@@ -84,6 +88,25 @@ adminRoutes.post('/login', async (c) => {
     return fail(c, 503, 'secret_missing', 'JWT_SECRET 未配置');
   }
 
+  // 限流放在解析 body 之前：被拦的请求连 JSON 都不解析。
+  //
+  // 这是全站唯一的「单密码入口」—— 没有邮箱维度、没有换账号这一层，
+  // 密码空间远小于用户登录，却是之前唯一没接限流的密码入口。
+  //
+  // ip 取不到时用 'unknown' 兜底而不是跳过：跳过等于限流静默失效，
+  // 而这里宁可让所有「拿不到 IP」的请求共用一个桶（正常经代理的请求都有 IP）。
+  const ip = clientIp(c) ?? 'unknown';
+  const ids = { ip };
+  const verdict = await checkRateLimit(c.env.DB, ids, 'admin');
+  if (verdict.blocked) {
+    const minutes = Math.max(1, Math.ceil(verdict.retryAfter / 60));
+    return c.json(
+      { error: 'too_many_attempts', message: `密码错误次数过多，请 ${minutes} 分钟后再试` },
+      429,
+      { 'retry-after': String(verdict.retryAfter) }
+    );
+  }
+
   let body: { password?: string } = {};
   try {
     body = await c.req.json();
@@ -93,8 +116,13 @@ adminRoutes.post('/login', async (c) => {
 
   const password = typeof body.password === 'string' ? body.password : '';
   if (!timingSafeEqual(password, expected)) {
+    // 只记失败。成功不记（否则正常登录也在消耗额度）。
+    await recordAttempt(c.env.DB, ids, 'admin');
     return fail(c, 401, 'bad_password', '密码错误');
   }
+
+  // 成功即证明是本人，清掉自己刚才的误输，免得手滑到第 10 次被锁。
+  await clearIpFailures(c.env.DB, ip, 'admin');
 
   const iat = Math.floor(Date.now() / 1000);
   const token = await signJwt(
