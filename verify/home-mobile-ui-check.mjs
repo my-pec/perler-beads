@@ -127,12 +127,12 @@ try {
       const quick=[...home.querySelectorAll('a,button')].filter(e=>visible(e) && ['空白画布','分享码导入','社区画廊'].some(t=>e.innerText.includes(t)));
       return {width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth, umbrella:r(umbrella), upload:r(upload), dots:umbrella.querySelectorAll('span').length,
       introVisible:visible(intro), quick:quick.map(e=>({text:e.innerText,rect:r(e),overflow:e.scrollWidth>e.clientWidth})),
-      feedback:(()=>{ const b=[...home.querySelectorAll('button')].find(x=>x.innerText.includes('想要什么'));
+      feedback:(()=>{ const b=[...home.querySelectorAll('button')].find(x=>x.innerText.includes('提个建议'));
         if(!b) return null; const rr=b.getBoundingClientRect();
-        return {visible:b.getClientRects().length>0 && getComputedStyle(b).display!=='none', h:Math.round(rr.height), bottom:Math.round(rr.bottom)}; })(),
-      donate:(()=>{ const b=[...home.querySelectorAll('button')].find(x=>x.innerText.includes('觉得好用'));
+        return {visible:b.getClientRects().length>0 && getComputedStyle(b).display!=='none', h:Math.round(rr.height), top:Math.round(rr.top), bottom:Math.round(rr.bottom), w:Math.round(rr.width)}; })(),
+      donate:(()=>{ const b=[...home.querySelectorAll('button')].find(x=>x.innerText.includes('请喝奶茶'));
         if(!b) return null; const rr=b.getBoundingClientRect();
-        return {visible:b.getClientRects().length>0 && getComputedStyle(b).display!=='none', h:Math.round(rr.height), bottom:Math.round(rr.bottom)}; })(),
+        return {visible:b.getClientRects().length>0 && getComputedStyle(b).display!=='none', h:Math.round(rr.height), top:Math.round(rr.top), bottom:Math.round(rr.bottom), w:Math.round(rr.width)}; })(),
       layout:getComputedStyle(umbrella.parentElement).display, libraryVisible:[...home.querySelectorAll('[aria-label="图纸与灵感"]')].some(visible),
       heading:r(home.querySelector('h1')), gallery:quick.find(e=>e.tagName==='A')?.getAttribute('href')};
     })()`);
@@ -146,9 +146,13 @@ try {
       check(`${width}px 伞居中展示，不遮挡标题和上传`, Math.abs(probe.umbrella.x + probe.umbrella.w / 2 - width / 2) < 1 && probe.umbrella.bottom <= probe.heading.y && probe.heading.bottom < probe.upload.y);
       // 反馈是现在最想收的东西：不展开「关于」就得看得到、点得到，且不能掉出一屏
       check(`${width}px 反馈入口首屏可见可点`, !!probe.feedback && probe.feedback.visible && probe.feedback.bottom <= height && probe.feedback.h >= 44, JSON.stringify(probe.feedback));
-      // 赞赏条排在反馈条下面。反馈条严格卡首屏（那才是现在最想收的东西）；
-      // 赞赏条给 80px 容差——320×568 这种老机型上两条一起塞进首屏只能砍像素伞，
-      // 不值当。390 及以上实测都远在首屏内，容差用不到。
+      // 两条入口的排法也要锁住：360px 以上左右并排（整块省 60px，社区画廊提进首屏），
+      // 320 这类窄屏退回上下排——并排时每张只剩 131px，文字被迫换行反而更高。
+      const sameRow = !!probe.feedback && !!probe.donate && Math.abs(probe.feedback.top - probe.donate.top) < 4;
+      check(`${width}px 两条入口${width >= 360 ? '左右并排' : '退回上下排'}`, width >= 360 ? sameRow : !sameRow,
+        `反馈 top=${probe.feedback?.top}，赞赏 top=${probe.donate?.top}，每张宽 ${probe.feedback?.w}px`);
+      // 赞赏条给 80px 容差：320×568 上退回上下排后它会低半截，滚一下就到。
+      // 反馈条仍严格卡首屏——那才是现在最想收的东西。
       check(`${width}px 赞赏条可见可点`, !!probe.donate && probe.donate.visible && probe.donate.bottom <= height + 80 && probe.donate.h >= 44, JSON.stringify(probe.donate));
     } else {
       check(`${width}px 桌面/平板保持旧网格且隐藏新增内容`, probe.layout === 'grid' && !probe.introVisible && !probe.libraryVisible);
@@ -197,7 +201,7 @@ try {
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
       await until(`!document.body.innerText.includes('发送给管理员')`, 20);
       // 先测新的赞赏条，再测页脚那行文字入口，两个入口都要真能开出色
-      await clickUntil('觉得好用', `!!document.querySelector('[role="dialog"] img[src="/donation-qr.png"]')`);
+      await clickUntil('请喝奶茶', `!!document.querySelector('[role="dialog"] img[src="/donation-qr.png"]')`);
       check('手机赞赏条能开出赞赏码', true);
       await shot('home-donate-strip-390');
       await clickUntil('以后再说', `!document.querySelector('[role="dialog"]')`);

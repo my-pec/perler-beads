@@ -404,25 +404,31 @@ export default function HomeLanding(props: HomeLandingProps) {
             </div>
           )}
 
-          {/* 反馈条：从「关于」折叠里拎到首屏来。产品现在最需要有人说话，
-              藏进抽屉等于没放。手机上才显示（.feedbackStrip 默认 display:none），
-              桌面右侧信息栏里本来就有那张反馈卡，不重复占位。 */}
-          <button type="button" onClick={onOpenFeedback} className={styles.feedbackStrip}>
-            <span className={styles.feedbackIcon} aria-hidden="true"><IconChat /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold leading-5">想要什么、哪里不对</span>
-              <span className="mt-0.5 block text-xs leading-4">一句话就行，不用登录</span>
-            </span>
-            <span className={styles.chevron} aria-hidden="true" />
-          </button>
+          {/* 两条"伸手"成一组：360px 以上左右并排（省 60px，社区画廊能进首屏），
+              320 这类窄屏退回上下排——实测并排时每张只剩 131px，文字被迫换行，
+              行高反而从 62 涨到 96，比堆叠还占地方。
+              半宽只有 ~96px 能写字，所以标题压到 4 字：「想要什么、哪里不对」
+              这种 9 字句在这里放不下，是文案换短、不是版式让步。
+              桌面整组隐藏（.asks 默认 display:none），右侧信息栏本来就有反馈卡。 */}
+          <div className={styles.asks}>
+            <button type="button" onClick={onOpenFeedback} className={styles.feedbackStrip}>
+              <span className={styles.feedbackIcon} aria-hidden="true"><IconChat /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold leading-5">提个建议</span>
+                <span className="mt-0.5 block text-xs leading-4">哪里不对也行</span>
+              </span>
+              <span className={styles.chevron} aria-hidden="true" />
+            </button>
 
-          {/* 赞赏条：跟反馈条同一排位置，但刻意低一档——虚线描边、半透白底、单行文案。
-              首屏连着两块"伸手"已经到上限了，再响就变成向用户催东西了。 */}
-          <button type="button" onClick={onOpenDonation} className={styles.donateStrip}>
-            <span className={styles.donateIcon} aria-hidden="true"><IconCup /></span>
-            <span className="min-w-0 flex-1 text-sm font-semibold leading-5">觉得好用？请作者喝杯奶茶</span>
-            <span className={styles.chevron} aria-hidden="true" />
-          </button>
+            <button type="button" onClick={onOpenDonation} className={styles.donateStrip}>
+              <span className={styles.donateIcon} aria-hidden="true"><IconCup /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold leading-5">请喝奶茶</span>
+                <span className="mt-0.5 block text-xs leading-4">完全自愿</span>
+              </span>
+              <span className={styles.chevron} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* 右：信息侧栏。桌面常显，移动端折叠，首屏保持简洁 */}

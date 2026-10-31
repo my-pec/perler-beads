@@ -3,6 +3,7 @@
 .mobileLibrary,
 .mobileWordmark,
 .uploadArrow,
+.asks,
 .feedbackStrip,
 .donateStrip {
   display: none;
@@ -333,13 +334,19 @@
 
   /* 反馈条：比主按钮低一档、比图纸列表高一级。要显眼，但不能把「上传图片」挤下第一眼。
      文字全用深莓压在浅糖底上（约 5:1），图标反过来——白图标压在深糖实心圆上。 */
+  /* 两条"伸手"成一组出现。360px 以上走并排（见文件末尾那条媒体查询），
+     窄屏退回上下排；间距由外层承担，卡自己不再带 margin。 */
+  .home .asks {
+    display: block;
+    margin-top: 12px;
+  }
+
   .home .feedbackStrip {
     display: flex;
     align-items: center;
     gap: 12px;
     width: 100%;
     min-height: 62px;
-    margin-top: 12px;
     padding: 12px 16px;
     text-align: left;
     color: #7a1440;
@@ -569,6 +576,24 @@
     /* 焦点环从上一版的苹果蓝换成本版的玫红 */
     outline: 2px solid #d6336c;
     outline-offset: 3px;
+  }
+}
+
+@media (max-width: 639px) and (min-width: 360px) {
+  /* 360~639：两条入口左右并排。整块比上下排省约 60px，社区画廊能提进首屏，
+     也和上面「空白画布 / 分享码导入」那排形成两行配对。
+     半宽实测每张 166px、可写字区约 96px，所以标题只有 4 个字的容量。 */
+  .home .asks {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .home .asks .feedbackStrip,
+  .home .asks .donateStrip {
+    margin-top: 0;
+    gap: 8px;
+    padding: 12px;
   }
 }
 
