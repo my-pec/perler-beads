@@ -81,7 +81,7 @@ const DonationModal: React.FC<DonationModalProps> = ({ isOpen, onClose }) => {
           <div className="mt-4 flex items-center justify-center gap-4 text-xs">
             <a
               href="/donation-qr.png"
-              download="豆格-赞赏码.png"
+              download={`${brand.name}-赞赏码.png`}
               className="text-pink-600 underline decoration-dotted underline-offset-2 transition hover:text-pink-700"
             >
               保存图片

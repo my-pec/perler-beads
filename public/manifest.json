@@ -1,6 +1,6 @@
 {
-  "name": "豆格 · 拼豆图纸生成器",
-  "short_name": "豆格",
+  "name": "豆阁 · 拼豆图纸生成器",
+  "short_name": "豆阁",
   "description": "上传图片一键生成拼豆像素画图纸",
   "start_url": "/",
   "display": "standalone",

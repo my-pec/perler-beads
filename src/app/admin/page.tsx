@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { brand } from '../../config/brand';
 import {
   adminDeleteFeedback,
   adminDeleteProject,
@@ -231,14 +232,15 @@ function FeedbackCard({
     }
   };
 
-  // mailto 预填回复内容，管理员点一下就能用系统邮件客户端发出去
+  // mailto 预填回复内容，管理员点一下就能用系统邮件客户端发出去。
+  // 品牌名走 brand，不写死——写死的话下次改名，用户收到的回复信里还是旧名字。
   const mailto = item.email
     ? `mailto:${item.email}?subject=${encodeURIComponent(
-        `回复你在${'豆格'}的反馈`
+        `回复你在${brand.name}的反馈`
       )}&body=${encodeURIComponent(
         `你好，\n\n关于你反馈的「${FEEDBACK_CATEGORY_LABEL[item.category] || '其他'}」：\n\n${
           reply || '（在这里写回复内容）'
-        }\n\n—— 豆格 · 拼豆图纸生成器\nhttps://pindou.showai.online`
+        }\n\n—— ${brand.name} · ${brand.product}\nhttps://pindou.showai.online`
       )}`
     : null;
 

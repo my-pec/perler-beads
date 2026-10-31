@@ -11,9 +11,17 @@ export const brand = {
    * 两层结构：短品牌名 + 品类词。参考站是「七卡瓦」+「拼豆底稿生成器 2.0」，
    * 我们之前两层都是品类词（「拼豆图纸生成器」+「拼豆底稿生成器」），
    * 所以页脚渲染成「拼豆图纸生成器 拼豆底稿生成器 © 2026」是病句。
-   * 现在 name 是品牌、product 是品类，页脚读作「豆格 · 拼豆图纸生成器」。
+   * 现在 name 是品牌、product 是品类，页脚读作「豆阁 · 拼豆图纸生成器」。
+   *
+   * 2026-10-31 改名「豆格 → 豆阁」，留一段事实给以后的人：
+   * 同品类已有一个「豆格」（idouge.com，信阳维视云科技，豫ICP备2026004446号-3，
+   * 已上架 App Store 与小程序），名字撞了。改成"豆阁"是老板拍板的决定，
+   * 风险当时讲清楚过：两字同音 dòu-gé，商标近似判定看音形义，换字不改读音，
+   * 搜索和口传也仍会被归到"豆格"那一边。第 9/42/35 类的正式商标检索还没做。
+   * 有一点能证明不是攀附：本项目当初参照的是七卡瓦（perlerbeads.zippland.com），
+   * 代码与文档里没有任何 idouge / pixbean / 豆格工坊 的痕迹，git 历史可查。
    */
-  name: '豆格',
+  name: '豆阁',
 
   /** 副标题 / 品类词（页面副标题、导出图纸、页脚） */
   product: '拼豆图纸生成器',
@@ -25,7 +33,7 @@ export const brand = {
   tagline: '让像素创意属于每一个人',
 
   /** 导出图纸底部来源说明（留空则不绘制） */
-  sourceNote: '豆格 · pindou.showai.online',
+  sourceNote: '豆阁 · pindou.showai.online',
 
   /** 导出图纸中是否绘制二维码（默认关闭，避免误用作者/第三方二维码） */
   showQrInExport: false,
@@ -60,7 +68,7 @@ export const brand = {
    * keywords meta。Google 明确不使用它，百度权重也极低，
    * 留着主要是给国内站长工具一个交代，以及承载从 <title> 摘掉的英文品类词。
    */
-  keywords: ['拼豆图纸生成器', '拼豆底稿', '像素画生成器', 'perler beads pattern', 'hama 拼豆图纸', '豆格'],
+  keywords: ['拼豆图纸生成器', '拼豆底稿', '像素画生成器', 'perler beads pattern', 'hama 拼豆图纸', '豆阁'],
 
   /**
    * 全站默认分享图。由 `node scripts/make-og-image.cjs` 生成 ——
@@ -71,7 +79,7 @@ export const brand = {
   ogImageType: 'image/jpeg',
   ogImageWidth: 1200,
   ogImageHeight: 630,
-  ogImageAlt: '豆格 · 拼豆图纸生成器：上传照片，一键生成像素画拼豆底稿',
+  ogImageAlt: '豆阁 · 拼豆图纸生成器：上传照片，一键生成像素画拼豆底稿',
 
   /** OG 用下划线（zh_CN），schema.org 用连字符（zh-CN），两者不能共用一个字段 */
   ogLocale: 'zh_CN',

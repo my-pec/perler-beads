@@ -28,6 +28,9 @@ const SITE_ORIGIN = 'https://pindou.showai.online';
 const isLocal = /127\.0\.0\.1|localhost/.test(APP);
 const ROOT = path.resolve(process.cwd());
 const OUT = path.join(ROOT, 'out');
+// 品牌名从配置里读，不写死在断言里：改名时这条检查不该跟着一起改，
+// 写死旧名会让下次改名变成"检查脚本坏了"而不是"产品改名了"。
+const BRAND = (fs.readFileSync(path.join(ROOT, 'src/config/brand.ts'), 'utf8').match(/name:\s*'([^']+)'/) || [, ''])[1];
 
 const results = [];
 const gates = [];
@@ -130,7 +133,7 @@ check(
 const titles = ['/', '/gallery', '/privacy', '/pwa-debug', '/admin'].map((p) => titleOf(pages[p].body));
 check(
   'Z7 标题没有把品牌名拼两次、也没有未替换的 %s',
-  titles.every((t) => t && !t.includes('%s') && (t.match(/豆格/g) || []).length === 1),
+  titles.every((t) => t && !t.includes('%s') && (t.match(new RegExp(BRAND, 'g')) || []).length === 1),
   titles.join(' ┃ '),
   true,
 );

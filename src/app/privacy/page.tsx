@@ -4,7 +4,7 @@ import { pageSeo } from '@/lib/seo';
 
 /**
  * 原来这里手写的是 `隐私政策 | ${brand.name}`。根 layout 加了 title.template
- * （`%s | 豆格`）之后，那个手写的后缀会被再拼一次，渲染成「隐私政策 | 豆格 | 豆格」。
+ * （`%s | 品牌名`）之后，那个手写的后缀会被再拼一次，渲染成「隐私政策 | 豆阁 | 豆阁」。
  * 改走 pageSeo 只给短标题，后缀交给模板统一处理。
  */
 export const metadata = pageSeo({

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
   // 品牌名 + 品类词两层。B-05：英文尾巴从 <title> 摘掉了 —— 中文站的标题里
   // 挂一段英文既占字数又抢不到英文词，英文品类词改放 keywords 与 JSON-LD 的 alternateName。
-  // template 读 brand.name，不在这里硬编码「豆格」，否则换品牌要改的地方就不止 brand.ts。
+  // template 读 brand.name，不在这里硬编码品牌名，否则换品牌要改的地方就不止 brand.ts。
   title: {
     default: `${brand.name} · ${brand.product}`,
     template: `%s | ${brand.name}`,
