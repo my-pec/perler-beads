@@ -94,6 +94,7 @@
 | **K-04** | T-15 | ✅ **已修**（2026-10-28，SEO-01/K-04）：`src/app/pwa-debug/layout.tsx` 带 `robots:{index:false,follow:false}`，robots.txt 同时 Disallow `/pwa-debug`；`ResourceGuard` 的入口链接保留未删 | 线上 HTML 实测含 noindex（seo-check 断言通过） |
 | **K-05b** | T-23 | logout 不吊销 token（旧 token 30 天内仍有效）；无邮箱验证（可用别人邮箱注册） | 加 `users.token_version` 比对；或明确接受并写进隐私政策 |
 | **K-09** | T-29 | ~~`workbench/Minimap.tsx` 仍在用 `.dark` 类判断（恒 false），小地图暗色不跟随~~ | ✅ **已被更上位的决策吸收**（2026-10-27，commit f35735d）：整站固定浅色，`Minimap.tsx` 与 `PixelatedPreviewCanvas.tsx` 统一改读 `utils/colorScheme.ts` 的 `prefersDarkMode()`，恒 false。本条原目标「深色下小地图变深」已作废 —— 现在没有深色模式。判据：`grep -rn "prefers-color-scheme" src/` 只剩注释 |
+| **K-11** | 新（2026-10-31 上线评估） | ✅ **已修**（commit 628ec48）：`/api/admin/login` 原先**没有任何限流**，是全站唯一允许无限试的密码入口（线上实测连打 5 次全 401）。现为单 IP 10 次 + 全站 100 次 / 10 分钟窗，超出返 429 + `retry-after`；成功登录清本 IP 记录 | `verify/admin-login-ratelimit.mjs` 线上 8/8（第 11 次起 429，`retry-after=588s`）。⚠️ 残留：攻击者仍可用全站 100 次额度把管理员锁在门外 10 分钟（宁可锁门也不放开猜），且 worker 的 `*.workers.dev` 直连入口关不掉 —— 真要做严需在 Pages↔Worker 之间加共享密钥 |
 
 ### 2.5 SEO 技术基线（SEO-*，2026-10-28 立项）
 
