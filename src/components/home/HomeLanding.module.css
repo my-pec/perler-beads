@@ -3,7 +3,8 @@
 .mobileLibrary,
 .mobileWordmark,
 .uploadArrow,
-.feedbackStrip {
+.feedbackStrip,
+.donateStrip {
   display: none;
 }
 
@@ -376,6 +377,51 @@
     height: 17px;
   }
 
+  /* 赞赏条：位置跟反馈条成一组，但比它低一档——虚线描边、半透白底、单行文案、
+     图标用浅糖底配深莓（反馈那颗是深糖底配白）。两块"伸手"连排已经是上限。
+     #8d3a5f 压在半透白上实测约 6.9:1。 */
+  .home .donateStrip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 52px;
+    margin-top: 8px;
+    padding: 10px 16px;
+    text-align: left;
+    color: #8d3a5f;
+    border: 1.5px dashed #f0b9cf;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.55);
+    transition: transform 160ms, border-color 160ms, background 160ms;
+  }
+
+  .home .donateStrip:hover {
+    border-color: #e895b8;
+    background: rgba(255, 255, 255, 0.8);
+  }
+
+  .home .donateStrip:active {
+    transform: scale(0.99);
+  }
+
+  .donateIcon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    color: #a4375f;
+    background: linear-gradient(135deg, #ffe0ec, #fff1d6);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.9), 0 2px 6px -2px rgba(255, 143, 171, 0.5);
+  }
+
+  .donateIcon > svg {
+    width: 15px;
+    height: 15px;
+  }
+
   .home .ratios {
     margin-top: 10px;
     border-radius: 22px;
@@ -534,11 +580,24 @@
   }
 
   .home .upload {
-    margin-top: 24px;
+    margin-top: 18px;
+  }
+
+  /* 矮屏（320×568 这类）两条条子要挤进首屏，各自再收一档 */
+  .home .feedbackStrip {
+    min-height: 58px;
+    margin-top: 9px;
+    padding: 10px 14px;
+  }
+
+  .home .donateStrip {
+    min-height: 48px;
+    margin-top: 6px;
+    padding: 8px 14px;
   }
 
   .home .aside {
-    margin-top: 21px;
+    margin-top: 18px;
   }
 }
 

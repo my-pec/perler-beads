@@ -22,6 +22,8 @@ export type HomeLandingProps = {
   onOpenAccount: () => void;
   /** 打开「反馈与建议」弹窗（游客也能提交，不需要登录） */
   onOpenFeedback: () => void;
+  /** 打开「赞赏支持」弹层（微信赞赏码，不接支付） */
+  onOpenDonation: () => void;
   hasAccount: boolean;
 };
 
@@ -75,6 +77,14 @@ const IconLock = () => (
 const IconChat = () => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M20.5 11.5a7.6 7.6 0 0 1-8.2 7.58L4.5 20.5l1.5-6.9A7.6 7.6 0 1 1 20.5 11.5Z" />
+  </svg>
+);
+
+const IconCup = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M6.6 8h10.8l-1.25 11.1a2 2 0 0 1-2 1.78h-4.3a2 2 0 0 1-2-1.78L6.6 8Z" />
+    <path d="M7.2 12.6h9.6" />
+    <path d="M13.6 8 16.2 3.2" />
   </svg>
 );
 
@@ -137,6 +147,7 @@ export default function HomeLanding(props: HomeLandingProps) {
     onOpenCloudList,
     onOpenAccount,
     onOpenFeedback,
+    onOpenDonation,
     hasAccount,
   } = props;
 
@@ -402,6 +413,14 @@ export default function HomeLanding(props: HomeLandingProps) {
               <span className="block text-sm font-bold leading-5">想要什么、哪里不对</span>
               <span className="mt-0.5 block text-xs leading-4">一句话就行，不用登录</span>
             </span>
+            <span className={styles.chevron} aria-hidden="true" />
+          </button>
+
+          {/* 赞赏条：跟反馈条同一排位置，但刻意低一档——虚线描边、半透白底、单行文案。
+              首屏连着两块"伸手"已经到上限了，再响就变成向用户催东西了。 */}
+          <button type="button" onClick={onOpenDonation} className={styles.donateStrip}>
+            <span className={styles.donateIcon} aria-hidden="true"><IconCup /></span>
+            <span className="min-w-0 flex-1 text-sm font-semibold leading-5">觉得好用？请作者喝杯奶茶</span>
             <span className={styles.chevron} aria-hidden="true" />
           </button>
         </div>

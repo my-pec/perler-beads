@@ -4161,6 +4161,7 @@ export default function Home() {
             onOpenCloudList={openCloudList}
             onOpenAccount={() => setAccountOpen(true)}
             onOpenFeedback={() => setIsFeedbackOpen(true)}
+            onOpenDonation={() => setIsDonationModalOpen(true)}
             hasAccount={!!account.user}
           />
         )}
