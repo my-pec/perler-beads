@@ -95,6 +95,7 @@
 | **K-05b** | T-23 | logout 不吊销 token（旧 token 30 天内仍有效）；无邮箱验证（可用别人邮箱注册） | 加 `users.token_version` 比对；或明确接受并写进隐私政策 |
 | **K-09** | T-29 | ~~`workbench/Minimap.tsx` 仍在用 `.dark` 类判断（恒 false），小地图暗色不跟随~~ | ✅ **已被更上位的决策吸收**（2026-10-27，commit f35735d）：整站固定浅色，`Minimap.tsx` 与 `PixelatedPreviewCanvas.tsx` 统一改读 `utils/colorScheme.ts` 的 `prefersDarkMode()`，恒 false。本条原目标「深色下小地图变深」已作废 —— 现在没有深色模式。判据：`grep -rn "prefers-color-scheme" src/` 只剩注释 |
 | **K-11** | 新（2026-10-31 上线评估） | ✅ **已修**（commit 628ec48）：`/api/admin/login` 原先**没有任何限流**，是全站唯一允许无限试的密码入口（线上实测连打 5 次全 401）。现为单 IP 10 次 + 全站 100 次 / 10 分钟窗，超出返 429 + `retry-after`；成功登录清本 IP 记录 | `verify/admin-login-ratelimit.mjs` 线上 8/8（第 11 次起 429，`retry-after=588s`）。⚠️ 残留：攻击者仍可用全站 100 次额度把管理员锁在门外 10 分钟（宁可锁门也不放开猜），且 worker 的 `*.workers.dev` 直连入口关不掉 —— 真要做严需在 Pages↔Worker 之间加共享密钥 |
+| **K-12** | 新（2026-11-03 查得） | 全站没有任何微信内置浏览器判断（`MicroMessenger` 零命中），而导出走 `URL.createObjectURL` + `<a download>`。微信 webview 里 `download` 属性不生效（安卓 X5 直接忽略、iOS 只把图打开），用户点「下载」大概率毫无反应 | 检测微信 UA，在下载入口提示「点右上角 ··· 用浏览器打开」；或图片改为可长按保存的展示 | 微信 UA 下打开页面能看到该提示；真机点下载不再无反馈 |
 
 ### 2.5 SEO 技术基线（SEO-*，2026-10-28 立项）
 
@@ -113,7 +114,25 @@
 | **SEO-04** | ✅ **完成**（commit ef866d0）。站点级 JSON-LD 只声明 `WebSite` + `WebApplication`，**不输出 `Organization`/logo** | `icon-*.png` 仍是上游作者的爱心图（B-09 未做），登记成组织 logo 等于公开认领别人的图；也不加 `aggregateRating`（无真实评分，Google 人工处罚级别的雷）与 `SearchAction`（无公开可搜端点）；screenshot 复用 og 图而非 manifest 里那两个不存在的路径（K-01） | 实测：`JSON.parse` 成功、`@graph=[WebSite,WebApplication]`、`price=0`、screenshot 抓回 200，且脚本反向断言这三项**不存在** ✅ |
 | **SEO-05** | ✅ **完成**（commit 1d87aad）。`verify/seo-check.mjs`，量的是爬虫拿到的原始字节，不用 Chrome | Z3 专门防「HTTP 200 但不是我们的文件」—— 只断状态码会一路绿灯 | **本地 41/41、线上 38/38 全绿**；另跑 alignment-acceptance 18/18、light-lock-check 12/12 确认没打破 DOM 与浅色锁定 |
 | **SEO-06** | ✅ **完成**（commit 1d87aad）。IndexNow：`public/<32hex>.txt` + `scripts/indexnow-ping.cjs`（`npm run seo:ping`），URL 从线上 sitemap 现读 | 收录范围只有 SITEMAP_PAGES 一个来源，不会「改了路由忘了改推送清单」；手动执行不挂定时 | 实测：key 文件 200 且内容等于 key；POST `api.indexnow.org` → **HTTP 202 Accepted**（3 条） |
-| **SEO-07** | ⬜ **未做，卡在外部输入**。各站长平台 `verification` 标签的**代码已就位**：`brand.siteVerification` 四个字段留空即不输出标签 | 没有验证，sitemap 只能等爬虫自己发现，国内收录慢到像没生效 | 需要你去各平台拿 token 填进 `src/config/brand.ts`；⏸ 依赖决策 D-7。填完重跑 `npm run export` + seo-check 即可，不必改代码 |
+| **SEO-07** | ⬜ **未做，卡在外部输入**。各站长平台 `verification` 标签的**代码已就位**：`brand.siteVerification` 四个具名字段 + `other` 自由映射（2026-11-03 commit a335a51，搜狗/360/神马/头条拿到 token 直接填，不用再改代码），留空即不输出标签 | 没有验证，sitemap 只能等爬虫自己发现，国内收录慢到像没生效 | 需要你去各平台拿 token 填进 `src/config/brand.ts`；⏸ 依赖决策 D-7。填完重跑 `npm run export` + seo-check 即可，不必改代码 |
+
+#### 六家引擎的提交路径与实际约束（2026-11-03 整理）
+
+**浏览器不是搜索入口**，它只是把查询转给某家引擎：UC→神马、QQ 浏览器→搜狗、360 手机浏览器→360、
+各家自带浏览器多数→百度。所以「在浏览器里被搜到」等于「在那家引擎有收录」，不需要逐个浏览器做适配。
+
+| 引擎 | 提交入口 | 备案要求 | 代码侧 | 现实难度 |
+|---|---|---|---|---|
+| 必应 | bing.com/webmasters | 不要求 | ✅ sitemap + IndexNow 已推送（2026-11-03 HTTP 200） | **低，最快见效** |
+| Google | search.google.com/search-console | 不要求 | ✅ sitemap / robots / JSON-LD / OG 全就绪 | 低（但国内用户少） |
+| 百度 | ziyuan.baidu.com | 不硬性，但无备案新站几乎不给量 | ✅ sitemap；主动推送接口还缺 token | **高** |
+| 搜狗 | zz.sogou.com | 不硬性 | ✅ 可被抓取；平台侧 sitemap 提交是邀请制 | 中 |
+| 360 好搜 | zhanzhang.so.com | **平台明确写「已备案」** | ✅ | 高 |
+| 神马 | zhanzhang.sm.cn | 不硬性 | ✅（只收移动端，本站响应式满足） | 中 |
+
+共同前提完全一样：**站点可访问 + 验证通过 + 提交 sitemap + 有外链**。
+代码侧已经全部就绪，剩下的全是人工注册，没有任何一行代码能替代。
+
 
 ---
 
