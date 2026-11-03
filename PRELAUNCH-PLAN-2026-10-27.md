@@ -27,11 +27,13 @@
 | ID | 问题 | 位置 | 动作 | 验收 |
 |---|---|---|---|---|
 | **K-01**<br>（T-1） | `manifest.json` 引用了 `screenshot-mobile.png` / `screenshot-desktop.png`，两个文件根本不存在 → 控制台 404、PWA 安装检查不合格 | `public/manifest.json` | 删掉整个 `screenshots` 段（最省事，推荐），或补两张真图 | 浏览器 Application → Manifest 无红色报错；`/manifest.json` 里的每个 src 都能 200 |
-| **B-01**<br>（A-3） | `public/website_qrcode.png` **仍可公开访问**，解码后是上游站 `perlerbeads.zippland.com`（送用户去别家）。当前 `showQrInExport=false` 所以没画，但文件还在 | `public/website_qrcode.png`、`brand.qrImageSrc` | 删文件 + 把 `qrImageSrc` 置空（要启用就换成自己的站点码） | `curl -I /website_qrcode.png` → 404；导出图无二维码 |
-| **B-03**<br>（C-17） | `DonationModal` 组件与「请作者喝一杯奶茶」文案仍在打进的产物里（`showDonation=false` 只是不渲染） | `src/components/DonationModal.tsx`、`page.tsx` 引用 | 删组件 + 删引用 + 删 `showDonation` 开关 | 构建产物 `grep 奶茶` 为空 |
+| **B-01**<br>（A-3） | `public/website_qrcode.png` **仍可公开访问**，解码后是上游站 `perlerbeads.zippland.com`（送用户去别家）。当前 `showQrInExport=false` 所以没画，但文件还在。**2026-11-03 复查：仍未处理**，且它现在多了一层意义——`NOTICE` 已承认代码派生自该上游，若哪天开关被打开，用户导出的作品上就印着上游站点的二维码 | `public/website_qrcode.png`、`brand.qrImageSrc` | 删文件 + 把 `qrImageSrc` 置空（要启用就换成自己的站点码） | `curl -I /website_qrcode.png` → 404；导出图无二维码 |
+| **B-03**<br>（C-17） | ✅ **已改，但口径变了**（2026-11-03）。原任务是"删掉 DonationModal 与奶茶文案"，实际走向相反：2026-10-31 重新接入**微信赞赏码**（`public/donation-qr.png`，从海报裁出 602×602 白底 + 静区），组件整体重写为自有赞赏弹层；入口 = 手机首屏赞赏条 + 页脚文字，桌面用页脚按钮。文案只写自愿，**不出现"开通/购买/解锁/会员"** —— 一旦像付费换功能，性质就从赞赏变成交易，撞支付合规与微信规则 | `src/components/DonationModal.tsx`、`brand.showDonation`、`public/donation-qr.png` | 已完成。原验收 `grep 奶茶 为空` **作废**，新口径见右 | `npm run home:check` 的"赞赏条能开出赞赏码"断言通过（图片 `naturalWidth>0` 且 alt 含"赞赏码"）；弹层文案 grep 无「解锁/开通/购买」 |
 | **S-10** | 隐私政策只写了「保存什么」，没写**保存多久、怎么删、会不会清理**。免费服务一旦清理数据，没有依据 | `src/app/privacy/page.tsx` | 加一段：保留期限、账号注销即删、超期反馈截图清理策略、免责口径 | 隐私页能搜到「保留」「删除」两段；`brand.policyUpdatedAt` 同步改 |
 | **B-13** | `brand.ts` 注释明确要求「上线前确认联系邮箱真实可用」，但没人验过 `support@pindou.showai.online` | `src/config/brand.ts` | 实测发一封能收到；或换成真实邮箱 | 收到测试信；隐私页邮箱可点击 `mailto:` |
 | **K-05a**<br>（T-23 遗留） | **找回密码完全缺失**：用户忘密码 = 永久失联（只能换账号，云端图纸全丢） | `worker/src/routes/auth.ts` | 二选一：① 最小方案＝后台手动重置密码（管理端加一个按钮）② 完整方案＝邮箱验证码（要发信服务） | 走通一次「忘记密码 → 恢复登录」，结果写进本条 |
+| **L-01**<br>（2026-11-03 新增，见 `BRAND-SCAN-2026-11-03.md`） | **上游是 AGPL-3.0，而我们是公开站点 + 私有仓库。** 上游 `Zippland/perler-beads` 的 LICENSE = 自定义前言 + AGPL-3.0 全文，前言明写"使用本项目代码请遵守 AGPL-3.0 并保留原始版权声明"。AGPL §13 的网络条款：**用户能通过网络和修改后的程序交互，就必须向他们提供修改版完整源码**。浅克隆逐文件比对（忽略 CRLF）实测：上游 `src/` 37 个文件里 **10 个与我们逐字节完全一致**（含 `pixelEditingUtils` / `canvasUtils` / `ColorPalette` 等核心），22 个在其上改过（`page.tsx` 2826→5288 行），自研新增 67 个；按字节算原封未动 **21.8%**。这不是"参考"，是 fork | 全仓库；权利记录见 `NOTICE`，范围见 `REWRITE-PLAN.md` | ⏸ **决策 D-8**（三选一）。注意：`REWRITE-PLAN.md` 是终局方案，**写"以后会重写"不产生任何法律效果**，不能当当下的挡箭牌 | 三条路之一能出示完成证据：仓库转公开并附 LICENSE／拿到作者书面单独授权／重跑比对且"逐字节一致文件数 = 0" |
+| **L-02**<br>（2026-11-03 新增） | 程序**没有随附许可证文本**。仓库根目录原本连 `LICENSE` 都没有（AGPL §5 要求保留版权与许可声明）。本次已补 `NOTICE`（来源与实测数字），但 AGPL 全文仍未随程序提供 | 仓库根目录 | 按 D-8 的选择处理：开源或保留派生 → 补 `LICENSE`（AGPL-3.0 全文）；清洁室重写完成 → `NOTICE` 改写为不再含上游代码 | 根目录有 `LICENSE` 且 `NOTICE` 与之一致；或重写完成后两者口径统一 |
 
 ---
 
@@ -77,13 +79,16 @@
 |---|---|---|---|
 | **B-02** | A-5 / E-4 | 删 5 个脚手架 SVG（`file/globe/next/vercel/window.svg`） | 全仓库零引用；产物里搜不到 |
 | **B-04** | E-3 / T-18 | ✅ **已改**（2026-10-31）：`npm uninstall @vercel/analytics`。全仓库确认零引用（`grep -rn "@vercel/analytics" src worker/src next.config.ts` 无结果），它从加上就没被 import 过 | `package.json` 无 vercel；构建通过 |
-| **B-05** | C-18 | ✅ **已改**（2026-10-28，SEO-01）：`<title>` 去掉 `| Perler Beads Generator`，英文品类词移入 `brand.keywords` 与 JSON-LD 的 `alternateName` | 首页 `<title>` 实测 = `豆格 · 拼豆图纸生成器`（纯中文） |
-| **B-06** | C-20 | 注释残留 3 处：`layout.tsx:8`、`page.tsx:2231`、`brand.ts:11`（七卡瓦 / zippland） | `grep -rn 七卡瓦 src` 为空 |
+| **B-05** | C-18 | ✅ **已改**（2026-10-28，SEO-01）：`<title>` 去掉 `| Perler Beads Generator`，英文品类词移入 `brand.keywords` 与 JSON-LD 的 `alternateName` | 线上实测（2026-11-03 复跑）：`<title>` = `豆阁 · 拼豆图纸生成器`（纯中文；2026-10-31 改名后由 `verify/seo-check.mjs` Z7 自动读 `brand.name` 校验，不再写死旧名） |
+| **B-06** | C-20 | 注释里的上游标识**比原记录多**。2026-11-03 实测命中：`src/app/page.tsx:2251`（说明上游会强制跳转 `perlerbeadsold.zippland.com`）、`src/config/brand.ts:11/21`（七卡瓦 / zippland / idouge 对照说明）、`CLAUDE.md:5`（上游链接，见 B-15）、以及 **`scripts/apply-selfhost-patch.cjs` 整份文件**——它逐条写着"把七卡瓦旧版改造成可自有部署的形态"并内嵌上游原始字符串（`ctx.fillText('七卡瓦'…)`、`'图纸来源：小红书@七卡瓦'`、`title: "七卡瓦拼豆底稿生成器 \| Perler Beads Generator"`）。这份脚本是派生事实最硬的证据，**不建议删**（掩盖比承认更糟），但要确认它不进产物 | 产物侧已实测干净：`grep -ril 七卡瓦 out/` = 0；`grep -ril zippland out/` = 0。源码侧保留注释即可，但 `CLAUDE.md` 那条链接要处理（B-15） |
 | **B-07** | C-4 | slogan「让像素创意属于每一个人」**与上游 2.0 原话一模一样** → 撞车。⏸ 决策 D-1 | 拍板后落到 `brand.tagline` + `page.tsx:4913` |
 | **B-08** | D-1 | 5 套色号牌（MARD / COCO / 漫漫 / 盼盼 / 咪小窝）是别人家色卡，商用必须注明「参考某某品牌色卡」 | UI 有来源说明或设置页脚注 |
 | **B-09** | A-1 / A-2 | PWA 图标 / favicon 仍是上游作者的爱心图 | 换成自有图标；`generate-icons.js` 别跑（K-03） |
-| **B-10** | F-2~F-6 / F-8/F-9 / F-12 | README 还挂着上游徽章（`perlerbeadsold.zippland.com`）、clone 地址、共创声明；算法写成「欧氏距离」；`package.json` name 仍是 `perler-beads` | 仅仓库可见，不影响线上，但对外发布前应改 |
-| **B-11** | 新增 | **品牌一致性待统一**：站名「豆格」，域名 `pindou.showai.online`，邮箱 `support@pindou...` —— 三个名字互不相同 | ⏸ 决策 D-3 |
+| **B-10** | F-2~F-6 / F-8/F-9 / F-12 | ✅ **README 部分已改**（2026-11-03，提交 `2874c57`）：删掉指向上游两站的 badge、`git clone …/Zippland/perler-beads`、"PRs Welcome"指向上游仓库、以及结尾"本项目永久开源，由维护者无偿运营 perlerbeadsold…"整段身份声明；换成自有站点、自研功能、本地启动步骤。**但来源标注是保留的**——AGPL §5 要求保留原始版权声明，删掉等于再加一条独立违规，README 末节「来源与授权」+ 新建 `NOTICE` 如实记录派生事实。仍未做的一半：`package.json` 的 `name` 还是 `perler-beads`（见 B-16） | `README.md` 里 `grep -E "zippland\|Zippland/perler-beads\|永久开源"` 为空；`NOTICE` 存在且与 README 口径一致 |
+| **B-11** | 新增 | **品牌三层仍不一致**（2026-10-31 改名后更新）：站名已是「豆阁」，但域名 `pindou.showai.online`、邮箱 `support@pindou.showai.online` 都还是 pindou 层。改名当天已把 `brand.ts` / `manifest` / 分享图 / 后台邮件 / 赞赏码文件名共 12 处统一，其中 3 处改成读配置（下次改名不再留半旧半新） | ⏸ 决策 D-3（选项 A 的"豆格"分支已作废，现在是「豆阁 vs pindou」） |
+| **B-14** | 新增（2026-11-03 扫描） | **上游的工具文件还在版本库里**：`git ls-files` 命中 `.cursor/rules/plan.mdc`、`.cursor/rules/reviewgate.mdc`、`final_review_gate.py`、`server.js` —— 与上游仓库根目录清单逐个对得上。`server.js` 是上游的本地静态服务器，之前它占 5188 端口和部署探测撞过一次 | 确认无用后从 git 移除（磁盘副本可留）；`git ls-files` 不再命中这四个路径 |
+| **B-15** | 新增（2026-11-03 扫描） | `CLAUDE.md:5` 仍写着上游站点 `perlerbeadsold.zippland.com`。**本次没动**，因为它是 AI 协作说明文件，改它会影响同事的工作流 —— 等拍板是删文件还是只换链接 | 该文件不再指向上游站点；或与 D-8 的决定一致地保留来源说明 |
+| **B-16** | 新增（2026-11-03 扫描） | 仓库名与包名都叫 `perler-beads`，和上游包名完全相同。私有阶段无所谓，但一旦按 D-8 走"公开源码"，同名会被直接读成 fork | 改 GitHub 仓库名 + `package.json` 的 `name`（本地目录可不改） |
 
 ### 2.4 技术债（K-*，详见 `KNOWN-ISSUES.md`）
 
@@ -96,6 +101,8 @@
 | **K-09** | T-29 | ~~`workbench/Minimap.tsx` 仍在用 `.dark` 类判断（恒 false），小地图暗色不跟随~~ | ✅ **已被更上位的决策吸收**（2026-10-27，commit f35735d）：整站固定浅色，`Minimap.tsx` 与 `PixelatedPreviewCanvas.tsx` 统一改读 `utils/colorScheme.ts` 的 `prefersDarkMode()`，恒 false。本条原目标「深色下小地图变深」已作废 —— 现在没有深色模式。判据：`grep -rn "prefers-color-scheme" src/` 只剩注释 |
 | **K-11** | 新（2026-10-31 上线评估） | ✅ **已修**（commit 628ec48）：`/api/admin/login` 原先**没有任何限流**，是全站唯一允许无限试的密码入口（线上实测连打 5 次全 401）。现为单 IP 10 次 + 全站 100 次 / 10 分钟窗，超出返 429 + `retry-after`；成功登录清本 IP 记录 | `verify/admin-login-ratelimit.mjs` 线上 8/8（第 11 次起 429，`retry-after=588s`）。⚠️ 残留：攻击者仍可用全站 100 次额度把管理员锁在门外 10 分钟（宁可锁门也不放开猜），且 worker 的 `*.workers.dev` 直连入口关不掉 —— 真要做严需在 Pages↔Worker 之间加共享密钥 |
 | **K-12** | 新（2026-11-03 查得） | 全站没有任何微信内置浏览器判断（`MicroMessenger` 零命中），而导出走 `URL.createObjectURL` + `<a download>`。微信 webview 里 `download` 属性不生效（安卓 X5 直接忽略、iOS 只把图打开），用户点「下载」大概率毫无反应 | 检测微信 UA，在下载入口提示「点右上角 ··· 用浏览器打开」；或图片改为可长按保存的展示 | 微信 UA 下打开页面能看到该提示；真机点下载不再无反馈 |
+| **K-13** | 新（2026-11-03 扫描） | `src/` 里有 **60 处 `console.log`**，而 Next 默认**不在生产构建里剥离**，用户在浏览器控制台就能看到内部日志（含状态、色板、调试信息）。不影响功能，影响的是"被读源码时的信息量"和专业度 | 在 `next.config.ts` 配 `compiler: { removeConsole: process.env.NODE_ENV === 'production' }`；或明确接受并写在这里，别每次上线都重新发现一遍 |
+| **K-14** | 新（2026-11-03 实测） | **微信赞赏码不是标准二维码**：定位图案被画成圆环，jsQR 与 ZXing 两个解码器都读不出来（ZXing 连定位点都没找到）。所以 iPhone 系统相机和普通扫码 App 大概率扫不出，只有微信扫一扫认 | 弹层文案已写死「用微信扫一扫」（不写"扫码即可"）。**上线前请作者本人用手机各扫一次验证**：微信扫一次、系统相机一次 —— 这条我没法替你验 |
 
 ### 2.5 SEO 技术基线（SEO-*，2026-10-28 立项）
 
@@ -158,6 +165,8 @@
 | **D-5** 5 套色卡来源声明（B-08） | A 在色板选择处加一行脚注／ B 只在隐私/关于页说明 | 商用合规的最低成本做法是 A |
 | **D-6** 付费路由（S-07） | A 现在摘掉，等真做再挂／ B 留着 | 摘掉少一个被扫面，但以后要恢复 |
 | **D-7** 国内搜索投入（SEO-07） | A 只填 Google/Bing 验证（免费、几分钟）／ B 连百度站长 + 主动推送一起做（要注册、可能要备案才好用）／ C 都不做，只靠 IndexNow 与外链自然收录 | 选 C 就要接受百度收录以周计；主动推送是目前唯一能给百度提速的手段，但要 `site` + `token`，代码拿不到，必须人来注册 |
+| **D-8** **AGPL-3.0 怎么履行（L-01，2026-11-03 立）** | A 合规开源：仓库转公开 + 补 `LICENSE` + 页脚加源码入口（我半天能做完）／ B 谈单独授权：邮件上游作者，说明只有赞赏码、零收入的现状／ C 清洁室重写：按 `REWRITE-PLAN.md` 把 32 个派生文件逐个换掉（以周计，重写期间功能要冻结）／ D 先找知识产权律师看比对表再定 | 这是本次扫描里唯一真正"上线阻断"级的决定。**A 最稳最便宜但要把自研的账号/画廊/后台一起开源**；B 要等回复且作者前言明确反对闭源商用；C 量级最大且 git 历史里 `apply-selfhost-patch.cjs` 白纸黑字，事后主张独立开发很难成立。**"计划重写"不属于任何一条出路**，它不改变当下的未履行状态 |
+| **D-9** 商标检索（承接章节 N / 改名「豆阁」） | A 上线前做：中国商标网查第 9 / 42 / 35 类（自己查免费，代理出意见几百块）／ B 不做，先跑起来 | 「豆阁」与竞品「豆格」**完全同音**，若对方已递交，我方申请很可能被引证驳回；不做检索就投入品牌传播，等于把改名费用花两次 |
 
 ---
 
@@ -167,16 +176,24 @@
 
 ```
 1. npm run export                         构建（P0 的 K-01/B-03 都在产物里验）
-2. grep 校验：奶茶 / 七卡瓦 / website_qrcode / busuanzi / 400KB 上限
+2. grep 校验产物：七卡瓦 / zippland / perlerbeadsold / 小红书 / AlphaTest / busuanzi / 旧名「豆格」/ 400KB 上限
+   ⚠️「奶茶」**不再是禁用词**（2026-10-31 起赞赏入口有意上线，手机首屏文案就是「请喝奶茶」）；
+   要盯的是弹层里不能出现「开通 / 购买 / 解锁 / 会员」——那会把自愿赞赏变成交易
 3. node scripts/serve-static.cjs 5180 out  本地起站，跑核心 verify 套件
    APP_BASE=http://127.0.0.1:5180 node verify/seo-check.mjs   ← SEO-05，元数据/robots/sitemap/分享图
+   APP_BASE=http://127.0.0.1:5180 node verify/home-mobile-ui-check.mjs   ← 手机首页 62 项（含"赞赏条能开出真图"）
+   node verify/home-mobile-contrast.mjs   ← 配色对比度 23 项（直接读 CSS，不用起站）
+   ⚠️ 这两套必须**对 out/ 产物**跑，不能只对 dev 跑：2026-11-03 就是靠这个抓到线上时序与本地不同
 4. cd worker && npm run smoke             67 项
 5. cd worker && npm run edge              34 项对抗
 6. npx wrangler d1 export perler --remote --output backup-YYYYMMDD.sql   基线备份
 7. npm run deploy:cf -- pindou-tuyang --skip-build
 8. 线上复跑：bead-actions-e2e / alignment-acceptance / feedback-images-e2e / auth-e2e
    APP_BASE=https://pindou.showai.online node verify/seo-check.mjs   ← 部署自检测不出域名写错，必须公网跑
+   APP_BASE=https://pindou.showai.online node verify/home-mobile-ui-check.mjs   ← 手机首页公网再跑一遍（本地全绿不代表公网时序没问题）
    curl -s https://pindou.showai.online/robots.txt | grep -c '^[^#]'  ← 生效指令数，>0 才说明没被平台整份替换
+   线上 sw-precache.json 逐条 fetch 必须全 200  ← T-19：清单里只要有一条 404，整个 Service Worker 装不上
+   curl -s https://pindou.showai.online/ | grep -oE '<title>[^<]*</title>'  ← 确认品牌名与 NOTICE 口径一致
 9. 清测试数据：DELETE FROM feedback; feedback_images; auth_attempts; users WHERE email LIKE '%@example.com'
 10. 24 小时盯 §5.2 的五个指标
 ```
