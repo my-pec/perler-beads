@@ -97,6 +97,21 @@ export const brand = {
     bing: '',
     baidu: '',
     yandex: '',
+    /**
+     * 其余引擎的验证标签：**键是 meta 的 name，值是 content**。
+     *
+     * 为什么做成自由映射、而不是像上面那样一个个加具名字段：
+     * 搜狗 / 360 / 神马 / 头条给的标签名各家都不一样，而且几年就换一次，
+     * 把别人的命名硬编码成我们的字段，等于给自己挖一个「平台一改名就失效」的坑。
+     * 平台生成什么 name，原样贴进来就行；值留空会被整条跳过。
+     *
+     * 2026-11 已知的写法（**以平台实际给的代码为准**，这里只是备忘）：
+     *   'sogou_site_verification'      搜狗（zz.sogou.com）
+     *   '360-site-verification'        360 搜索（zhanzhang.so.com）
+     *   'shenma-site-verification'     神马（zhanzhang.sm.cn）
+     *   'bytedance-verification-code'  头条搜索（zhanzhang.toutiao.com）
+     */
+    other: {} as Record<string, string>,
   },
 
   /** 页面底部的外链，留空数组即完全不渲染（当前不展示任何外链） */

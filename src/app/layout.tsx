@@ -10,6 +10,35 @@ import "./globals.css";
  * 根 metadata 同时承担两件事：全站默认值（子路由不写就继承）+ 首页自己的元数据
  * （首页的 layout 就是根 layout）。其余路由在各自的 layout.tsx 里走 src/lib/seo.ts 的 pageSeo。
  */
+/**
+ * 把 brand.ts 里的验证 token 拼成 Next 的 `verification` 字段。
+ *
+ * 两条规则：
+ *  1. **空值必须丢掉**：输出 `<meta name="x" content="">` 会被站长平台判成
+ *     「验证内容错误」，比根本不输出更难排查。
+ *  2. 具名键只放 Next 认识的（google / bing / yandex），其余一律走 `other`，
+ *     键名直接沿用平台给的那个 name —— 见 brand.ts 里 `siteVerification.other` 的注释。
+ */
+function buildVerification(): Metadata["verification"] {
+  const { google, bing, yandex, baidu, other } = brand.siteVerification;
+
+  const named: Record<string, string> = {};
+  if (google) named.google = google;
+  if (bing) named.bing = bing;
+  if (yandex) named.yandex = yandex;
+
+  const others: Record<string, string> = {};
+  if (baidu) others["baidu-site-verification"] = baidu;
+  for (const [name, token] of Object.entries(other)) {
+    if (token) others[name] = token;
+  }
+
+  return {
+    ...named,
+    ...(Object.keys(others).length ? { other: others } : {}),
+  } as Metadata["verification"];
+}
+
 export const metadata: Metadata = {
   // K-02：所有相对地址（og:image 等）都以品牌域名解析，而不是当前请求的 host。
   metadataBase: new URL(brand.siteUrl),
@@ -42,24 +71,10 @@ export const metadata: Metadata = {
   // 百度/神马判断「这是移动版还是 PC 版」看这个；不写时它们只能靠响应式猜
   other: { "applicable-device": "pc,mobile" },
 
-  // 站长平台验证 token。留空时不输出标签，所以可以先合代码、拿到 token 再填（SEO-07 / D-7）。
-  // baidu 不在 Next 的具名键里，要走 verification.other。
-  verification: {
-    ...Object.fromEntries(
-      (
-        [
-          ["google", brand.siteVerification.google],
-          ["bing", brand.siteVerification.bing],
-          ["yandex", brand.siteVerification.yandex],
-        ] as const
-      )
-        .filter(([, token]) => Boolean(token))
-        .map(([key, token]) => [key, token]),
-    ),
-    ...(brand.siteVerification.baidu
-      ? { other: { "baidu-site-verification": brand.siteVerification.baidu } }
-      : {}),
-  } as Metadata["verification"],
+  // 站长平台验证 token。全部留空时不输出任何标签，所以可以先合代码、拿到 token 再填
+  // （SEO-07 / D-7）。目前接了 google / bing / baidu / yandex 四个具名，
+  // 搜狗 / 360 / 神马 / 头条走 brand.siteVerification.other 自由映射。
+  verification: buildVerification(),
 
   manifest: "/manifest.json",
   appleWebApp: {
