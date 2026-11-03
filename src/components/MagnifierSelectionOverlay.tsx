@@ -1,3 +1,8 @@
+/*
+ * 来源提示：本文件目前派生自上游 Zippland/perler-beads（AGPL-3.0）。
+ * 计划以自有实现替换，进度与验收口径见仓库根目录 REWRITE-PLAN.md；权利声明见 NOTICE。
+ * 在完成重写并勾选状态之前，请勿把本文件当作本项目的原创实现。
+ */
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 
 interface SelectionArea {

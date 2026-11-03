@@ -1,20 +1,19 @@
 <div align="center">
 
-# ✦ Perler Beads Generator ✦
+# ✦ 豆阁 · 拼豆图纸生成器 ✦
 
-### 任意图片 → 拼豆底稿，一键生成
+### 任意图片 → 拼豆图纸，一键生成
 
-[![Mobile](https://img.shields.io/badge/移动端-perlerbeadsold.zippland.com-ff69b4?style=for-the-badge)](https://perlerbeadsold.zippland.com)
-[![Desktop](https://img.shields.io/badge/桌面端-perlerbeads.zippland.com-8b5cf6?style=for-the-badge)](https://perlerbeads.zippland.com)
-[![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-brightgreen?style=for-the-badge)](https://github.com/Zippland/perler-beads/pulls)
+在线站点：**[pindou.showai.online](https://pindou.showai.online)**
 
-开源的智能拼豆图纸生成器 — 自动颜色映射 · 多品牌色号适配 · 杂色清理 · 一键导出图纸与采购清单
-
-**移动端**（竖屏）：快速生成图纸，适合手机使用 · **桌面端**（横屏）：完整工作台，适合电脑精细编辑
+自动颜色映射 · 多品牌色号适配 · 杂色清理 · 一键导出图纸与采购清单
 
 </div>
 
 ---
+
+> ⚠️ **来源与授权请先读这一节**（见文末「来源与授权」）。本项目的部分代码派生自上游仓库，
+> 上游采用 AGPL-3.0 授权。重写计划与逐文件状态记录在 [`REWRITE-PLAN.md`](REWRITE-PLAN.md)。
 
 ## 功能
 
@@ -26,17 +25,27 @@
 - **手动精修** — 支持对单个像素格进行手动着色和修改
 - **导出图纸** — 下载带色号标注和网格线的 PNG 图纸，可直接打印使用
 - **导出采购清单** — 自动统计各颜色用量，生成采购清单图
+- **云端与账号**（本仓库自研）— 账号体系、云端图纸、社区画廊、管理后台、匿名使用统计、PWA 离线
 
 ## 快速开始
 
 ```bash
-git clone https://github.com/Zippland/perler-beads.git
-cd perler-beads
+git clone <本仓库地址>
+cd zippland-perler-beads
 npm install
-npm run dev
+npm run dev          # 默认 http://localhost:3000
 ```
 
-浏览器打开 `http://localhost:3000`。
+常用脚本：
+
+| 命令 | 作用 |
+|---|---|
+| `npm run dev` | 本地开发 |
+| `npm run export` | 静态导出到 `out/`（部署用的产物） |
+| `npm run seo:check` | 元数据 / robots / sitemap / 分享图 验收 |
+| `npm run home:check` | 手机首页实机检查（无头 Chrome，62 项） |
+| `npm run home:contrast` | 手机首页配色对比度实测（WCAG 2.1） |
+| `npm run deploy:cf` | 部署到 Cloudflare Pages |
 
 ## 技术栈
 
@@ -44,8 +53,9 @@ npm run dev
 |---|------|
 | 框架 | Next.js (React) + TypeScript |
 | 样式 | Tailwind CSS |
-| 图像处理 | Canvas API（浏览器端） |
-| 部署 | Cloudflare Pages（静态导出 + Workers 同源 /api） |
+| 图像处理 | Canvas API（浏览器端，图片不上传服务器） |
+| 后端 | Cloudflare Workers + D1（账号 / 云端图纸 / 画廊 / 反馈 / 使用统计） |
+| 部署 | Cloudflare Pages（静态导出 + Pages Functions 同源 `/api`） |
 
 ## 核心算法
 
@@ -76,26 +86,27 @@ npm run dev
 - [ ] Web Workers 后台计算，优化大图性能
 - [ ] 用户自定义调色板上传
 - [ ] 微信小程序版本
+- [ ] **派生代码重写**（见 [`REWRITE-PLAN.md`](REWRITE-PLAN.md)）
 
-## 参与贡献
+## 来源与授权
 
-欢迎提交 Issue 和 Pull Request。
+本项目的早期形态派生自上游开源仓库 **`Zippland/perler-beads`**（维护者站点为
+`perlerbeads.zippland.com` / `perlerbeadsold.zippland.com`，产品名「七卡瓦」）。
+上游 `LICENSE` 为**自定义前言 + GNU Affero General Public License v3.0** 全文。
 
-1. Fork 本仓库
-2. 创建特性分支 (`git checkout -b feature/your-feature`)
-3. 提交更改 (`git commit -m 'Add some feature'`)
-4. 推送到分支 (`git push origin feature/your-feature`)
-5. 创建 Pull Request
+因此：
 
-## 共创声明
+- **上游的版权与 AGPL-3.0 授权条件继续适用于其代码的派生部分**，本仓库不主张那部分代码的原创；
+  逐文件来源与状态见 [`NOTICE`](NOTICE) 与 [`REWRITE-PLAN.md`](REWRITE-PLAN.md)。
+- 本项目**不是**上游仓库，也不由上游维护者运营。本仓库的部署、账号体系、云端、画廊、后台、
+  统计与手机界面均为自研，联系方式与站点信息以本 README 与站内「隐私政策」为准。
+- 自研部分（上述 67 个文件）的授权状态待定；在派生部分重写完成之前，整个程序作为
+  一个整体仍受上游 AGPL-3.0 条件约束。
 
-本项目永久开源，由维护者无偿运营 [perlerbeadsold.zippland.com](https://perlerbeadsold.zippland.com) 供所有拼豆爱好者免费使用。
-
-我们公开全部算法细节和源代码，目的是推动拼豆工具生态的共同进步。欢迎所有人学习、使用、改进。
-
-**但请勿将本项目代码恶意抄袭后包装为闭源商业产品。** 这既伤害每一位贡献者的热情，也让整个拼豆工具生态失去继续开放的动力。
+**给使用者的一句话**：图片的读取、取色、生成和导出全部在你的浏览器里完成，不会上传服务器；
+只有你主动点「保存到云端」时，图纸的网格数据才会进入你自己的账号。
 
 ## 致谢
 
-感谢所有提交 Issue、Pull Request 与反馈使用体验的拼豆玩家。
-
+感谢上游 `Zippland/perler-beads` 的作者与贡献者提供了最初的实现；
+感谢所有提交反馈、帮助改进图纸质量的拼豆玩家。
